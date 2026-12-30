@@ -13,7 +13,8 @@ namespace xg
     {
     }
 
-    // Marks a static method taking (float deltaTime) to run every frame.
+    // Marks a static method taking (float deltaTime) to run every frame. With a [DispatchGroup] it runs in that group, with
+    // the component updates: in play mode only, and at the game's time scale.
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class GameUpdateAttribute : Attribute
     {
@@ -53,7 +54,6 @@ namespace xg
     {
         private static readonly List<Action> _init = new();
         private static readonly List<Action<float>> _update = new();
-        private static readonly List<Action<float>> _fixedUpdate = new();
         private static readonly List<Action> _shutdown = new();
         private static readonly List<Action> _reload = new();
         private static readonly List<Action> _unload = new();
@@ -108,21 +108,6 @@ namespace xg
             }
         }
 
-        public static void FixedUpdate(float fixedDeltaTime)
-        {
-            foreach (Action<float> update in _fixedUpdate)
-            {
-                try
-                {
-                    update(fixedDeltaTime);
-                }
-                catch (Exception e)
-                {
-                    Debug.LogException(e);
-                }
-            }
-        }
-
         public static void Shutdown()
         {
             foreach (Action shutdown in IsUnloading ? _unload : _shutdown)
@@ -130,7 +115,6 @@ namespace xg
             Moods.Clear(ScriptRuntime.ModuleID);
             _init.Clear();
             _update.Clear();
-            _fixedUpdate.Clear();
             _shutdown.Clear();
             _reload.Clear();
             _unload.Clear();
@@ -158,9 +142,15 @@ namespace xg
                     if (method.IsDefined(typeof(GameInitAttribute)) && method.GetParameters().Length == 0)
                         _init.Add(method.CreateDelegate<Action>());
                     if (method.IsDefined(typeof(GameUpdateAttribute)) && IsUpdateSignature(method))
-                        _update.Add(method.CreateDelegate<Action<float>>());
+                    {
+                        Action<float> update = method.CreateDelegate<Action<float>>();
+                        if (Dispatch.GroupOf(method) is { } group)
+                            DispatchGraph.Add(new StaticStep(Dispatch.NameOf(method), group, DispatchStepKind.Update, DispatchStep.ObjectPhase, update));
+                        else
+                            _update.Add(update);
+                    }
                     if (method.IsDefined(typeof(GameFixedUpdateAttribute)) && IsUpdateSignature(method))
-                        _fixedUpdate.Add(method.CreateDelegate<Action<float>>());
+                        DispatchGraph.Add(new StaticStep(Dispatch.NameOf(method), Dispatch.GroupOf(method), DispatchStepKind.FixedUpdate, DispatchStep.ObjectPhase, method.CreateDelegate<Action<float>>()));
                     if (method.IsDefined(typeof(GameShutdownAttribute)) && method.GetParameters().Length == 0)
                         _shutdown.Add(method.CreateDelegate<Action>());
                     if (method.IsDefined(typeof(GameReloadAttribute)) && method.GetParameters().Length == 0)

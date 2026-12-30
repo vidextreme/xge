@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Build warnings for game scripts (templates/sdk/xge.Game.targets). Installed into gameroot/sdk/analyzers, where the
+       script build's compiler loads it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>false</EnforceExtendedAnalyzerRules>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- The compiler that loads it is .NET, not the .NET Framework one. -->
+    <NoWarn>$(NoWarn);RS1041;RS1036;RS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <Target Name="XgeInstallAnalyzer" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildThisFileDirectory)..\..\..\gameroot\sdk\analyzers\" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

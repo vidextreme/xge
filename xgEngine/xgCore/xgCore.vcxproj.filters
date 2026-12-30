@@ -51,6 +51,15 @@
     <ClInclude Include="ScriptTree.h">
       <Filter>private\headers</Filter>
     </ClInclude>
+    <ClInclude Include="FrameTimingsImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="DispatchGraphImpl.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
+    <ClInclude Include="DispatchGuard.h">
+      <Filter>private\headers</Filter>
+    </ClInclude>
     <ClInclude Include="JobSystemImpl.h">
       <Filter>private\headers</Filter>
     </ClInclude>
@@ -228,6 +237,12 @@
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="ScriptTree.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="FrameTimingsImpl.cpp">
+      <Filter>private\source</Filter>
+    </ClCompile>
+    <ClCompile Include="DispatchGraphImpl.cpp">
       <Filter>private\source</Filter>
     </ClCompile>
     <ClCompile Include="JobSystemImpl.cpp">

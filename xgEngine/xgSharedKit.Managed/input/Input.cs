@@ -194,9 +194,9 @@ namespace xg
         {
             get
             {
-                if (_hasTest || ScriptRuntime._enginePtr == 0)
+                if (_hasTest || ScriptRuntime.EnginePtr == 0)
                     return ref _test;
-                InputStateData* state = XG_InputGetState(ScriptRuntime._enginePtr);
+                InputStateData* state = XG_InputGetState(ScriptRuntime.EnginePtr);
                 if (state == null)
                     return ref _test;
                 if (!_checked)
@@ -214,8 +214,8 @@ namespace xg
 
         public static void SetGameBlocked(bool blocked)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_InputSetGameBlocked(ScriptRuntime._enginePtr, blocked ? 1 : 0);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_InputSetGameBlocked(ScriptRuntime.EnginePtr, blocked ? 1 : 0);
         }
 
         public static void SetTestState(in InputStateData state)
@@ -245,9 +245,9 @@ namespace xg
         {
             get
             {
-                if (_hasTest || ScriptRuntime._enginePtr == 0)
+                if (_hasTest || ScriptRuntime.EnginePtr == 0)
                     return ref _test;
-                InputStateData* state = XG_InputGetTopState(ScriptRuntime._enginePtr);
+                InputStateData* state = XG_InputGetTopState(ScriptRuntime.EnginePtr);
                 return ref state == null ? ref _test : ref *state;
             }
         }

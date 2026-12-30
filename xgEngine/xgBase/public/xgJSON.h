@@ -46,6 +46,8 @@ namespace xg
         // Numbers inside an array (defaultValue when the item is missing or not a number).
         float GetArrayFloat(const char* key, int index, float defaultValue = 0.0f) const;
         uint32_t GetArrayUInt(const char* key, int index, uint32_t defaultValue = 0) const;
+        // A string inside an array, valid until the next call; defaultValue when the item is missing or not a string.
+        const char* GetArrayString(const char* key, int index, const char* defaultValue = nullptr) const;
         const char* ToString() const;
 
     private:

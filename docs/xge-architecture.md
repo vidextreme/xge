@@ -9,11 +9,11 @@ This document covers the runtime backbone: the module tree (HSM), scoped subsyst
 | ScriptTree (HSM) | Working: pause, step, null nodes, start/shutdown/restart and removal at runtime |
 | Modules panel (editor) | Working |
 | Scoped subsystems | Working |
-| Messenger + routes | Working (native); the managed route API is incomplete |
+| Messenger + routes | Working (native); the managed route API has no factory functions |
 | Codec registry | Working for numbers and bools; string fields need work |
 | Reflection (`xgReflectGen`) | Working for scalar fields and enums |
 | Engine-owned logger | Working |
-| Dispatch groups | Not wired; every module runs on the main thread |
+| [Dispatch Graph](xge-dispatch-graph.md) | Working: named groups set the order of updates, Parallel groups run on workers |
 
 ---
 
@@ -170,7 +170,7 @@ The editor keeps each user's UI in `UserSettings/EditorLayout.json` inside the p
 
 ## Messenger and routes
 
-`Messenger` (`xgCore/public/xgMessenger.h`) delivers `ScriptMessage` objects to modules through `OnMessage`. A `Route` (`xgBase/public/xgRoute.h`) selects the receivers. Delivery is synchronous.
+`Messenger` (`xgCore/public/xgMessenger.h`) delivers `ScriptMessage` objects to modules through `OnMessage`. A `Route` (`xgBase/public/xgRoute.h`) selects the receivers. Delivery is synchronous. From C#, `ScriptRuntime.SendMessage(type, payload, route)` sends along a route; set `DepthLimit = -1` for `Parents` to reach every parent.
 
 ```cpp
 struct ScriptMessage
@@ -268,7 +268,7 @@ Codec details (native vs dynamic codecs, the `"*"` fallback) are in the [design 
 
 Besides the module tree, the engine registers root subsystems every module shares (each module reaches them through `ScriptEngine::GetSubsystem<T>()`):
 
-- `JobSystem`: worker and main-thread jobs with dependencies.
+- `JobSystem`: worker, frame and main-thread jobs with dependencies. `JobQueue::Frame` is for short work the current frame waits for: workers take it before `Worker` jobs such as asset builds. `Wait` runs only the job, what it depends on and, for a frame job, other frame jobs.
 - `ResourceSystem`: ref-counted runtime resources with async loads, directory sources and invalidation.
 - `ComponentDataRegistry` and `TransformSystem`: native component pools and transforms ([native component data](xge-components2.md)).
 - `MeshRenderSystem` and `ArchetypeDriveSystem`: turn the `xg.MeshRenderer` and `xg.ArchetypeDriver` pools into scene draws each frame, in edit mode too.
@@ -281,7 +281,6 @@ See [Data and assets](xge-data.md) for the resource types and the asset pipeline
 
 Not implemented yet:
 
-- **Dispatch groups and thread affinity:** modules assigned to worker, pinned or dedicated domains, with cross-thread queued message delivery. `ThreadDomain` exists but isn't wired; parallel work uses the `JobSystem`.
 - **Headless multi-instance servers:** a server module hosting N isolated game-instance subtrees with no renderer.
 - **Shared world data:** parent modules owning shared state (world state, caches, config, services) that children request through the Messenger.
 - **Hot-reload boundaries:** unloading and reloading a subtree. CoreCLR assemblies currently load into a non-collectible context, and native DLLs aren't unloaded.

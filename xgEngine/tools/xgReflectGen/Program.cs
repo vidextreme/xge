@@ -169,7 +169,7 @@ partial class Program
                 string valueKind = f.Type switch
                 {
                     "bool" => "ValueType::Bool",
-                    "int32_t" => "ValueType::Int32",
+                    "int32_t" or "int" => "ValueType::Int32",
                     "uint32_t" => "ValueType::UInt32",
                     "float" => "ValueType::Float",
                     "const char*" or "char*" => "ValueType::String",

@@ -125,6 +125,10 @@ namespace xg
         XG_FIELD()
         int MaxFixedSteps = 4;
 
+        // Threads of the job system; 0 = one less than the processor has.
+        XG_FIELD()
+        int32_t JobWorkers = 0;
+
         // Set by xge.exe from the data folder's GameSettings.xgs: the scene asset (GUID text) the game module opens first.
         XG_FIELD(hide)
         const char* StartScene = nullptr;
@@ -162,21 +166,13 @@ namespace xg
         XG_FIELD()
         const char* Group = nullptr;
 
-        // Dispatch group for scheduling; reserved, not used yet.
+        // The group of the Dispatch Graph the module's own Update runs in; a name that is no group leaves it in the
+        // Modules stage.
         XG_FIELD()
         const char* DispatchGroup = nullptr;
 
         // Start paused (its subtree's updates and actors held, see ScriptEngine::SetModulePaused).
         XG_FIELD()
         bool Paused = false;
-    };
-
-    XG_ENUM(inherit = byte)
-    enum class ThreadDomain : uint8_t
-    {
-        MainThread = 0,
-        WorkerThread,
-        DedicatedThread,
-        PinnedThread
     };
 }

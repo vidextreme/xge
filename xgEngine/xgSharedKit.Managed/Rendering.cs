@@ -90,10 +90,10 @@ namespace xg
         public static unsafe bool Submit(ReadOnlySpan<DebugLine> lines)
         {
             ScriptThread.CheckMain("DebugDraw");
-            if (ScriptRuntime._enginePtr == 0 || lines.IsEmpty)
+            if (ScriptRuntime.EnginePtr == 0 || lines.IsEmpty)
                 return lines.IsEmpty;
             fixed (DebugLine* p = lines)
-                return Native.DrawLines(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)lines.Length) != 0;
+                return Native.DrawLines(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, p, (uint)lines.Length) != 0;
         }
 
         private static DebugLineFlags FlagsOf(bool overlay) => overlay ? DebugLineFlags.NoDepthTest : DebugLineFlags.None;
@@ -115,10 +115,10 @@ namespace xg
         {
             stats = default;
             stats.Size = (uint)sizeof(RenderStats);
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return false;
             fixed (RenderStats* p = &stats)
-                return Native.GetStats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p) != 0;
+                return Native.GetStats(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, p) != 0;
         }
 
         public override readonly string ToString() =>

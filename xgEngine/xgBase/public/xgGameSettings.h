@@ -12,7 +12,7 @@ namespace xg
     // GameSettings.xgs: a project's player-facing settings, encoded by the editor (xgEditorKit.Managed GameSettingsFile)
     // into the player's data folder, so they can't be changed outside the build. A chunk file of kind "XGS " with
     // file-level chunks GSHD (GameSettingsHeader), GSTX (window title, UTF-8), GSPH (the physics settings table, JSON),
-    // GSAU (the audio settings table, JSON; optional), GSNV (the navigation settings table, JSON; optional), GSUI (theme, referenceWidth, referenceHeight and fallbackFonts,
+    // GSAU (the audio settings table, JSON; optional), GSNV (the navigation settings table, JSON; optional), GSDP (the Dispatch Graph's groups, JSON; optional), GSUI (theme, referenceWidth, referenceHeight and fallbackFonts,
     // JSON; optional) and GSPL (startsAs, version, buildNumber, lightShadowAtlas, softShadows, antiAliasing and renderMood, JSON; optional).
     inline constexpr const char* GameSettingsFileName = "GameSettings.xgs";
     inline constexpr uint32_t GameSettingsKind = MakeChunkTag('X', 'G', 'S', ' ');
@@ -21,6 +21,7 @@ namespace xg
     inline constexpr uint32_t GameSettingsPhysicsChunk = MakeChunkTag('G', 'S', 'P', 'H');
     inline constexpr uint32_t GameSettingsAudioChunk = MakeChunkTag('G', 'S', 'A', 'U');
     inline constexpr uint32_t GameSettingsNavigationChunk = MakeChunkTag('G', 'S', 'N', 'V');
+    inline constexpr uint32_t GameSettingsDispatchChunk = MakeChunkTag('G', 'S', 'D', 'P');
     inline constexpr uint32_t GameSettingsUIChunk = MakeChunkTag('G', 'S', 'U', 'I');
     inline constexpr uint32_t GameSettingsPlayerChunk = MakeChunkTag('G', 'S', 'P', 'L');
     inline constexpr int32_t GameSettingsLayoutVersion = 1;
@@ -44,6 +45,7 @@ namespace xg
         std::string PhysicsJSON;
         std::string AudioJSON;
         std::string NavigationJSON;
+        std::string DispatchJSON;
         std::string UIJSON;
         std::string PlayerJSON;
     };
@@ -76,6 +78,7 @@ namespace xg
         out.PhysicsJSON.clear();
         out.AudioJSON.clear();
         out.NavigationJSON.clear();
+        out.DispatchJSON.clear();
         out.UIJSON.clear();
         out.PlayerJSON.clear();
         if (FindChunk(bytes, size, nullptr, GameSettingsTitleChunk, &chunk))
@@ -86,6 +89,8 @@ namespace xg
             out.AudioJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
         if (FindChunk(bytes, size, nullptr, GameSettingsNavigationChunk, &chunk))
             out.NavigationJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
+        if (FindChunk(bytes, size, nullptr, GameSettingsDispatchChunk, &chunk))
+            out.DispatchJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
         if (FindChunk(bytes, size, nullptr, GameSettingsUIChunk, &chunk))
             out.UIJSON.assign(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
         if (FindChunk(bytes, size, nullptr, GameSettingsPlayerChunk, &chunk))

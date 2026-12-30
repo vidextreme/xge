@@ -302,6 +302,7 @@ namespace xg
 
         public void Suspend()
         {
+            ScriptThread.CheckMain("ChoreoPlay.Suspend");
             if (!IsPlaying || IsSuspended)
                 return;
             IsSuspended = true;
@@ -311,6 +312,7 @@ namespace xg
 
         public void Resume()
         {
+            ScriptThread.CheckMain("ChoreoPlay.Resume");
             if (!IsPlaying || !IsSuspended)
                 return;
             IsSuspended = false;
@@ -328,6 +330,7 @@ namespace xg
 
         public void Mute()
         {
+            ScriptThread.CheckMain("ChoreoPlay.Mute");
             if (!IsPlaying || IsMuted)
                 return;
             IsMuted = true;
@@ -337,6 +340,7 @@ namespace xg
 
         public void Unmute()
         {
+            ScriptThread.CheckMain("ChoreoPlay.Unmute");
             if (!IsPlaying || !IsMuted)
                 return;
             IsMuted = false;
@@ -347,6 +351,7 @@ namespace xg
         // Starts no more Steps and asks the running ones to finish, so outros can play (OutroLimit at most).
         public void Stop()
         {
+            ScriptThread.CheckMain("ChoreoPlay.Stop");
             if (!IsPlaying || IsStopping)
                 return;
             Resume();
@@ -366,6 +371,7 @@ namespace xg
         // Ends the running Steps in this frame, without outros.
         public void StopNow()
         {
+            ScriptThread.CheckMain("ChoreoPlay.StopNow");
             if (!IsPlaying)
                 return;
             Decide(ChoreoRecordKind.Stop, null, 0, "at once");
@@ -1424,8 +1430,11 @@ namespace xg
         }
 
         // Starts the Graph Signal nodes that wait for the value.
-        public void SendGraphSignal<TSignal>(TSignal signal, IContextObject? about = null) where TSignal : struct, Enum =>
+        public void SendGraphSignal<TSignal>(TSignal signal, IContextObject? about = null) where TSignal : struct, Enum
+        {
+            ScriptThread.CheckMain("ChoreoPlay.SendGraphSignal");
             SendGraphSignal(typeof(TSignal), SignalName<TSignal>.Of(signal), about);
+        }
 
         internal void SendGraphSignal(Type type, string name, IContextObject? about)
         {
@@ -1528,6 +1537,7 @@ namespace xg
         // Calls OnReceiveMessage on every running Step.
         public void SendMessage<T>(T payload)
         {
+            ScriptThread.CheckMain("ChoreoPlay.SendMessage");
             _depth++;
             int count = _runs.Count;
             for (int i = 0; i < count && i < _runs.Count; i++)

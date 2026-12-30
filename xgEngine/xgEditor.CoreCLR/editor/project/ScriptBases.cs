@@ -196,7 +196,7 @@ namespace xgEditor.CoreCLR
             return found.Values.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        private static IEnumerable<Type> LoadableTypes(Assembly assembly)
+        internal static IEnumerable<Type> LoadableTypes(Assembly assembly)
         {
             try
             {

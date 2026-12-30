@@ -115,9 +115,12 @@ namespace
         {
             const_cast<TimeState*>(Rig.GetEngine().GetTime())->DeltaTime = dt;
             FrameEvent event = {};
-            event.Phase = FramePhase::PreRender;
             event.Dt = 1.0f / 60.0f;
-            Rig.Get<SceneDriver>()->OnFrame(&event);
+            for (const FramePhase phase : { FramePhase::FixedEnd, FramePhase::PreRender })
+            {
+                event.Phase = phase;
+                Rig.Get<SceneDriver>()->OnFrame(&event);
+            }
         }
 
         // Plays until no tile waits to be rebuilt.
@@ -527,7 +530,7 @@ namespace
         world.AddBox({ 0.0f, 1.0f, 0.0f }, { 4.0f, 2.0f, 4.0f });
         XG_VERIFY("another starts", world.Navigation->Bake(world.Navmesh) && world.Info().State == NavmeshState::Baking);
         XG_VERIFY("the last navmesh answers meanwhile", world.Has({ 0.0f, 0.0f, 0.0f }));
-        const FrameEvent frame = { FramePhase::PreRender, 1.0f / 60.0f, 0u, 0u, nullptr };
+        const FrameEvent frame = { FramePhase::FixedEnd, 1.0f / 60.0f, 0u, 0u, nullptr };
         const auto start = std::chrono::steady_clock::now();
         while (world.Info().State == NavmeshState::Baking && std::chrono::steady_clock::now() - start < std::chrono::seconds(20))
             world.Rig.Get<SceneDriver>()->OnFrame(&frame);

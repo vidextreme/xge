@@ -48,7 +48,7 @@ namespace xg
         public static List<RenderPipelineEntry> GetPipelineLayout(string? basePipeline)
         {
             List<RenderPipelineEntry> result = new();
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return result;
             uint count = ReadLayout(basePipeline, null, 0);
             if (count == 0)
@@ -69,18 +69,18 @@ namespace xg
         }
 
         private static uint ReadLayout(string? basePipeline, PipelineEntryAbi* entries, uint capacity) => basePipeline == null
-            ? XG_RenderGetPipelineLayout(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, entries, capacity)
-            : XG_RenderGetBasePipelineLayout(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, basePipeline, entries, capacity);
+            ? XG_RenderGetPipelineLayout(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, entries, capacity)
+            : XG_RenderGetBasePipelineLayout(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, basePipeline, entries, capacity);
 
         // The base pipelines the renderer has, in order (empty without a renderer).
         public static List<string> GetBasePipelines()
         {
             List<string> result = new();
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return result;
             for (uint i = 0; ; i++)
             {
-                byte* name = XG_RenderGetBasePipeline(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, i);
+                byte* name = XG_RenderGetBasePipeline(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, i);
                 if (name is null)
                     return result;
                 result.Add(Text(name));
@@ -90,9 +90,9 @@ namespace xg
         // The base pipeline one view kind runs (null without a renderer).
         public static string? BasePipelineOf(RenderViewKinds kind)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return null;
-            byte* name = XG_RenderGetBasePipelineOf(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)kind);
+            byte* name = XG_RenderGetBasePipelineOf(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, (uint)kind);
             return name is null ? null : Text(name);
         }
 
@@ -100,16 +100,16 @@ namespace xg
         public static List<RenderFeatureInstanceInfo> GetInstances()
         {
             List<RenderFeatureInstanceInfo> result = new();
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return result;
-            uint count = XG_RenderGetFeatures(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, null, 0);
+            uint count = XG_RenderGetFeatures(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, null, 0);
             if (count == 0)
                 return result;
             FeatureInfoAbi[] infos = new FeatureInfoAbi[count];
             for (int i = 0; i < infos.Length; i++)
                 infos[i].Size = (uint)sizeof(FeatureInfoAbi);
             fixed (FeatureInfoAbi* data = infos)
-                count = Math.Min(count, XG_RenderGetFeatures(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, data, count));
+                count = Math.Min(count, XG_RenderGetFeatures(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, data, count));
             for (int i = 0; i < count; i++)
             {
                 FeatureInfoAbi info = infos[i];
@@ -122,11 +122,11 @@ namespace xg
         // The renderer's quality tier (High without a renderer).
         public static RenderQualityTier QualityTier
         {
-            get => ScriptRuntime._enginePtr == 0 ? RenderQualityTier.High : (RenderQualityTier)XG_RenderGetQualityTier(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+            get => ScriptRuntime.EnginePtr == 0 ? RenderQualityTier.High : (RenderQualityTier)XG_RenderGetQualityTier(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
             set
             {
-                if (ScriptRuntime._enginePtr != 0)
-                    XG_RenderSetQualityTier(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)value);
+                if (ScriptRuntime.EnginePtr != 0)
+                    XG_RenderSetQualityTier(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, (uint)value);
             }
         }
 
@@ -134,11 +134,11 @@ namespace xg
         // sharp. Set 0 to leave it to the renderer: half without a GPU, full with one. Get gives what it comes to.
         public static float RenderScale
         {
-            get => ScriptRuntime._enginePtr == 0 ? 1.0f : XG_RenderGetScale(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+            get => ScriptRuntime.EnginePtr == 0 ? 1.0f : XG_RenderGetScale(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
             set
             {
-                if (ScriptRuntime._enginePtr != 0)
-                    XG_RenderSetScale(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, value);
+                if (ScriptRuntime.EnginePtr != 0)
+                    XG_RenderSetScale(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, value);
             }
         }
 
@@ -146,46 +146,46 @@ namespace xg
         // it. RenderStats has the counts.
         public static void SetPipelineBudget(uint budget)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderSetPipelineBudget(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, budget);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderSetPipelineBudget(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, budget);
         }
 
         // The texture that holds the shadow maps of point and spot lights, by its edge in texels: 2048 (16 MB) or 4096
         // (64 MB). 0 turns their shadows off.
         public static void SetLightShadowAtlas(uint size)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderSetLightShadowAtlas(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, size);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderSetLightShadowAtlas(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, size);
         }
 
         // The width in texels of the texture the sun's cascades share, one per view: 1024 (4 MB), 2048 (16 MB) or 4096 (64 MB).
         public static void SetShadowResolution(uint size)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderSetShadowResolution(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, size);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderSetShadowResolution(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, size);
         }
 
         // How the shadows of lights with a size (Light.SourceAngle, Light.SourceRadius) are smoothed.
         public static void SetSoftShadows(SoftShadows way)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderSetSoftShadows(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)way);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderSetSoftShadows(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, (uint)way);
         }
 
         // How the edges in the 3D views are smoothed. The UI and what is drawn over a view stay as they are.
         public static void SetAntiAliasing(AntiAliasing way)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderSetAntiAliasing(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)way);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderSetAntiAliasing(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, (uint)way);
         }
 
         // A type's default value of a setting as floats (Int and Bool as one value), or null for none.
         public static float[]? GetTypeDefault(ulong type, RenderFeatureSettingInfo setting)
         {
-            if (type == 0 || ScriptRuntime._enginePtr == 0)
+            if (type == 0 || ScriptRuntime.EnginePtr == 0)
                 return null;
             byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
-            uint size = XG_RenderGetFeatureTypeDefaults(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, buffer, RenderSettingsLayout.MaxSize);
+            uint size = XG_RenderGetFeatureTypeDefaults(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, type, buffer, RenderSettingsLayout.MaxSize);
             if (size < setting.Offset + setting.Size || size > RenderSettingsLayout.MaxSize)
                 return null;
             ReadOnlySpan<byte> value = new(buffer + setting.Offset, (int)setting.Size);
@@ -378,37 +378,37 @@ namespace xg
         // Assigns a pipeline by asset GUID; null unassigns the slot.
         public static bool Assign(RenderPipelineSlot slot, ResourceGUID? pipeline)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return false;
             if (pipeline is not ResourceGUID guid)
-                return XG_RenderSetPipeline(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)slot, null) != 0;
-            return XG_RenderSetPipeline(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, (uint)slot, &guid) != 0;
+                return XG_RenderSetPipeline(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, (uint)slot, null) != 0;
+            return XG_RenderSetPipeline(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, (uint)slot, &guid) != 0;
         }
 
         // Runs a whole generated pipeline file in place of the pipeline's data; empty drops the draft.
         public static bool SetDraft(ResourceGUID pipeline, ReadOnlySpan<byte> data)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return false;
             fixed (byte* bytes = data)
-                return XG_RenderSetPipelineDraft(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &pipeline, data.IsEmpty ? null : bytes, (ulong)data.Length) != 0;
+                return XG_RenderSetPipelineDraft(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &pipeline, data.IsEmpty ? null : bytes, (ulong)data.Length) != 0;
         }
 
         // The instance a pipeline feature (by id) runs as; 0 when it isn't running.
         public static ulong FeatureOf(ResourceGUID pipeline, string featureId) =>
-            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(featureId) ? 0 : XG_RenderGetPipelineFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &pipeline, featureId);
+            ScriptRuntime.EnginePtr == 0 || string.IsNullOrEmpty(featureId) ? 0 : XG_RenderGetPipelineFeature(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &pipeline, featureId);
 
         // Whether an instance was added by a pipeline (otherwise it was added from code).
-        public static bool IsApplied(ulong feature) => feature != 0 && ScriptRuntime._enginePtr != 0 && XG_RenderIsPipelineFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature) != 0;
+        public static bool IsApplied(ulong feature) => feature != 0 && ScriptRuntime.EnginePtr != 0 && XG_RenderIsPipelineFeature(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature) != 0;
 
         // Changes whenever the pipelines' instances are rebuilt.
-        public static uint Version => ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetPipelineVersion(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+        public static uint Version => ScriptRuntime.EnginePtr == 0 ? 0 : XG_RenderGetPipelineVersion(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
 
         // Undoes what code changed on the pipelines' instances at run time (values and Enabled) on the next frame.
         public static void Restore()
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderRestorePipelines(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderRestorePipelines(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RenderRestorePipelines")]

@@ -144,37 +144,37 @@ namespace xg
         private const int IDTextCapacity = 66;
 
         public static uint FindType(string name) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceFindType(ScriptRuntime._enginePtr, name);
+            ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceFindType(ScriptRuntime.EnginePtr, name);
 
         public static ResourceHandle Acquire(uint type, in ResourceID id) =>
-            new(ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceAcquire(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, id));
+            new(ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceAcquire(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, type, id));
 
         public static bool AddRef(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr != 0 && XG_ResourceAddRef(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, handle.Value);
+            ScriptRuntime.EnginePtr != 0 && XG_ResourceAddRef(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, handle.Value);
 
         public static bool Release(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr != 0 && XG_ResourceRelease(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, handle.Value);
+            ScriptRuntime.EnginePtr != 0 && XG_ResourceRelease(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, handle.Value);
 
         public static ResourceState GetState(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr == 0 ? ResourceState.Invalid : (ResourceState)XG_ResourceGetState(ScriptRuntime._enginePtr, handle.Value);
+            ScriptRuntime.EnginePtr == 0 ? ResourceState.Invalid : (ResourceState)XG_ResourceGetState(ScriptRuntime.EnginePtr, handle.Value);
 
         // Blocks until a Pending resource is Ready or Failed (runs jobs meanwhile).
         public static ResourceState Wait(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr == 0 ? ResourceState.Invalid : (ResourceState)XG_ResourceWait(ScriptRuntime._enginePtr, handle.Value);
+            ScriptRuntime.EnginePtr == 0 ? ResourceState.Invalid : (ResourceState)XG_ResourceWait(ScriptRuntime.EnginePtr, handle.Value);
 
         // Adds a folder searched for "<guid>.<extension>" (directly or one folder down), e.g. a project's Library/Data.
         // Returns the source id (0 when the folder is missing); sources go away with this module.
         public static uint AddDirectorySource(string root) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceAddDirectorySource(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, root);
+            ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceAddDirectorySource(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, root);
 
         public static bool RemoveSource(uint source) =>
-            ScriptRuntime._enginePtr != 0 && XG_ResourceRemoveSource(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, source);
+            ScriptRuntime.EnginePtr != 0 && XG_ResourceRemoveSource(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, source);
 
         // The GPU texture of a Ready "texture" resource (TextureType).
         public static bool GetTexture(ResourceHandle handle, out TextureInfo info)
         {
             info = default;
-            return ScriptRuntime._enginePtr != 0 && XG_ResourceGetTexture(ScriptRuntime._enginePtr, handle.Value, out info);
+            return ScriptRuntime.EnginePtr != 0 && XG_ResourceGetTexture(ScriptRuntime.EnginePtr, handle.Value, out info);
         }
 
         // The loaded texture resource a renderer texture belongs to. False when no resource made it (runtime and render textures).
@@ -182,7 +182,7 @@ namespace xg
         {
             id = default;
             info = default;
-            return ScriptRuntime._enginePtr != 0 && XG_ResourceFindTexture(ScriptRuntime._enginePtr, textureId, out id, out info);
+            return ScriptRuntime.EnginePtr != 0 && XG_ResourceFindTexture(ScriptRuntime.EnginePtr, textureId, out id, out info);
         }
 
         // The engine's texture resource type (registered when a renderer exists): breadcrumb <asset guid>/<texture item guid>.
@@ -191,19 +191,19 @@ namespace xg
         // A file was rebuilt: its cached resources go stale, so holders (the mesh render system, materials) load the new
         // data. fileGuid is the asset's 32-digit GUID. Returns how many resources went stale.
         public static uint Invalidate(string fileGuid) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceInvalidate(ScriptRuntime._enginePtr, fileGuid);
+            ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceInvalidate(ScriptRuntime.EnginePtr, fileGuid);
 
         // The renderer shader of a Ready "shader" resource (ShaderType), or 0.
         public static ulong GetShader(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceGetShader(ScriptRuntime._enginePtr, handle.Value);
+            ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceGetShader(ScriptRuntime.EnginePtr, handle.Value);
 
         // The renderer material of a Ready "material" resource (MaterialType), as the scene draws it; 0 until its shader
         // and textures are loaded.
         public static ulong ResolveMaterial(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceResolveMaterial(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, handle.Value);
+            ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceResolveMaterial(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, handle.Value);
 
         public static bool IsStale(ResourceHandle handle) =>
-            ScriptRuntime._enginePtr == 0 || XG_ResourceIsStale(ScriptRuntime._enginePtr, handle.Value);
+            ScriptRuntime.EnginePtr == 0 || XG_ResourceIsStale(ScriptRuntime.EnginePtr, handle.Value);
 
         // The engine's shader and material resource types (registered when a renderer exists), by asset GUID alone.
         public const string ShaderType = "shader";
@@ -216,26 +216,26 @@ namespace xg
         public static bool GetModel(ResourceHandle handle, out ModelInfo info)
         {
             info = default;
-            return ScriptRuntime._enginePtr != 0 && XG_ResourceGetModel(ScriptRuntime._enginePtr, handle.Value, out info);
+            return ScriptRuntime.EnginePtr != 0 && XG_ResourceGetModel(ScriptRuntime.EnginePtr, handle.Value, out info);
         }
 
         // The submesh item GUID of a model part (the GUID in the model's .xmd items).
         public static bool GetModelPartItem(ResourceHandle handle, int index, out ResourceGUID item)
         {
             item = default;
-            return ScriptRuntime._enginePtr != 0 && XG_ResourceGetModelPartItem(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, handle.Value, index, out item) != 0;
+            return ScriptRuntime.EnginePtr != 0 && XG_ResourceGetModelPartItem(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, handle.Value, index, out item) != 0;
         }
 
         // Drawn part index of a Ready "model" resource: its GPU mesh and model-space placement.
         public static bool GetModelPart(ResourceHandle handle, int index, out ModelPartInfo part)
         {
             part = default;
-            return ScriptRuntime._enginePtr != 0 && XG_ResourceGetModelPart(ScriptRuntime._enginePtr, handle.Value, index, out part);
+            return ScriptRuntime.EnginePtr != 0 && XG_ResourceGetModelPart(ScriptRuntime.EnginePtr, handle.Value, index, out part);
         }
 
         // Test hook: registers a native in-memory type owned by this module.
         public static uint RegisterTestType(string name) =>
-            ScriptRuntime._enginePtr == 0 ? 0 : XG_ResourceRegisterTestType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, name);
+            ScriptRuntime.EnginePtr == 0 ? 0 : XG_ResourceRegisterTestType(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, name);
 
         // Validates a generated .xr* or .xd* file with the native reader the runtime uses.
         public static ChunkFileStatus ValidateChunkFile(ReadOnlySpan<byte> data)
@@ -255,7 +255,7 @@ namespace xg
         // data folder), or null when no source has it.
         public static byte[]? ReadFile(in ResourceGUID file, string extension)
         {
-            if (ScriptRuntime._enginePtr == 0 || !XG_ResourceReadFile(ScriptRuntime._enginePtr, file, extension.TrimStart('.'), out nint data, out ulong size))
+            if (ScriptRuntime.EnginePtr == 0 || !XG_ResourceReadFile(ScriptRuntime.EnginePtr, file, extension.TrimStart('.'), out nint data, out ulong size))
                 return null;
             try
             {
@@ -263,7 +263,7 @@ namespace xg
             }
             finally
             {
-                XG_ResourceFreeBlob(ScriptRuntime._enginePtr, data, size);
+                XG_ResourceFreeBlob(ScriptRuntime.EnginePtr, data, size);
             }
         }
 

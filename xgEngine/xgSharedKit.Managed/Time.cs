@@ -33,8 +33,8 @@ namespace xg
             {
                 if (!float.IsFinite(value) || value < 0.0f)
                     throw new ArgumentOutOfRangeException(nameof(value), "Time.Scale is 0 or more");
-                if (ScriptRuntime._enginePtr != 0)
-                    XG_SetTimeScale(ScriptRuntime._enginePtr, value);
+                if (ScriptRuntime.EnginePtr != 0)
+                    XG_SetTimeScale(ScriptRuntime.EnginePtr, value);
             }
         }
 

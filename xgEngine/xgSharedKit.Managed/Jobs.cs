@@ -10,8 +10,11 @@ namespace xg
     {
         // A job system worker thread.
         Worker = 0,
-        // The main thread, between frames (or inside a main-thread Wait).
+        // The main thread, between frames (or inside a main-thread Wait that needs it).
         Main = 1,
+        // A worker thread, before any Worker job: short work that this frame waits for. It must not block or need the
+        // main thread.
+        Frame = 2,
     }
 
     // A scheduled job. None (0) and finished jobs count as done.
@@ -72,7 +75,8 @@ namespace xg
         public static bool IsDone(JobHandle handle) =>
             handle.Value == 0 || ScriptRuntime._enginePtr == 0 || XG_JobIsDone(ScriptRuntime._enginePtr, handle.Value);
 
-        // Blocks until the job is done, running other ready jobs meanwhile (main-thread jobs too on the main thread).
+        // Blocks until the job is done. Meanwhile it runs only the job itself, the jobs it needs (main-thread ones only on
+        // the main thread) and, for a Frame job, other Frame jobs.
         public static void Wait(JobHandle handle)
         {
             if (handle.Value != 0 && ScriptRuntime._enginePtr != 0)

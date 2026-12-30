@@ -101,6 +101,8 @@
     <ClCompile Include="interop\xgResourceInterop.cpp" />
     <ClCompile Include="interop\xgRenderInterop.cpp" />
     <ClCompile Include="interop\xgComponentDataInterop.cpp" />
+    <ClCompile Include="interop\xgFrameTimingsInterop.cpp" />
+    <ClCompile Include="interop\xgDispatchInterop.cpp" />
     <ClCompile Include="interop\xgJobInterop.cpp" />
     <ClCompile Include="interop\xgUIHostInterop.cpp" />
     <ClCompile Include="interop\xgMat4x4Interop.cpp" />

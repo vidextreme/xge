@@ -19,15 +19,15 @@ namespace xg
         // step null keeps the current step; detail null keeps the current line and "" clears it.
         public static void Report(string? step, string? detail, float progress)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_StartupReport(ScriptRuntime._enginePtr, step, detail, progress);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_StartupReport(ScriptRuntime.EnginePtr, step, detail, progress);
         }
 
         // Keeps the splash responsive during long blocking work; call it every few tens of milliseconds.
         public static void Pump()
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_StartupPump(ScriptRuntime._enginePtr);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_StartupPump(ScriptRuntime.EnginePtr);
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_StartupReport", StringMarshalling = StringMarshalling.Utf8)]

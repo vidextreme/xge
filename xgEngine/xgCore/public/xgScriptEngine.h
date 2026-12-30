@@ -9,6 +9,7 @@
 #include "xgDynamicObject.h"
 #include "xgBase.h"
 #include "xgFrameEvents.h"
+#include "xgFrameTimings.h"
 
 namespace xg
 {
@@ -245,5 +246,12 @@ namespace xg
         virtual const TimeState* GetTime() const = 0;
         // How fast game time runs from the next frame on: 1 is normal, 0 stands still.
         virtual void SetTimeScale(float scale) = 0;
+
+        // How long each step of the frame takes, for as long as the engine lives.
+        virtual FrameTimings* GetFrameTimings() = 0;
+
+        // The Dispatch Graph group a module's Update runs in. While the project has no group of that name (or for null)
+        // it runs with the other modules, before every group.
+        virtual void SetModuleDispatchGroup(const char* id, const char* group) = 0;
     };
 }

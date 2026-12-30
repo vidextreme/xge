@@ -42,6 +42,8 @@ namespace xg
             if (engine == 0)
                 return 0;
             string? fixedKey = typeof(T).GetCustomAttribute<ComponentDataKeyAttribute>()?.Key;
+            if (ScriptThread.InWorkerStep)
+                return ComponentData.Native.FindType(engine, ScriptRuntime.ModuleID, fixedKey ?? ComponentData.KeyOf(typeof(T)));
             uint id = fixedKey is not null ? ComponentData.Native.FindType(engine, ScriptRuntime.ModuleID, fixedKey) : 0;
             if (id != 0)
             {
@@ -108,7 +110,7 @@ namespace xg
             ScriptThread.CheckMain("ComponentData.Add");
             if (ComponentDataType<T>.IsEngineOwned)
                 throw new InvalidOperationException($"{typeof(T).Name} is owned by the engine; use its own API.");
-            T* p = (T*)Native.Add(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
+            T* p = (T*)Native.Add(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
             if (p == null)
                 throw new InvalidOperationException($"Cannot add {typeof(T).Name} to actor {(ulong)actor}.");
             return ref *p;
@@ -118,14 +120,14 @@ namespace xg
         public static bool Release<T>(ActorID actor) where T : unmanaged, IComponentData
         {
             ScriptThread.CheckMain("ComponentData.Release");
-            return Native.Release(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
+            return Native.Release(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
         }
 
         // Removes the element whatever its reference count.
         public static bool Remove<T>(ActorID actor) where T : unmanaged, IComponentData
         {
             ScriptThread.CheckMain("ComponentData.Remove");
-            return Native.Remove(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
+            return Native.Remove(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, actor);
         }
 
         // Every element of the type and its owner, slot order. Valid until the next add or remove of that type.
@@ -133,6 +135,7 @@ namespace xg
         {
             ActorID* o = null;
             uint count = 0;
+            ScriptThread.CheckData(ComponentDataType<T>.Id, typeof(T));
             void* dense = Native.GetDense(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, (ulong**)&o, &count);
             owners = new ReadOnlySpan<ActorID>(o, (int)count);
             return new Span<T>(dense, (int)count);
@@ -144,6 +147,7 @@ namespace xg
         {
             ActorID* o = null;
             uint count = 0;
+            ScriptThread.CheckData(ComponentDataType<T>.Id, typeof(T));
             void* dense = Native.GetDenseActive(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ComponentDataType<T>.Id, (ulong**)&o, &count);
             owners = new ReadOnlySpan<ActorID>(o, (int)count);
             return new Span<T>(dense, (int)count);
@@ -153,6 +157,8 @@ namespace xg
         {
             nint engine = ScriptRuntime._enginePtr;
             uint id = engine == 0 ? 0 : ComponentDataType<T>.Id;
+            if (id != 0)
+                ScriptThread.CheckData(id, typeof(T));
             return id == 0 ? null : (T*)Native.Get(engine, ScriptRuntime.ModuleID, id, actor);
         }
 
@@ -283,6 +289,10 @@ namespace xg
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataGetDenseActive")]
             public static partial void* GetDenseActive(nint engine, uint moduleId, uint type, ulong** owners, uint* count);
 
+            // For reading only: nothing counts as changed.
+            [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataPeekDense")]
+            public static partial void* PeekDense(nint engine, uint moduleId, uint type, ulong** owners, uint* count);
+
             [LibraryImport(NativeLib, EntryPoint = "XG_ComponentDataMarkAllChanged")]
             public static partial void MarkAllChanged(nint engine, uint moduleId, uint type);
 
@@ -365,30 +375,6 @@ namespace xg
             if (type == typeof(long) || type == typeof(ulong) || type == typeof(double) || type == typeof(nint) || type == typeof(nuint)) return (8, type.Name);
             if (type.IsPointer) return (8, "ptr");
             return null;
-        }
-    }
-
-    // Main-thread checks for APIs that change actors, components or native data (data updates run on job workers).
-    public static class ScriptThread
-    {
-        private static int _mainThread;
-        private static volatile bool _inDataPass;
-
-        // True while data updates run (structural changes would move the elements they are writing).
-        public static bool InDataPass
-        {
-            get => _inDataPass;
-            internal set => _inDataPass = value;
-        }
-
-        public static bool IsMain => _mainThread == 0 || Environment.CurrentManagedThreadId == _mainThread;
-
-        internal static void SetMain() => _mainThread = Environment.CurrentManagedThreadId;
-
-        public static void CheckMain(string api)
-        {
-            if (!IsMain || _inDataPass)
-                throw new InvalidOperationException($"{api} is main-thread only; record it in the update's CommandBuffer instead.");
         }
     }
 }

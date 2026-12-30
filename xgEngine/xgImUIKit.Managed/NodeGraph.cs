@@ -921,6 +921,11 @@ namespace xg.imui
             float side = 0.0f;
             if (node.Issues.Length > 0)
                 side += 16.0f;
+            if (node.Locked)
+            {
+                draw.Icon(Icon.Lock, new Vector2(rect.max.x - 15.0f * z, rect.min.y + 16.0f * z), 12.0f * z, Fade(Dim, strength));
+                side += 18.0f;
+            }
             if (node.Badge is { } badge)
             {
                 float width;

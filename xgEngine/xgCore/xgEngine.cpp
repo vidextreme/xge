@@ -36,6 +36,8 @@
 #include "NavmeshResources.h"
 #include "CollisionResources.h"
 #include "ArchetypeResources.h"
+#include "FrameTimingsImpl.h"
+#include "DispatchGraphImpl.h"
 #include "JobSystemImpl.h"
 #include "TextureResources.h"
 #include "ModelResources.h"
@@ -130,6 +132,7 @@ namespace xg
         _moduleStorage = new ModuleStorage();
         _hostStorage = new HostStorage();
 
+        _timings = new FrameTimingsImpl();
         _scriptTree = new ScriptTree();
         _rootModule = AddScriptModule("root", nullptr, nullptr, "core");
 		_rootNode = _scriptTree->FindNode(_rootModule);
@@ -179,6 +182,7 @@ namespace xg
         delete static_cast<HostStorage*>(_hostStorage);
 
         XG_DELETE(_scriptTree)
+        XG_DELETE(_timings)
 		XG_DELETE(_nativeCodecRegistry)
 		XG_DELETE(_coreclrCodecRegistry)
 
@@ -193,6 +197,9 @@ namespace xg
     bool Engine::Initialize(const EngineConfig& config)
     {
         _config = config;
+        SetFixedUpdate(config.FixedUpdateHz, config.MaxFixedSteps);
+        if (config.JobWorkers > 0)
+            static_cast<JobSystemImpl*>(GetSubsystem<JobSystem>())->SetWorkerCount(static_cast<uint32_t>(config.JobWorkers));
 
         // TODO: look for a better place for this!
         xg::ScriptCoreCLRDLL = "xgScriptCoreCLR.dll";
@@ -460,6 +467,24 @@ namespace xg
                 auto* engine = reg.GetEngine();
                 auto* componentData = engine->GetSubsystem<ComponentDataRegistry>(moduleID);
                 return new TransformSystemImpl(engine, componentData, moduleID);
+            });
+
+        subsystemFactory->Register<DispatchGraph>("system.dispatch",
+            [](ActorRegistry& reg, uint32_t moduleID) -> Subsystem*
+            {
+                auto* engine = static_cast<Engine*>(reg.GetEngine());
+                auto* graph = new DispatchGraphImpl(engine, engine->GetSubsystem<ComponentDataRegistry>(moduleID), engine->GetSubsystem<JobSystem>(moduleID), engine->_scriptTree);
+                auto* messenger = static_cast<MessengerImpl*>(engine->GetSubsystem<Messenger>());
+                engine->_dispatch = graph;
+                if (messenger)
+                    messenger->SetDispatch(graph);
+                graph->SetOnShutdown([engine, messenger]()
+                    {
+                        engine->_dispatch = nullptr;
+                        if (messenger)
+                            messenger->SetDispatch(nullptr);
+                    });
+                return graph;
             });
 
         subsystemFactory->Register<LightSystem>("data.light",
@@ -785,6 +810,8 @@ namespace xg
             return false;
         }
 
+        if (_dispatch)
+            _dispatch->ModulesChanged();
         _scriptTree->ForEachNodeRecursive(node, [](ScriptNode* n)
             {
                 n->ForEachSubsystem([](Subsystem* system)
@@ -800,7 +827,10 @@ namespace xg
     void Engine::DestroyModule(ScriptModule* module)
     {
         ScriptHost* host = module->GetHost();
+        const uint32_t moduleId = module->GetModuleId();
         module->Shutdown();
+        if (_dispatch)
+            _dispatch->RemoveSteps(moduleId);
         RemoveFrameCallbacks(module->GetModuleId());
         if (Renderer.valid())
             Renderer->UnregisterRenderFeatures(module->GetModuleId());
@@ -819,7 +849,21 @@ namespace xg
         if (ScriptNode* node = _scriptTree->FindNode(module))
             node->ShutdownAllSubsystems();
         delete module;
+        _timings->RemoveModule(moduleId);
         XG_RELEASE_ONE(host);
+    }
+
+    FrameTimings* Engine::GetFrameTimings()
+    {
+        return _timings;
+    }
+
+    void Engine::SetModuleDispatchGroup(const char* id, const char* group)
+    {
+        if (ScriptNode* node = FindModuleNode(id))
+            node->SetDispatchGroup(group);
+        if (_dispatch)
+            _dispatch->ModulesChanged();
     }
 
     void Engine::RunBetweenFrames(void (*fn)(void* user), void* user)
@@ -935,6 +979,8 @@ namespace xg
         {
             if (actors)
                 actors->UpdateActorsFixedPerModule(fixedDt, &Engine::FixedFrameDelta, this);
+            if (_dispatch)
+                _dispatch->RunFixed(fixedDt, &Engine::FixedFrameDelta, this);
             FireFrame(FramePhase::FixedStep, fixedDt, true);
         }
     }
@@ -1018,6 +1064,8 @@ namespace xg
         placeholder->Initialize(this);
         storage->Modules[id] = placeholder;
         _scriptTree->SetNodeModule(node, placeholder);
+        if (_dispatch)
+            _dispatch->ModulesChanged();
         node->_stopped = true;
         node->_lastUpdateMs = 0.0;
     }
@@ -1283,35 +1331,60 @@ namespace xg
 #endif
             AdvanceTime(_time, dt, _timeScale, _actorsPaused, _actorStep, ScriptNode::StepDeltaTime);
 
-            if (eventQueue)
-                eventQueue->Clear();
-            MainWindow->PollEvents();
-            if (input && eventQueue)
-                input->Update(eventQueue->Data(), eventQueue->Count());
-            FireFrame(FramePhase::Input, dt, false);
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Frame Start");
+                if (eventQueue)
+                    eventQueue->Clear();
+                MainWindow->PollEvents();
+                if (input && eventQueue)
+                    input->Update(eventQueue->Data(), eventQueue->Count());
+                FireFrame(FramePhase::Input, dt, false);
 
-            if (JobSystem* jobs = GetSubsystem<JobSystem>())
-                jobs->PumpMain(MainJobBudget);
-
-            _scriptTree->Update(dt);
-
-            if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
-                actors->UpdateActorsPerModule(dt * _time.Scale, &Engine::ActorFrameDelta, this);
-            RunFixedSteps(dt * _time.Scale);
+                const FrameTimeScope main(_timings, FrameTimeKind::System, "Main Thread Jobs");
+                if (JobSystem* jobs = GetSubsystem<JobSystem>())
+                    jobs->PumpMain(MainJobBudget);
+            }
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Modules");
+                _scriptTree->Update(dt);
+            }
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Actor Updates");
+                if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
+                    actors->UpdateActorsPerModule(dt * _time.Scale, &Engine::ActorFrameDelta, this);
+                if (_dispatch)
+                    _dispatch->RunFlow(DispatchFlow::Update, dt, dt * _time.Scale, &Engine::ActorFrameDelta, this);
+            }
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Fixed Steps");
+                RunFixedSteps(dt * _time.Scale);
+                FireFrame(FramePhase::FixedEnd, dt, false);
+            }
+            if (_dispatch)
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "After Physics");
+                _dispatch->RunFlow(DispatchFlow::AfterPhysics, dt, dt * _time.Scale, &Engine::ActorFrameDelta, this);
+            }
             _scriptTree->ClearSteps();
             _actorStep = false;
 
             DrainBetweenFrames();
-
-            FireFrame(FramePhase::PreRender, dt, false);
-
-            UpdatePlayerView();
-            if (Renderer)
-                Renderer->Render();
-            FireFrame(FramePhase::PostRender, dt, false);
-
-            if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
-                resources->Collect();
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Before Render");
+                FireFrame(FramePhase::PreRender, dt, false);
+                UpdatePlayerView();
+            }
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Render");
+                if (Renderer)
+                    Renderer->Render();
+            }
+            {
+                const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Frame End");
+                FireFrame(FramePhase::PostRender, dt, false);
+                if (ResourceSystem* resources = GetSubsystem<ResourceSystem>())
+                    resources->Collect();
+            }
 
             if (Splash)
             {
@@ -1320,6 +1393,7 @@ namespace xg
                 else
                     Splash->Pump();
             }
+            _timings->EndFrame();
 
             if (_config.PlayerView && !Renderer)
                 std::this_thread::sleep_until(now + std::chrono::microseconds(16667));

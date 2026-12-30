@@ -69,6 +69,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 | `NavigationModule` | string | empty | Navigation backend DLL, for example `xgNavigationRecast`. Empty finds no paths. See [Navigation](xge-navigation.md). |
 | `FixedUpdateHz` | int | `60` | Fixed steps per second (`OnFixedUpdate`, `[GameFixedUpdate]`, physics). |
 | `MaxFixedSteps` | int | `4` | The most fixed steps one frame runs; time beyond that is dropped. |
+| `JobWorkers` | int | `0` | Worker threads of the job system; 0 is automatic, one less than the processor has. |
 | `EditorUI` | bool | `true` | `true` shows the editor shell (title bar, main menu, toolbar, status bar and the dock layout). `false` leaves an empty dockspace with the OS frame, where the registered panels (Console, Hierarchy, ...) still dock. |
 | `EditorMultiViewport` | bool | `true` | Panels dragged outside the main window become OS windows. |
 | `ProjectPath` | string | empty | Game project to open. A relative path is resolved against the config file's folder. `--project` overrides it. |
@@ -84,7 +85,7 @@ A config file is JSON with two tables. Table names keep their case. `EngineConfi
 | `ShadowResolution` | int | 2048 | The width in pixels of the texture the sun's shadow cascades share, one per view: 1024, 2048 or 4096 (4, 16 or 64 MB). An open project and a built game use their own setting. |
 | `SoftwareRendering` | bool | true | Whether to draw with the processor when there's no graphics card: Windows' software renderer for DX12, an installed CPU driver for Vulkan. When it's false, xge exits with an error there. |
 | `WindowTitle` | string | `xgEngine` | Main window title. |
-| `WindowWidth` | int | `1280` | Initial main window width. |
+| `WindowWidth` | int | `1280` | Initial main window width. The editor goes back to the window it remembers from last time. |
 | `WindowHeight` | int | `720` | Initial main window height. |
 
 xge also sets a few hidden fields itself (`ConfigPath`, `StartScene`, `PlayerView`); values for them in a file are ignored.
@@ -103,7 +104,7 @@ The module tree, keyed by module id. Each member's value is either:
 |---|---|
 | `path` | Module file, relative to xge.exe's folder. A file with `.CoreCLR.` in its name loads through the CoreCLR host. Other DLLs load through the native host, which handles both plain native DLLs and NativeAOT modules. |
 | `group` | Script host group; modules in one group share a host (for example one CoreCLR runtime). Defaults to the parent's group. |
-| `dispatchgroup` | Scheduling group. It's reserved and not used yet. Defaults to the parent's. |
+| `dispatchgroup` | The [Dispatch Graph](xge-dispatch-graph.md) group the module's own Update runs in. A name the project has no group for changes nothing. Defaults to the parent's. |
 | `paused` | `true` pauses the node after it loads: it and its subtree skip their updates until resumed. |
 | `tab` | Editor only (xge ignores it): `"editor"` lists the node and its subtree in the Modules panel's Editor tab. |
 | `children` | Child modules, in the same form. |

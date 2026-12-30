@@ -26,7 +26,7 @@ namespace xg
 
         public static Actor Create()
         {
-            Actor actor = new() { ID = ActorUtils.XG_CreateActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) };
+            Actor actor = new() { ID = ActorUtils.XG_CreateActor(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID) };
             ActorRegistry.Register(actor);
             ActorRegistry.NotifyCreated(actor);
             return actor;
@@ -34,7 +34,7 @@ namespace xg
 
         public static Actor Create(string actorName)
         {
-            Actor actor = new() { ID = ActorUtils.XG_CreateActorWithName(ScriptRuntime._enginePtr, actorName, ScriptRuntime.ModuleID) };
+            Actor actor = new() { ID = ActorUtils.XG_CreateActorWithName(ScriptRuntime.EnginePtr, actorName, ScriptRuntime.ModuleID) };
             ActorRegistry.Register(actor);
             ActorRegistry.NotifyCreated(actor);
             return actor;
@@ -44,7 +44,7 @@ namespace xg
         internal static unsafe Actor Create(string actorName, ActorID? parent, TransformData? local, bool active)
         {
             TransformData pose = local ?? default;
-            ulong id = ActorUtils.XG_ActorCreateEx(ScriptRuntime._enginePtr, actorName, parent?.Value ?? 0, local is null ? null : &pose, active ? (byte)1 : (byte)0, ScriptRuntime.ModuleID);
+            ulong id = ActorUtils.XG_ActorCreateEx(ScriptRuntime.EnginePtr, actorName, parent?.Value ?? 0, local is null ? null : &pose, active ? (byte)1 : (byte)0, ScriptRuntime.ModuleID);
             if (id == 0)
                 throw new InvalidOperationException($"Cannot create actor {actorName}.");
             Actor actor = new() { ID = new ActorID(id) };
@@ -77,7 +77,7 @@ namespace xg
         public object AddComponent(object component)
         {
             ArgumentNullException.ThrowIfNull(component);
-            ScriptThread.CheckMain("Actor.AddComponent");
+            ScriptThread.CheckChange("Actor.AddComponent");
             ThrowIfDestroyed();
             if (component is Transform)
                 return AddTransform();
@@ -143,6 +143,7 @@ namespace xg
                 updatable.Attach();
             if (component is IComponentFixedUpdate fixedUpdatable)
                 fixedUpdatable.AttachFixed();
+            UpdateFunctions.Attach(component);
         }
 
         private static void DetachUpdates(object component)
@@ -151,6 +152,7 @@ namespace xg
                 updatable.Detach();
             if (component is IComponentFixedUpdate fixedUpdatable)
                 fixedUpdatable.DetachFixed();
+            UpdateFunctions.Detach(component);
         }
 
         // The actor's native transform, or null when it has none.
@@ -253,7 +255,7 @@ namespace xg
                 return null;
             if (ActorRegistry.TryGet(id, out Actor? actor))
                 return actor;
-            return ScriptRuntime._enginePtr != 0 && ActorTree.GetName(id).Length > 0 ? Adopt(id) : null;
+            return ScriptRuntime.EnginePtr != 0 && ActorTree.GetName(id).Length > 0 ? Adopt(id) : null;
         }
 
         public bool HasComponent(Type type)
@@ -298,7 +300,7 @@ namespace xg
         {
             if (component is Transform)
                 return RemoveTransform();
-            ScriptThread.CheckMain("Actor.RemoveComponent");
+            ScriptThread.CheckChange("Actor.RemoveComponent");
             int index = _components.IndexOf(component);
             if (index < 0)
                 return false;
@@ -309,7 +311,7 @@ namespace xg
 
         public bool RemoveComponent<T>() where T : class
         {
-            ScriptThread.CheckMain("Actor.RemoveComponent");
+            ScriptThread.CheckChange("Actor.RemoveComponent");
             if (typeof(T) == typeof(Transform))
                 return RemoveTransform();
             for (int i = 0; i < _components.Count; i++)
@@ -328,11 +330,11 @@ namespace xg
         {
             if (!IsValid)
                 return;
-            ScriptThread.CheckMain("Actor.Destroy");
+            ScriptThread.CheckChange("Actor.Destroy");
             Release();
             ActorRegistry.Unregister(this);
             if (!_adopted)
-                ActorUtils.XG_DestroyActor(ScriptRuntime._enginePtr, ID, ScriptRuntime.ModuleID);
+                ActorUtils.XG_DestroyActor(ScriptRuntime.EnginePtr, ID, ScriptRuntime.ModuleID);
         }
 
         public string Name
@@ -402,15 +404,15 @@ namespace xg
 
             internal static string GetActorName(ActorID id)
             {
-                if (ScriptRuntime._enginePtr == 0)
+                if (ScriptRuntime.EnginePtr == 0)
                     return string.Empty;
-                nint ptr = XG_GetActorName(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID);
+                nint ptr = XG_GetActorName(ScriptRuntime.EnginePtr, id, ScriptRuntime.ModuleID);
                 return Marshal.PtrToStringUTF8(ptr) ?? string.Empty;
             }
 
             internal static void SetActorName(ActorID id, string newName)
             {
-                XG_SetActorName(ScriptRuntime._enginePtr, id, newName, ScriptRuntime.ModuleID);
+                XG_SetActorName(ScriptRuntime.EnginePtr, id, newName, ScriptRuntime.ModuleID);
             }
 
             [LibraryImport("xgGameKernel", EntryPoint = "XG_GetActorName")]

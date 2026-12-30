@@ -654,7 +654,7 @@ namespace xg
         {
             if (_types.TryGetValue(type, out TypeEntry? existing))
                 return existing.Handle;
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return 0;
             RenderFeatureDescriptor descriptor;
             try
@@ -729,7 +729,7 @@ namespace xg
                     Icon = descriptor.Icon.Length > 0 ? Utf8Alloc(descriptor.Icon, strings) : null,
                     IconColor = descriptor.IconColor.Length > 0 ? Utf8Alloc(descriptor.IconColor, strings) : null,
                 };
-                entry.Handle = XG_RenderRegisterFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &desc);
+                entry.Handle = XG_RenderRegisterFeatureType(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &desc);
             }
             finally
             {
@@ -764,8 +764,8 @@ namespace xg
             for (int i = _features.Count - 1; i >= 0; i--)
                 if (_features[i].GetType() == type)
                     Forget(_features[i]);
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderUnregisterFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, entry.Handle);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderUnregisterFeatureType(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, entry.Handle);
             entry.Self.Free();
         }
 
@@ -774,7 +774,7 @@ namespace xg
         public static bool Add(RenderFeature feature, RenderFeatureOptions? options = null)
         {
             ArgumentNullException.ThrowIfNull(feature);
-            if (feature.Handle != 0 || ScriptRuntime._enginePtr == 0)
+            if (feature.Handle != 0 || ScriptRuntime.EnginePtr == 0)
                 return false;
             ulong type = RegisterType(feature.GetType());
             if (type == 0)
@@ -811,19 +811,19 @@ namespace xg
         // The handle of a registered type of any module (0 when there is none).
         public static ulong FindType(string typeId)
         {
-            if (ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(typeId))
+            if (ScriptRuntime.EnginePtr == 0 || string.IsNullOrEmpty(typeId))
                 return 0;
             Span<byte> bytes = stackalloc byte[Utf8Capacity(typeId)];
             fixed (byte* text = Utf8(typeId, bytes))
-                return XG_RenderFindFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, text);
+                return XG_RenderFindFeatureType(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, text);
         }
 
         public static void Remove(RenderFeature feature)
         {
             if (feature.Handle == 0)
                 return;
-            if (ScriptRuntime._enginePtr != 0)
-                XG_RenderRemoveFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature.Handle);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_RenderRemoveFeature(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature.Handle);
             Forget(feature);
         }
 
@@ -832,8 +832,8 @@ namespace xg
             RenderFeature? owned = _features.Find(f => f.Handle == feature);
             if (owned is not null)
                 Remove(owned);
-            else if (feature != 0 && ScriptRuntime._enginePtr != 0)
-                XG_RenderRemoveFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature);
+            else if (feature != 0 && ScriptRuntime.EnginePtr != 0)
+                XG_RenderRemoveFeature(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature);
         }
 
         public static void UnregisterAll()
@@ -847,15 +847,15 @@ namespace xg
 
         public static void SetEnabled(ulong feature, bool enabled)
         {
-            if (feature != 0 && ScriptRuntime._enginePtr != 0)
-                XG_RenderSetFeatureEnabled(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, enabled ? 1u : 0u);
+            if (feature != 0 && ScriptRuntime.EnginePtr != 0)
+                XG_RenderSetFeatureEnabled(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature, enabled ? 1u : 0u);
         }
 
         public static RenderFeatureState GetState(ulong feature)
         {
-            if (feature == 0 || ScriptRuntime._enginePtr == 0)
+            if (feature == 0 || ScriptRuntime.EnginePtr == 0)
                 return RenderFeatureState.Unknown;
-            return (RenderFeatureState)XG_RenderGetFeatureState(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature);
+            return (RenderFeatureState)XG_RenderGetFeatureState(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature);
         }
 
         // Every registered type of every module, in registration order.
@@ -867,16 +867,16 @@ namespace xg
         private static List<RenderFeatureTypeInfo> ReadTypes(bool sections)
         {
             List<RenderFeatureTypeInfo> result = new();
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return result;
-            uint count = XG_RenderGetFeatureTypes(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, null, 0);
+            uint count = XG_RenderGetFeatureTypes(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, null, 0);
             if (count == 0)
                 return result;
             TypeInfoAbi[] infos = new TypeInfoAbi[count];
             for (int i = 0; i < infos.Length; i++)
                 infos[i].Size = (uint)sizeof(TypeInfoAbi);
             fixed (TypeInfoAbi* data = infos)
-                count = Math.Min(count, XG_RenderGetFeatureTypes(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, data, count));
+                count = Math.Min(count, XG_RenderGetFeatureTypes(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, data, count));
             for (int i = 0; i < count; i++)
             {
                 TypeInfoAbi info = infos[i];
@@ -895,7 +895,7 @@ namespace xg
             for (uint i = 0; i < count; i++)
             {
                 SettingDescAbi desc = new() { Size = (uint)sizeof(SettingDescAbi) };
-                if (XG_RenderGetFeatureTypeSetting(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, i, &desc) == 0)
+                if (XG_RenderGetFeatureTypeSetting(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, type, i, &desc) == 0)
                     break;
                 settings.Add(new RenderFeatureSettingInfo(Text(desc.Name), Text(desc.DisplayName), (RenderSettingType)desc.Type, desc.Offset, desc.Min, desc.Max, desc.Flags));
             }
@@ -904,7 +904,7 @@ namespace xg
 
         // The type of an added instance of any module (0 when there is none).
         public static ulong GetFeatureType(ulong feature) =>
-            feature == 0 || ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderGetFeatureType(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature);
+            feature == 0 || ScriptRuntime.EnginePtr == 0 ? 0 : XG_RenderGetFeatureType(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature);
 
         // The settings an instance's type declares (empty for none or an unknown instance).
         public static List<RenderFeatureSettingInfo> GetSettingsOf(ulong feature)
@@ -916,20 +916,20 @@ namespace xg
         // A copy of an instance's settings block (empty for none).
         public static byte[] GetSettingsData(ulong feature)
         {
-            if (feature == 0 || ScriptRuntime._enginePtr == 0)
+            if (feature == 0 || ScriptRuntime.EnginePtr == 0)
                 return Array.Empty<byte>();
             byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
-            uint size = XG_RenderGetFeatureSettings(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, buffer, RenderSettingsLayout.MaxSize);
+            uint size = XG_RenderGetFeatureSettings(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature, buffer, RenderSettingsLayout.MaxSize);
             return new ReadOnlySpan<byte>(buffer, (int)Math.Min(size, (uint)RenderSettingsLayout.MaxSize)).ToArray();
         }
 
         // Writes bytes at offset into an instance's settings block; the renderer clamps the settings they touch.
         public static bool SetSettingsData(ulong feature, uint offset, ReadOnlySpan<byte> data)
         {
-            if (feature == 0 || ScriptRuntime._enginePtr == 0 || data.IsEmpty)
+            if (feature == 0 || ScriptRuntime.EnginePtr == 0 || data.IsEmpty)
                 return false;
             fixed (byte* bytes = data)
-                return XG_RenderSetFeatureSettings(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, offset, bytes, (uint)data.Length) != 0;
+                return XG_RenderSetFeatureSettings(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature, offset, bytes, (uint)data.Length) != 0;
         }
 
         // Sets one setting of any instance by name from its components (one for Float, Int and Bool; missing components
@@ -963,11 +963,11 @@ namespace xg
         // A copy of an instance's settings block as a camera at position sees it through the mood zones (MoodZone).
         public static byte[] GetSettingsDataAt(ulong feature, Vector3 position)
         {
-            if (feature == 0 || ScriptRuntime._enginePtr == 0)
+            if (feature == 0 || ScriptRuntime.EnginePtr == 0)
                 return Array.Empty<byte>();
             byte* buffer = stackalloc byte[RenderSettingsLayout.MaxSize];
             float* at = stackalloc float[3] { position.x, position.y, position.z };
-            uint size = XG_RenderGetFeatureSettingsAt(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, feature, at, buffer, RenderSettingsLayout.MaxSize);
+            uint size = XG_RenderGetFeatureSettingsAt(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, feature, at, buffer, RenderSettingsLayout.MaxSize);
             return new ReadOnlySpan<byte>(buffer, (int)Math.Min(size, (uint)RenderSettingsLayout.MaxSize)).ToArray();
         }
 
@@ -1006,7 +1006,7 @@ namespace xg
             for (uint i = 0; i < count; i++)
             {
                 SlotDescAbi desc = new() { Size = (uint)sizeof(SlotDescAbi) };
-                if (XG_RenderGetFeatureTypeSlot(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, i, &desc) == 0)
+                if (XG_RenderGetFeatureTypeSlot(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, type, i, &desc) == 0)
                     break;
                 slots.Add(new RenderFeatureSlotInfo(Text(desc.Name), (RenderSlotAccess)desc.Access, (RenderFormatClass)desc.Format, Text(desc.Default),
                     (desc.Flags & 1u) != 0));
@@ -1049,7 +1049,7 @@ namespace xg
                         Settings = settings.IsEmpty ? null : settingsData,
                         SettingsSize = (uint)settings.Length,
                     };
-                    return XG_RenderAddFeature(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, type, &desc);
+                    return XG_RenderAddFeature(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, type, &desc);
                 }
             }
             finally

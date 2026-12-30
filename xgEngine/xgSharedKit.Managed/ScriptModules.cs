@@ -62,12 +62,12 @@ namespace xg
         public static unsafe List<ScriptModuleInfo> Snapshot()
         {
             var list = new List<ScriptModuleInfo>();
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return list;
             GCHandle handle = GCHandle.Alloc(list);
             try
             {
-                XG_VisitScriptModules(ScriptRuntime._enginePtr, &OnVisit, GCHandle.ToIntPtr(handle));
+                XG_VisitScriptModules(ScriptRuntime.EnginePtr, &OnVisit, GCHandle.ToIntPtr(handle));
             }
             finally
             {
@@ -93,57 +93,57 @@ namespace xg
 
         // Shuts a node and its subtree down, keeping them in the tree; refuses this module's own branch.
         public static bool Shutdown(string id) =>
-            ScriptRuntime._enginePtr != 0 && XG_ShutdownScriptModule(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, id);
+            ScriptRuntime.EnginePtr != 0 && XG_ShutdownScriptModule(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, id);
 
-        public static bool Start(string id) => ScriptRuntime._enginePtr != 0 && XG_StartScriptModule(ScriptRuntime._enginePtr, id);
+        public static bool Start(string id) => ScriptRuntime.EnginePtr != 0 && XG_StartScriptModule(ScriptRuntime.EnginePtr, id);
 
         public static bool Restart(string id) =>
-            ScriptRuntime._enginePtr != 0 && XG_RestartScriptModule(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, id);
+            ScriptRuntime.EnginePtr != 0 && XG_RestartScriptModule(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, id);
 
         // Adds a node without code under parentId (null = this module's parent).
         public static bool AddNullNode(string id, string? parentId = null, string? group = null) =>
-            ScriptRuntime._enginePtr != 0 && XG_AddNullNode(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, id, parentId, group);
+            ScriptRuntime.EnginePtr != 0 && XG_AddNullNode(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, id, parentId, group);
 
         // The id of the module with that numeric id ("" when unknown).
         public static string NameOf(uint moduleId) =>
-            ScriptRuntime._enginePtr == 0 ? string.Empty : Text(XG_GetScriptModuleName(ScriptRuntime._enginePtr, moduleId));
+            ScriptRuntime.EnginePtr == 0 ? string.Empty : Text(XG_GetScriptModuleName(ScriptRuntime.EnginePtr, moduleId));
 
         // This module's own id.
         public static string Self => NameOf(ScriptRuntime.ModuleID);
 
         // gameconfig EngineConfig.FocusPanel: the panel to focus after startup.
-        public static string FocusPanel => ScriptRuntime._enginePtr == 0 ? string.Empty : Text(XG_GetFocusPanel(ScriptRuntime._enginePtr));
+        public static string FocusPanel => ScriptRuntime.EnginePtr == 0 ? string.Empty : Text(XG_GetFocusPanel(ScriptRuntime.EnginePtr));
 
         // gameconfig EngineConfig.StandalonePanel: the panel shown alone in the main window, without the editor shell.
-        public static string StandalonePanel => ScriptRuntime._enginePtr == 0 ? string.Empty : Text(XG_GetStandalonePanel(ScriptRuntime._enginePtr));
+        public static string StandalonePanel => ScriptRuntime.EnginePtr == 0 ? string.Empty : Text(XG_GetStandalonePanel(ScriptRuntime.EnginePtr));
 
         // The absolute path of the config xge loaded ("" without one).
-        public static string ConfigPath => ScriptRuntime._enginePtr == 0 ? string.Empty : Text(XG_GetConfigPath(ScriptRuntime._enginePtr));
+        public static string ConfigPath => ScriptRuntime.EnginePtr == 0 ? string.Empty : Text(XG_GetConfigPath(ScriptRuntime.EnginePtr));
 
         private static readonly List<ModuleLogCallback> _logCallbacks = new();
 
         // Like ScriptRuntime.AddLogCallback, with the writing module's id. Kept referenced until removed.
         public static void AddLogCallback(ModuleLogCallback cb)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 throw new InvalidOperationException("ScriptRuntime not initialized.");
             _logCallbacks.Add(cb);
-            XG_AddModuleLogCallbackForEngine(ScriptRuntime._enginePtr, Marshal.GetFunctionPointerForDelegate(cb));
+            XG_AddModuleLogCallbackForEngine(ScriptRuntime.EnginePtr, Marshal.GetFunctionPointerForDelegate(cb));
         }
 
         public static void RemoveLogCallback(ModuleLogCallback cb)
         {
-            if (ScriptRuntime._enginePtr == 0 || !_logCallbacks.Remove(cb))
+            if (ScriptRuntime.EnginePtr == 0 || !_logCallbacks.Remove(cb))
                 return;
-            XG_RemoveModuleLogCallbackForEngine(ScriptRuntime._enginePtr, Marshal.GetFunctionPointerForDelegate(cb));
+            XG_RemoveModuleLogCallbackForEngine(ScriptRuntime.EnginePtr, Marshal.GetFunctionPointerForDelegate(cb));
         }
 
         internal static void RemoveAllLogCallbacks()
         {
-            if (ScriptRuntime._enginePtr != 0)
+            if (ScriptRuntime.EnginePtr != 0)
             {
                 foreach (ModuleLogCallback cb in _logCallbacks)
-                    XG_RemoveModuleLogCallbackForEngine(ScriptRuntime._enginePtr, Marshal.GetFunctionPointerForDelegate(cb));
+                    XG_RemoveModuleLogCallbackForEngine(ScriptRuntime.EnginePtr, Marshal.GetFunctionPointerForDelegate(cb));
             }
             _logCallbacks.Clear();
         }

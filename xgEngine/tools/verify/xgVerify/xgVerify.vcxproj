@@ -93,6 +93,9 @@
     <ClCompile Include="DrawTests.cpp" />
     <ClCompile Include="MathTests.cpp" />
     <ClCompile Include="ArchetypePhysicsTests.cpp" />
+    <ClCompile Include="ConfigTests.cpp" />
+    <ClCompile Include="DispatchTests.cpp" />
+    <ClCompile Include="JobTests.cpp" />
     <ClCompile Include="NavigationTests.cpp" />
     <ClCompile Include="PhysicsTests.cpp" />
     <ClCompile Include="SceneRig.cpp" />
@@ -111,11 +114,14 @@
     <ProjectReference Include="..\..\..\xgCore\xgCore.vcxproj">
       <Project>{eebfc737-b3c1-4075-b6f8-e3262dea651f}</Project>
     </ProjectReference>
+    <ProjectReference Include="..\..\..\xgScriptNative\xgScriptNative.vcxproj">
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyEngineModules" AfterTargets="Build">
     <ItemGroup>
-      <EngineModule Include="..\..\..\..\gameroot\bin\xgCore.dll;..\..\..\..\gameroot\bin\xgAudioMiniaudio.dll;..\..\..\..\gameroot\bin\xgPhysicsJolt.dll;..\..\..\..\gameroot\bin\xgNavigationRecast.dll" />
+      <EngineModule Include="..\..\..\..\gameroot\bin\xgCore.dll;..\..\..\..\gameroot\bin\xgScriptNative.dll;..\..\..\..\gameroot\bin\xgImUIKit.dll;..\..\..\..\gameroot\bin\xgPlatform.dll;..\..\..\..\gameroot\bin\SDL3.dll;..\..\..\..\gameroot\bin\xgAudioMiniaudio.dll;..\..\..\..\gameroot\bin\xgPhysicsJolt.dll;..\..\..\..\gameroot\bin\xgNavigationRecast.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(EngineModule)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>

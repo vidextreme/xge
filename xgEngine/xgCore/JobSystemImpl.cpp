@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
 #include "JobSystemImpl.h"
+#include <algorithm>
 #include <chrono>
 #include "xgLog.h"
 
@@ -13,10 +14,30 @@ namespace xg
         {
             return (static_cast<uint64_t>(generation) << 32) | static_cast<uint64_t>(index + 1);
         }
+
+        // The job this thread runs, and the job system it belongs to.
+        struct RunningJob
+        {
+            const JobSystem* System = nullptr;
+            JobHandle Job = 0;
+        };
+        thread_local RunningJob _running;
     }
 
     JobSystemImpl::JobSystemImpl(uint32_t workerCount)
         : _mainThread(std::this_thread::get_id())
+    {
+        Start(workerCount);
+    }
+
+    void JobSystemImpl::SetWorkerCount(uint32_t workerCount)
+    {
+        Shutdown();
+        _stopping = false;
+        Start(workerCount);
+    }
+
+    void JobSystemImpl::Start(uint32_t workerCount)
     {
         if (workerCount == 0)
         {
@@ -88,12 +109,15 @@ namespace xg
         job.Remaining = 0;
         job.Status = State::Waiting;
         job.Dependents.clear();
+        job.Dependencies.clear();
+        job.WaitingOn = 0;
         for (uint32_t i = 0; i < desc->DependencyCount; ++i)
         {
             const JobHandle dependency = desc->Dependencies[i];
             if (IsDoneLocked(dependency))
                 continue;
             _jobs[static_cast<uint32_t>(dependency) - 1].Dependents.push_back(index);
+            _jobs[index].Dependencies.push_back(dependency);
             ++_jobs[index].Remaining;
         }
         ++_pending;
@@ -110,14 +134,18 @@ namespace xg
     {
         Job& job = _jobs[index];
         job.Status = State::Ready;
-        if (job.Queue == JobQueue::Main)
-        {
-            _mainQueue.push_back(index);
+        QueueOf(job.Queue).push_back(index);
+        if (job.Queue != JobQueue::Worker)
             _jobDone.notify_all();
-        }
-        else
+    }
+
+    std::deque<uint32_t>& JobSystemImpl::QueueOf(JobQueue queue)
+    {
+        switch (queue)
         {
-            _workerQueue.push_back(index);
+        case JobQueue::Main:  return _mainQueue;
+        case JobQueue::Frame: return _frameQueue;
+        default:              return _workerQueue;
         }
     }
 
@@ -142,6 +170,8 @@ namespace xg
         job.Status = State::Running;
         void (*run)(void*) = job.Run;
         void* user = job.User;
+        const RunningJob outer = _running;
+        _running = { this, MakeHandle(index, job.Generation) };
         lock.unlock();
         try
         {
@@ -152,10 +182,13 @@ namespace xg
             xg::Log(xg::MessageType::Error, "[Jobs] a job threw an exception; jobs must not throw");
         }
         lock.lock();
+        _running = outer;
 
         Job& done = _jobs[index];
         std::vector<uint32_t> dependents;
         dependents.swap(done.Dependents);
+        done.Dependencies.clear();
+        done.WaitingOn = 0;
         const uint32_t module = done.Module;
         done.Status = State::Free;
         done.Run = nullptr;
@@ -179,21 +212,51 @@ namespace xg
 
     bool JobSystemImpl::TryRunOne(std::unique_lock<std::mutex>& lock, bool allowMain)
     {
-        if (allowMain && !_mainQueue.empty())
+        return (allowMain && TakeFront(lock, _mainQueue)) || TakeFront(lock, _frameQueue) || TakeFront(lock, _workerQueue);
+    }
+
+    bool JobSystemImpl::TakeFront(std::unique_lock<std::mutex>& lock, std::deque<uint32_t>& queue)
+    {
+        if (queue.empty())
+            return false;
+        const uint32_t index = queue.front();
+        queue.pop_front();
+        Execute(lock, index);
+        return true;
+    }
+
+    // Walks from the job to everything that has to finish first: unfinished dependencies and, for a running job, the job
+    // its thread waits for. Runs the first ready one this thread may run.
+    bool JobSystemImpl::TryRunNeeded(std::unique_lock<std::mutex>& lock, JobHandle handle, bool allowMain)
+    {
+        bool frame = false;
+        _needed.clear();
+        _needed.push_back(handle);
+        for (size_t next = 0; next < _needed.size(); ++next)
         {
-            const uint32_t index = _mainQueue.front();
-            _mainQueue.pop_front();
-            Execute(lock, index);
-            return true;
+            if (IsDoneLocked(_needed[next]))
+                continue;
+            const uint32_t index = static_cast<uint32_t>(_needed[next]) - 1;
+            const Job& job = _jobs[index];
+            frame |= job.Queue == JobQueue::Frame;
+            if (job.Status == State::Ready)
+            {
+                if (job.Queue == JobQueue::Main && !allowMain)
+                    continue;
+                std::deque<uint32_t>& queue = QueueOf(job.Queue);
+                queue.erase(std::find(queue.begin(), queue.end(), index));
+                Execute(lock, index);
+                return true;
+            }
+            const auto need = [this](JobHandle needed) {
+                if (needed != 0 && std::find(_needed.begin(), _needed.end(), needed) == _needed.end())
+                    _needed.push_back(needed);
+            };
+            need(job.WaitingOn);
+            for (const JobHandle dependency : job.Dependencies)
+                need(dependency);
         }
-        if (!_workerQueue.empty())
-        {
-            const uint32_t index = _workerQueue.front();
-            _workerQueue.pop_front();
-            Execute(lock, index);
-            return true;
-        }
-        return false;
+        return frame && TakeFront(lock, _frameQueue);
     }
 
     void JobSystemImpl::WorkerLoop()
@@ -201,8 +264,8 @@ namespace xg
         std::unique_lock<std::mutex> lock(_mutex);
         for (;;)
         {
-            _workAvailable.wait(lock, [this] { return _stopping || !_workerQueue.empty(); });
-            if (_workerQueue.empty())
+            _workAvailable.wait(lock, [this] { return _stopping || !_frameQueue.empty() || !_workerQueue.empty(); });
+            if (_frameQueue.empty() && _workerQueue.empty())
                 return;
             TryRunOne(lock, false);
         }
@@ -223,7 +286,22 @@ namespace xg
 
     void JobSystemImpl::Wait(JobHandle handle)
     {
-        WaitUntil([&] { return IsDoneLocked(handle); });
+        const bool main = IsMainThread();
+        const uint32_t waiter = _running.System == this ? static_cast<uint32_t>(_running.Job) : 0;
+        std::unique_lock<std::mutex> lock(_mutex);
+        const JobHandle outer = waiter != 0 ? _jobs[waiter - 1].WaitingOn : 0;
+        while (!IsDoneLocked(handle))
+        {
+            if (waiter != 0 && _jobs[waiter - 1].WaitingOn != handle)
+            {
+                _jobs[waiter - 1].WaitingOn = handle;
+                _jobDone.notify_all();
+            }
+            if (!TryRunNeeded(lock, handle, main))
+                _jobDone.wait_for(lock, std::chrono::milliseconds(2));
+        }
+        if (waiter != 0)
+            _jobs[waiter - 1].WaitingOn = outer;
     }
 
     void JobSystemImpl::WaitModule(uint32_t moduleId)

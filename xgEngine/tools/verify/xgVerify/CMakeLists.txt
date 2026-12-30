@@ -20,12 +20,12 @@ if(NOT WIN32)
     target_include_directories(xgVerify PRIVATE ${XGE_ROOT}/3rdparty/DirectXMath/Inc ${XGE_ROOT}/3rdparty/DirectXMath/Compat)
 endif()
 if(TARGET xgCore)
-    target_sources(xgVerify PRIVATE ArchetypePhysicsTests.cpp AudioTests.cpp DrawTests.cpp NavigationTests.cpp PhysicsTests.cpp SceneRig.cpp TextTests.cpp UITests.cpp)
+    target_sources(xgVerify PRIVATE ArchetypePhysicsTests.cpp AudioTests.cpp ConfigTests.cpp DispatchTests.cpp DrawTests.cpp JobTests.cpp NavigationTests.cpp PhysicsTests.cpp SceneRig.cpp TextTests.cpp UITests.cpp)
     target_include_directories(xgVerify PRIVATE ${XGE_ROOT}/xgCore/public ${XGE_ROOT}/xgCore/Generated)
     target_link_libraries(xgVerify PRIVATE xgUI xgBase xgCore)
-    add_dependencies(xgVerify xgAudioMiniaudio xgPhysicsJolt xgNavigationRecast)
+    add_dependencies(xgVerify xgScriptNative xgAudioMiniaudio xgPhysicsJolt xgNavigationRecast)
     add_custom_command(TARGET xgVerify POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:xgCore> $<TARGET_FILE:xgAudioMiniaudio> $<TARGET_FILE:xgPhysicsJolt>
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:xgCore> $<TARGET_FILE:xgScriptNative> $<TARGET_FILE:xgAudioMiniaudio> $<TARGET_FILE:xgPhysicsJolt>
                 $<TARGET_FILE:xgNavigationRecast>
                 $<TARGET_FILE_DIR:xgVerify>)
 endif()

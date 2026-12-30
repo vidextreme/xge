@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
+#include "DispatchGuard.h"
 #include "ComponentDataRegistryImpl.h"
 #include "xgLog.h"
 #include <cstring>
@@ -40,6 +41,7 @@ namespace xg
 
     DataTypeID ComponentDataRegistryImpl::RegisterType(uint32_t moduleId, const DataTypeDesc* desc)
     {
+        DispatchGuard::Enter();
         if (!desc || !desc->Key || !desc->Key[0] || desc->Size == 0 || desc->Align == 0 || desc->Align > 64 || (desc->Align & (desc->Align - 1)) != 0)
             return 0;
         auto existing = _keys.find(desc->Key);
@@ -76,6 +78,7 @@ namespace xg
 
     bool ComponentDataRegistryImpl::UnregisterType(uint32_t moduleId, DataTypeID type)
     {
+        DispatchGuard::Enter();
         TypeEntry* entry = Find(type);
         if (!entry || entry->ModuleId != moduleId)
             return false;
@@ -96,6 +99,7 @@ namespace xg
 
     void* ComponentDataRegistryImpl::Add(DataTypeID type, ActorID actor)
     {
+        DispatchGuard::Enter();
         TypeEntry* entry = Find(type);
         if (!entry || actor == 0)
             return nullptr;
@@ -107,6 +111,7 @@ namespace xg
 
     bool ComponentDataRegistryImpl::Release(DataTypeID type, ActorID actor)
     {
+        DispatchGuard::Enter();
         TypeEntry* entry = Find(type);
         const int32_t slot = entry ? entry->Pool->Find(actor) : -1;
         if (slot < 0)
@@ -123,6 +128,7 @@ namespace xg
 
     bool ComponentDataRegistryImpl::Remove(DataTypeID type, ActorID actor)
     {
+        DispatchGuard::Enter();
         TypeEntry* entry = Find(type);
         const int32_t slot = entry ? entry->Pool->Find(actor) : -1;
         if (slot < 0)
@@ -133,6 +139,7 @@ namespace xg
 
     void ComponentDataRegistryImpl::RemoveActor(ActorID actor)
     {
+        DispatchGuard::Enter();
         _inactive.erase(actor);
         for (auto& entry : _types)
         {
@@ -168,6 +175,7 @@ namespace xg
 
     void* ComponentDataRegistryImpl::GetDense(DataTypeID type, const ActorID** owners, uint32_t* count)
     {
+        DispatchGuard::Enter();
         TypeEntry* entry = Find(type);
         if (owners)
             *owners = entry ? entry->Pool->Owners() : nullptr;
@@ -241,6 +249,7 @@ namespace xg
 
     void ComponentDataRegistryImpl::ReleaseModule(uint32_t moduleId)
     {
+        DispatchGuard::Enter();
         for (size_t i = 0; i < _types.size(); ++i)
         {
             TypeEntry* entry = _types[i].get();
@@ -255,6 +264,7 @@ namespace xg
 
     DataTypeID ComponentDataRegistryImpl::RegisterTypeWithLayout(uint32_t moduleId, const DataTypeDesc* desc, const char* layout)
     {
+        DispatchGuard::Enter();
         if (!desc || !desc->Key)
             return 0;
         auto existing = _keys.find(desc->Key);
@@ -430,6 +440,7 @@ namespace xg
 
     void ComponentDataRegistryImpl::SetActorActive(ActorID actor, bool active)
     {
+        DispatchGuard::Enter();
         if (actor == 0)
             return;
         if (active ? _inactive.erase(actor) == 0 : !_inactive.insert(actor).second)
@@ -454,6 +465,7 @@ namespace xg
 
     void* ComponentDataRegistryImpl::GetDenseActive(DataTypeID type, const ActorID** owners, uint32_t* count)
     {
+        DispatchGuard::Enter();
         TypeEntry* entry = Find(type);
         if (owners)
             *owners = entry ? entry->Pool->Owners() : nullptr;

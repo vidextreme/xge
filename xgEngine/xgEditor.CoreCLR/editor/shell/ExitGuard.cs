@@ -62,6 +62,7 @@ namespace xgEditor.CoreCLR
                     Add(items, FileName(draft.Path), () => draft.HasPendingChanges, draft.Apply);
             Add(items, "Project Settings", () => ProjectSettingsDialog.HasUnsavedPages, ProjectSettingsDialog.ApplyAll);
             Add(items, "Audio Mixer", () => AudioMixerDriver.Shared.HasPendingChanges, () => Report("AudioMixer", AudioMixerDriver.Shared.Save()));
+            Add(items, "Dispatch Graph", () => DispatchGraphDriver.Shared.HasPendingChanges, () => Report("DispatchGraph", DispatchGraphDriver.Shared.Save()));
             Add(items, "Audio Events", () => AudioEventsDriver.Shared.HasPendingChanges, () =>
             {
                 foreach (string error in AudioEventsDriver.Shared.Save())

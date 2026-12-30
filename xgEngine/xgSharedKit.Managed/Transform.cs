@@ -41,20 +41,23 @@ namespace xg
         // A proxy for any actor (including other modules' actors); check IsValid before use.
         public static Transform Of(ActorID id) => new(id);
 
-        public static bool Exists(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformHas(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID) != 0;
+        public static bool Exists(ActorID id) => ReadPtr != 0 && XG_TransformHas(ReadPtr, id, ScriptRuntime.ModuleID) != 0;
 
         public bool IsValid => Exists(ActorID);
 
+        // Data updates may read local transforms on workers.
+        private static nint ReadPtr => ScriptThread.Current is { IsData: true } ? ScriptRuntime._enginePtr : ScriptRuntime.EnginePtr;
+
         public TransformData Local
         {
-            get { TransformData t; Check(XG_TransformGetLocal(ScriptRuntime._enginePtr, ActorID, &t, ScriptRuntime.ModuleID)); return t; }
-            set { ScriptThread.CheckMain("Transform.Local"); Check(XG_TransformSetLocal(ScriptRuntime._enginePtr, ActorID, &value, ScriptRuntime.ModuleID)); }
+            get { TransformData t; Check(XG_TransformGetLocal(ReadPtr, ActorID, &t, ScriptRuntime.ModuleID)); return t; }
+            set { ScriptThread.CheckMain("Transform.Local"); Check(XG_TransformSetLocal(ScriptRuntime.EnginePtr, ActorID, &value, ScriptRuntime.ModuleID)); }
         }
 
         public TransformData World
         {
-            get { ScriptThread.CheckMain("Transform.World"); TransformData t; Check(XG_TransformGetWorld(ScriptRuntime._enginePtr, ActorID, &t, ScriptRuntime.ModuleID)); return t; }
-            set { ScriptThread.CheckMain("Transform.World"); Check(XG_TransformSetWorld(ScriptRuntime._enginePtr, ActorID, &value, ScriptRuntime.ModuleID)); }
+            get { ScriptThread.CheckMain("Transform.World"); TransformData t; Check(XG_TransformGetWorld(ScriptRuntime.EnginePtr, ActorID, &t, ScriptRuntime.ModuleID)); return t; }
+            set { ScriptThread.CheckMain("Transform.World"); Check(XG_TransformSetWorld(ScriptRuntime.EnginePtr, ActorID, &value, ScriptRuntime.ModuleID)); }
         }
 
         public Vector3 LocalPosition
@@ -97,7 +100,7 @@ namespace xg
         // Row-major for row vectors (v * M).
         public Matrix4x4 LocalToWorld
         {
-            get { Matrix4x4 m; Check(XG_TransformGetWorldMatrix(ScriptRuntime._enginePtr, ActorID, (float*)&m, ScriptRuntime.ModuleID)); return m; }
+            get { Matrix4x4 m; Check(XG_TransformGetWorldMatrix(ScriptRuntime.EnginePtr, ActorID, (float*)&m, ScriptRuntime.ModuleID)); return m; }
         }
 
         public void GetLocal(out Vector3 position, out Quaternion rotation, out Vector3 scale)
@@ -136,7 +139,7 @@ namespace xg
                 throw new ArgumentException("output is shorter than actors", nameof(output));
             fixed (ActorID* ids = actors)
             fixed (TransformData* o = output)
-                return XG_TransformGetLocals(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, o, ScriptRuntime.ModuleID);
+                return XG_TransformGetLocals(ScriptRuntime.EnginePtr, (ulong*)ids, actors.Length, o, ScriptRuntime.ModuleID);
         }
 
         public static int SetLocals(ReadOnlySpan<ActorID> actors, ReadOnlySpan<TransformData> values)
@@ -145,7 +148,7 @@ namespace xg
                 throw new ArgumentException("values is shorter than actors", nameof(values));
             fixed (ActorID* ids = actors)
             fixed (TransformData* v = values)
-                return XG_TransformSetLocals(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, v, ScriptRuntime.ModuleID);
+                return XG_TransformSetLocals(ScriptRuntime.EnginePtr, (ulong*)ids, actors.Length, v, ScriptRuntime.ModuleID);
         }
 
         public static int GetWorlds(ReadOnlySpan<ActorID> actors, Span<TransformData> output)
@@ -154,7 +157,7 @@ namespace xg
                 throw new ArgumentException("output is shorter than actors", nameof(output));
             fixed (ActorID* ids = actors)
             fixed (TransformData* o = output)
-                return XG_TransformGetWorlds(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, o, ScriptRuntime.ModuleID);
+                return XG_TransformGetWorlds(ScriptRuntime.EnginePtr, (ulong*)ids, actors.Length, o, ScriptRuntime.ModuleID);
         }
 
         public static int SetWorlds(ReadOnlySpan<ActorID> actors, ReadOnlySpan<TransformData> values)
@@ -163,16 +166,16 @@ namespace xg
                 throw new ArgumentException("values is shorter than actors", nameof(values));
             fixed (ActorID* ids = actors)
             fixed (TransformData* v = values)
-                return XG_TransformSetWorlds(ScriptRuntime._enginePtr, (ulong*)ids, actors.Length, v, ScriptRuntime.ModuleID);
+                return XG_TransformSetWorlds(ScriptRuntime.EnginePtr, (ulong*)ids, actors.Length, v, ScriptRuntime.ModuleID);
         }
 
-        public static ulong CurrentVersion => ScriptRuntime._enginePtr == 0 ? 0 : XG_TransformGetVersion(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+        public static ulong CurrentVersion => ScriptRuntime.EnginePtr == 0 ? 0 : XG_TransformGetVersion(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
 
         // Actors whose transform changed after since (see CurrentVersion).
         public static void CollectChanged(ulong since, List<ActorID> result)
         {
             result.Clear();
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return;
             int count = XG_TransformCollectChanged(engine, since, null, 0, ScriptRuntime.ModuleID);
@@ -189,7 +192,7 @@ namespace xg
         public static void GetActors(List<ActorID> result)
         {
             result.Clear();
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return;
             int count = XG_TransformGetActors(engine, null, 0, ScriptRuntime.ModuleID);
@@ -259,8 +262,8 @@ namespace xg
             }
         }
 
-        internal static bool Add(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformAdd(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID) != 0;
-        internal static bool Remove(ActorID id) => ScriptRuntime._enginePtr != 0 && XG_TransformRemove(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID) != 0;
+        internal static bool Add(ActorID id) => ScriptRuntime.EnginePtr != 0 && XG_TransformAdd(ScriptRuntime.EnginePtr, id, ScriptRuntime.ModuleID) != 0;
+        internal static bool Remove(ActorID id) => ScriptRuntime.EnginePtr != 0 && XG_TransformRemove(ScriptRuntime.EnginePtr, id, ScriptRuntime.ModuleID) != 0;
 
         public bool Equals(Transform? other) => other is not null && (ulong)other.ActorID == (ulong)ActorID;
         public override bool Equals(object? obj) => obj is Transform other && Equals(other);

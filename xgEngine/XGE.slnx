@@ -144,6 +144,7 @@
       <Build Project="false" />
     </Project>
     <Project Path="tools/xgReflectGen/xgReflectGen.csproj" />
+    <Project Path="tools/xgScriptAnalyzer/xgScriptAnalyzer.csproj" />
     <Project Path="tools/xgEngineData/xgEngineData.csproj">
       <BuildDependency Project="xgScriptNative/xgScriptNative.vcxproj" />
       <BuildDependency Project="xgSharedKit.Managed/xgSharedKit.Managed.csproj" />

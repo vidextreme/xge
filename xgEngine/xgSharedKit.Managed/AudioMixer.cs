@@ -85,7 +85,7 @@ namespace xg
         public const int DefaultMaxVoices = 64;
         public const int DefaultRaysPerFrame = 64;
 
-        private static nint Engine => ScriptRuntime._enginePtr;
+        private static nint Engine => ScriptRuntime.EnginePtr;
 
         // The game's own volume for a bus, linear, on top of the project's; back to 1 when play stops.
         public static bool SetVolume(string bus, float volume) => Engine != 0 && Native.SetBusVolume(Engine, ScriptRuntime.ModuleID, bus, volume) != 0;

@@ -14,7 +14,8 @@ namespace xgEditor.CoreCLR
     // textures); the pass list in collapsible groups (frame passes before the views, one group per view, frame passes
     // after) with a GPU time bar per pass, and next to it, behind a vertical splitter, the selected pass's details; below a
     // horizontal splitter the resources (transients, imported and history) with their lifetimes over the frame's passes.
-    [PanelTool("Frame", Icon = "Stats", Unique = true, Priority = 40, Tooltip = "GPU pass times, transient memory and resource lifetimes of the last frame")]
+    // CPU mode shows the main thread's times instead (FrameTimesView).
+    [PanelTool("Frame", Icon = "Stats", Unique = true, Priority = 40, Tooltip = "GPU pass times, transient memory and resource lifetimes of the last frame, and the main thread's times")]
     public sealed unsafe class FramePanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 22.0f;
@@ -70,6 +71,7 @@ namespace xgEditor.CoreCLR
         };
 
         private readonly FrameSnapshot _snapshot = new();
+        private readonly FrameTimesView _times = new();
         private readonly Dictionary<string, History> _history = new(StringComparer.Ordinal);
         private readonly HashSet<string> _folded = new(StringComparer.Ordinal);
         private readonly List<Section> _sections = new();
@@ -128,6 +130,8 @@ namespace xgEditor.CoreCLR
         // Graph: the passes as a graph (by pass, or by pipeline feature with GraphFeatures) instead of the list.
         public bool GraphMode { get; set; }
         public bool GraphFeatures { get; set; }
+        // The main thread's times instead of the passes.
+        public bool CpuMode { get; set; }
         public FrameSnapshot Snapshot => _snapshot;
         public FramePass? SelectedPass => _selected is { } key ? _snapshot.Passes.FirstOrDefault(p => KeyOf(p) == key) : null;
 
@@ -136,6 +140,8 @@ namespace xgEditor.CoreCLR
             ["filter"] = Filter.ToString(),
             ["graph"] = GraphMode,
             ["graphFeatures"] = GraphFeatures,
+            ["cpu"] = CpuMode,
+            ["cpuFolded"] = LayoutState.Array(_times.Folded),
             ["detailWidth"] = MathF.Round(_detailWidth),
             ["resourcesHeight"] = MathF.Round(_resourcesHeight),
             ["folded"] = LayoutState.Array(_folded),
@@ -146,6 +152,10 @@ namespace xgEditor.CoreCLR
             Filter = Enum.TryParse(LayoutState.Text(state, "filter"), out ViewFilter filter) ? filter : ViewFilter.All;
             GraphMode = state["graph"]?.GetValue<bool>() ?? false;
             GraphFeatures = state["graphFeatures"]?.GetValue<bool>() ?? false;
+            CpuMode = state["cpu"]?.GetValue<bool>() ?? false;
+            _times.Folded.Clear();
+            foreach (string stage in LayoutState.Texts(state, "cpuFolded"))
+                _times.Folded.Add(stage);
             _detailWidth = LayoutState.Number(state, "detailWidth", _detailWidth);
             _resourcesHeight = LayoutState.Number(state, "resourcesHeight", _resourcesHeight);
             _folded.Clear();
@@ -253,6 +263,11 @@ namespace xgEditor.CoreCLR
 
             DrawHeader();
             DrawStats();
+            if (CpuMode)
+            {
+                _times.Draw(Live);
+                return;
+            }
             Vector2 avail = Gui.AvailableSize;
             if (_snapshot.Frame == 0)
             {
@@ -298,7 +313,7 @@ namespace xgEditor.CoreCLR
             Painter draw = canvas.Draw;
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight), Style.Color(StyleColor.ToolbarBg));
             float liveWidth = Gui.MeasureText("Paused").x + 44.0f;
-            bool labels = 4.0f * 78.0f + liveWidth + 20.0f <= width;
+            bool labels = 4.0f * 78.0f + 3.0f * 64.0f + liveWidth + 40.0f <= width;
             float cell = labels ? 78.0f : 32.0f;
             float y = (HeaderHeight - RowHeight) * 0.5f;
             draw.RectFilled(Rect.FromXYWH(5.0f, y - 1.0f, cell * _filters.Length + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
@@ -307,20 +322,23 @@ namespace xgEditor.CoreCLR
                 var (filter, icon, label, tooltip) = _filters[i];
                 bool on = Filter == filter;
                 if (ToggleButton.Draw(draw, "##filter_" + label, Rect.FromXYWH(6.0f + i * cell, y, cell, RowHeight), icon, null, labels ? label : null, null,
-                    labels ? tooltip : label + ": " + tooltip, on, true, ToggleDot.Radio).Clicked() && !on)
+                    labels ? tooltip : label + ": " + tooltip, on, !CpuMode, ToggleDot.Radio).Clicked() && !on)
                     Filter = filter;
             }
             float x = 6.0f + cell * _filters.Length + 10.0f;
             float modeCell = labels ? 64.0f : 30.0f;
-            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 2.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
+            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 3.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
             if (ToggleButton.Draw(draw, "##frame_list", Rect.FromXYWH(x, y, modeCell, RowHeight), Icon.Sort, null, labels ? "List" : null, null,
-                "The passes as a list, in execution order", !GraphMode, true, ToggleDot.None).Clicked())
-                GraphMode = false;
+                "The passes as a list, in execution order", !GraphMode && !CpuMode, true, ToggleDot.Radio).Clicked())
+                GraphMode = CpuMode = false;
             if (ToggleButton.Draw(draw, "##frame_graph", Rect.FromXYWH(x + modeCell, y, modeCell, RowHeight), Icon.Branch, null, labels ? "Graph" : null, null,
-                "The passes as a graph: an edge from the pass that wrote a resource to each pass that reads it", GraphMode, true, ToggleDot.None).Clicked())
-                GraphMode = true;
-            x += modeCell * 2.0f + 10.0f;
-            if (GraphMode)
+                "The passes as a graph: an edge from the pass that wrote a resource to each pass that reads it", GraphMode && !CpuMode, true, ToggleDot.Radio).Clicked())
+                (GraphMode, CpuMode) = (true, false);
+            if (ToggleButton.Draw(draw, "##frame_cpu", Rect.FromXYWH(x + modeCell * 2.0f, y, modeCell, RowHeight), Icon.Clock, null, labels ? "CPU" : null, null,
+                "How long each engine system, component type and data update takes on the main thread", CpuMode, true, ToggleDot.Radio).Clicked())
+                CpuMode = true;
+            x += modeCell * 3.0f + 10.0f;
+            if (GraphMode && !CpuMode)
             {
                 float byWidth = labels ? 74.0f : 30.0f;
                 draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, byWidth * 2.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
@@ -332,7 +350,7 @@ namespace xgEditor.CoreCLR
                     GraphFeatures = true;
                 x += byWidth * 2.0f + 10.0f;
             }
-            if (x + RowHeight + 4.0f < width - liveWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
+            if (!CpuMode && x + RowHeight + 4.0f < width - liveWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
                 null, null, "Export the graph shown (or the passes listed) as a Graphviz .dot file in the project's Library/Debug folder", false, _snapshot.Frame != 0,
                 ToggleDot.None).Clicked())
                 ExportGraphviz();
@@ -523,7 +541,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawSectionHeader(Painter draw, float width, float textY, string title, bool folded, string summary)
+        internal static void DrawSectionHeader(Painter draw, float width, float textY, string title, bool folded, string summary)
         {
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), Style.Color(StyleColor.HeaderBg));
             Vector2 c = new(11.0f, RowHeight * 0.5f);
@@ -1556,14 +1574,14 @@ namespace xgEditor.CoreCLR
 
         private static string KeyOf(FramePass pass) => pass.Group + "|" + pass.Name;
 
-        private static Color32 EngineColor => new(86, 156, 235, 255);
-        private static Color32 FeatureColor => new(232, 150, 64, 255);
+        internal static Color32 EngineColor => new(86, 156, 235, 255);
+        internal static Color32 FeatureColor => new(232, 150, 64, 255);
 
-        private static string Ms(float ms) => ms.ToString(ms < 10.0f ? "0.000" : "0.00", CultureInfo.InvariantCulture) + " ms";
+        internal static string Ms(float ms) => ms.ToString(ms < 10.0f ? "0.000" : "0.00", CultureInfo.InvariantCulture) + " ms";
 
         private static Color32 WithAlpha(Color32 color, byte alpha) => new(color.r, color.g, color.b, alpha);
 
-        private static string Fit(string text, float maxWidth)
+        internal static string Fit(string text, float maxWidth)
         {
             if (maxWidth <= 0.0f)
                 return string.Empty;
@@ -1609,7 +1627,8 @@ namespace xgEditor.CoreCLR
         // [:inspect=<resource name part>[:channels=<rgba letters>][:autorange]]: opens the panel at frame 30 (big: resources
         // and details at their smallest), selects, inspects (probe at the centre) and shows the graph at 150 (hover: that
         // node or edge, by label parts, shows as hovered), logs (and exports) at 200, pauses at 210, opens the Pipeline
-        // Editor for the selected pass at 220 and logs the resource viewer at 280.
+        // Editor for the selected pass at 220 and logs the resource viewer at 280. cpu opens the panel on the main thread's
+        // times; times=<from>-<to> measures those frames and logs each step's mean, with the panel or (without open) alone.
         // Opens the panel on the pipeline graph (one node per feature) of the views filter keeps.
         public static FramePanel ShowPipelineGraph(ViewFilter filter)
         {
@@ -1617,6 +1636,7 @@ namespace xgEditor.CoreCLR
             panel.Focus();
             panel.Filter = filter;
             panel.GraphMode = true;
+            panel.CpuMode = false;
             panel.GraphFeatures = true;
             panel.Live = true;
             return panel;
@@ -1629,11 +1649,16 @@ namespace xgEditor.CoreCLR
             _testLast = frame;
             string[] options = spec.Split(':');
             string? Option(string name) => options.FirstOrDefault(o => o.StartsWith(name + "=", StringComparison.Ordinal))?[(name.Length + 1)..];
+            if (Option("times")?.Split('-') is [var from, var to] && int.TryParse(from, out int first) && int.TryParse(to, out int last))
+                FrameTimesView.Record(frame, first, last);
+            if (!options.Contains("open"))
+                return;
             FramePanel? panel = ImUI.RegisteredPanels.OfType<FramePanel>().FirstOrDefault();
             if (frame == 30)
             {
                 panel = Open<FramePanel>();
                 panel.Focus();
+                panel.CpuMode = options.Contains("cpu");
                 if (Option("view") is { } view && Enum.TryParse(view, true, out ViewFilter filter))
                     panel.Filter = filter;
                 if (options.Contains("big"))

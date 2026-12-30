@@ -17,6 +17,7 @@
 #include "xgGameSettings.h"
 #include "xgImage.h"
 #include "xgNavigation.h"
+#include "xgDispatch.h"
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
@@ -476,6 +477,8 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
                 engine.Splash->SetAudio(audio->GetBackendName());
         if (desc.Paused)
             engine.SetModulePaused(desc.Id, true);
+        if (desc.DispatchGroup)
+            engine.SetModuleDispatchGroup(desc.Id, desc.DispatchGroup);
         ++loaded;
         if (!hasEntry)
             continue;
@@ -487,6 +490,90 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
         }
     }
     return loaded;
+}
+
+// The Dispatch Graph's groups (the editor writes them from ProjectSettings/Dispatch.json into GameSettings.xgs, or a
+// config's "DispatchSettings" table): "Update" and "AfterPhysics", each a list of { "Name", "After", "Parallel", "Enabled" }.
+static void ApplyDispatchTable(xg::Engine& engine, const xg::JSON& table, const char* source)
+{
+    struct GroupText
+    {
+        std::string Name;
+        std::vector<std::string> After;
+        std::vector<const char*> AfterNames;
+    };
+    std::vector<std::unique_ptr<GroupText>> texts;
+    std::vector<xg::DispatchGroupDesc> groups;
+    for (const xg::DispatchFlow flow : { xg::DispatchFlow::Update, xg::DispatchFlow::AfterPhysics })
+    {
+        const char* key = flow == xg::DispatchFlow::Update ? "Update" : "AfterPhysics";
+        for (int i = 0; i < table.GetArraySize(key); ++i)
+        {
+            xg::JSON entry;
+            if (!table.GetArrayItem(key, i, entry))
+                continue;
+            auto text = std::make_unique<GroupText>();
+            text->Name = entry.GetString("Name", "");
+            for (int a = 0; a < entry.GetArraySize("After"); ++a)
+                if (const char* name = entry.GetArrayString("After", a, nullptr))
+                    text->After.emplace_back(name);
+            for (const std::string& name : text->After)
+                text->AfterNames.push_back(name.c_str());
+            xg::DispatchGroupDesc group = {};
+            group.Name = text->Name.c_str();
+            group.After = text->AfterNames.data();
+            group.AfterCount = static_cast<uint32_t>(text->AfterNames.size());
+            group.Flow = flow;
+            group.Flags = (entry.GetBool("Parallel") ? static_cast<uint32_t>(xg::DispatchGroupFlags::Parallel) : 0u)
+                | (entry.GetBool("Enabled", true) ? 0u : static_cast<uint32_t>(xg::DispatchGroupFlags::Off));
+            groups.push_back(group);
+            texts.push_back(std::move(text));
+        }
+    }
+    struct DispatchTargets
+    {
+        xg::Engine* Engine;
+        std::vector<xg::DispatchGraph*> Graphs;
+    } targets = { &engine, {} };
+    engine.VisitScriptModules([](void* user, const xg::ScriptModuleInfo* info)
+        {
+            auto* targets = static_cast<DispatchTargets*>(user);
+            if (!info || info->ModuleId == 0)
+                return;
+            xg::DispatchGraph* graph = targets->Engine->GetSubsystem<xg::DispatchGraph>(info->ModuleId);
+            if (graph && std::find(targets->Graphs.begin(), targets->Graphs.end(), graph) == targets->Graphs.end())
+                targets->Graphs.push_back(graph);
+        }, &targets);
+    char error[256] = {};
+    for (xg::DispatchGraph* graph : targets.Graphs)
+    {
+        if (graph->SetGroups(groups.data(), static_cast<uint32_t>(groups.size()), error, sizeof(error)))
+            xg::Log(xg::MessageType::Info, "%s: dispatch graph: %u group(s)", source, graph->GetGroupCount());
+        else
+            xg::Log(xg::MessageType::Error, "%s: the dispatch graph can't be used: %s", source, error);
+    }
+}
+
+static void ApplyDispatchSettings(xg::Engine& engine, const xg::JSON& json)
+{
+    xg::JSON table;
+    if (json.GetTable("DispatchSettings", table))
+        ApplyDispatchTable(engine, table, _configName.c_str());
+}
+
+static bool ApplyDispatchJSON(xg::Engine& engine, std::string text, const char* source)
+{
+    if (text.empty())
+        return false;
+    xg::MemoryStreamUnique stream = xg::CreateMemoryStream(text.data(), text.size());
+    xg::JSON table;
+    if (!stream || !table.Load(*stream))
+    {
+        xg::Log(xg::MessageType::Warning, "%s: the dispatch graph can't be read", source);
+        return false;
+    }
+    ApplyDispatchTable(engine, table, source);
+    return true;
 }
 
 // How a game's window starts and what version it is (the GSPL table of GameSettings.xgs).
@@ -759,6 +846,8 @@ static int RunEngine(int argc, char** argv)
         ApplyAudioSettings(engine, gameConfig);
     if (!hasGameSettings || !ApplyNavigationJSON(engine, gameSettings.NavigationJSON, xg::GameSettingsFileName))
         ApplyNavigationSettings(engine, gameConfig);
+    if (!hasGameSettings || !ApplyDispatchJSON(engine, gameSettings.DispatchJSON, xg::GameSettingsFileName))
+        ApplyDispatchSettings(engine, gameConfig);
     ApplyUIJSON(engine, gameSettings.UIJSON, xg::GameSettingsFileName);
 
 	xg::Log(xg::MessageType::Info, "Initialization complete. Entering main loop.");

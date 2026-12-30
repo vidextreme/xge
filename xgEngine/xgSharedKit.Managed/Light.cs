@@ -161,7 +161,7 @@ namespace xg
         }
 
         // Lights the engine handed to the renderer last frame, from every module (ambient lights included).
-        public static int Count => ScriptRuntime._enginePtr != 0 ? Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID) : 0;
+        public static int Count => ScriptRuntime.EnginePtr != 0 ? Native.Stats(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID) : 0;
 
         // A small marker in the light's color, about the same size at any distance (grey while disabled). A selected light, or
         // every light while LightGizmos.ShowRanges is on, also shows what it reaches: the sphere of a point light, the cone of a

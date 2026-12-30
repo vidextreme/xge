@@ -540,9 +540,11 @@ public class EnemyComponent : IComponentUpdate<EnemyComponent>
 2. Each group caches `&T.OnUpdate` in a `delegate* managed<T, float, void>`: a tight loop of direct calls, no virtual dispatch, boxing or reflection per frame. NativeAOT-safe.
 3. Every frame `Engine::Run` calls `ActorRegistry::UpdateActorsPerModule`, which calls each module's callback (`XG_RegisterActorUpdate`) and so `ActorRegistry.Update(dt)`. In the editor this only happens in play mode.
 4. Removals during the pass are deferred until every group has run.
-5. A throwing group is reported once; the others keep running.
+5. A throwing function is reported once; the others keep running.
 
 `OnUpdate` runs on the main thread and may do anything: touch other actors, add components, destroy actors.
+
+By default types update in the order they were first used. To set the order yourself, give a component extra `[Update]` functions, or run them on several cores, use named groups: see [Dispatch Graph](xge-dispatch-graph.md).
 
 ### Fixed updates
 
@@ -700,6 +702,8 @@ How it runs:
 6. Afterwards the command buffers are played back on the main thread in range order (deterministic), and the pool is stamped as changed.
 7. A throwing update is reported once.
 
+The Frame panel's **CPU** mode shows how long each component type and data update takes, next to the engine systems.
+
 Rules inside `OnDataUpdate`:
 
 - Write only your own element. Reads come in as `in` parameters.
@@ -714,6 +718,7 @@ Rules inside `OnDataUpdate`:
 | `Destroy(actor)` | Destroys the actor (and its children) |
 | `Invoke(action)` | Runs the action on the main thread |
 
+- Physics and navigation queries and input reads throw. Read them in `OnUpdate` first.
 - Engine-owned types such as `TransformData` can be reads but never `TWrite`.
 
 See the [hybrid component sample](xge-component-sample.md) for a component that uses both update paths.

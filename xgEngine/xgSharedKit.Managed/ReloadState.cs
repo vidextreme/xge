@@ -98,7 +98,7 @@ namespace xg
         // components added their own, so the old ones are dropped here.
         private static void ReleaseHeldData(JsonNode? root)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return;
             foreach (JsonNode? entry in root?["data"]?.AsArray() ?? new JsonArray())

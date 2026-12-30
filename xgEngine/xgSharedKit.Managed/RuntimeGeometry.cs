@@ -79,7 +79,7 @@ namespace xg
         // is wrong or there is no renderer.
         public static unsafe Mesh Create(ReadOnlySpan<MeshVertex> vertices, ReadOnlySpan<uint> indices)
         {
-            if (ScriptRuntime._enginePtr == 0 || vertices.IsEmpty || indices.IsEmpty)
+            if (ScriptRuntime.EnginePtr == 0 || vertices.IsEmpty || indices.IsEmpty)
                 return default;
             fixed (MeshVertex* vertexData = vertices)
             fixed (uint* indexData = indices)
@@ -92,7 +92,7 @@ namespace xg
                     IndexCount = (uint)indices.Length,
                     Indices = indexData,
                 };
-                return new Mesh(RuntimeObjects.XG_RuntimeMeshCreate(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &desc));
+                return new Mesh(RuntimeObjects.XG_RuntimeMeshCreate(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &desc));
             }
         }
 
@@ -136,7 +136,7 @@ namespace xg
         // width x height pixels, rows top to bottom; srgb for colour (sampled as linear), false for data such as masks.
         public static unsafe RuntimeTexture Create(int width, int height, ReadOnlySpan<Color32> pixels, bool srgb = true)
         {
-            if (ScriptRuntime._enginePtr == 0 || width <= 0 || height <= 0 || pixels.Length < (long)width * height)
+            if (ScriptRuntime.EnginePtr == 0 || width <= 0 || height <= 0 || pixels.Length < (long)width * height)
                 return default;
             fixed (Color32* data = pixels)
             {
@@ -148,7 +148,7 @@ namespace xg
                     Flags = srgb ? 1u : 0u,
                     Pixels = data,
                 };
-                ulong id = RuntimeObjects.XG_RuntimeTextureCreate(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &desc);
+                ulong id = RuntimeObjects.XG_RuntimeTextureCreate(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &desc);
                 return id == 0 ? default : new RuntimeTexture(id, width, height);
             }
         }
@@ -187,11 +187,11 @@ namespace xg
 
         public static RuntimeMaterial? Create(ulong shader)
         {
-            if (shader == 0 || ScriptRuntime._enginePtr == 0)
+            if (shader == 0 || ScriptRuntime.EnginePtr == 0)
                 return null;
             RuntimeMaterial material = new(shader);
             RuntimeMaterialDescAbi desc = material.Desc();
-            material.Id = RuntimeObjects.XG_RuntimeMaterialCreate(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &desc);
+            material.Id = RuntimeObjects.XG_RuntimeMaterialCreate(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &desc);
             return material.Id == 0 ? null : material;
         }
 
@@ -236,10 +236,10 @@ namespace xg
 
         private void Update()
         {
-            if (Id == 0 || ScriptRuntime._enginePtr == 0)
+            if (Id == 0 || ScriptRuntime.EnginePtr == 0)
                 return;
             RuntimeMaterialDescAbi desc = Desc();
-            RuntimeObjects.XG_RuntimeMaterialUpdate(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, Id, &desc);
+            RuntimeObjects.XG_RuntimeMaterialUpdate(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, Id, &desc);
         }
 
         private RuntimeMaterialDescAbi Desc()
@@ -274,16 +274,16 @@ namespace xg
         // Resources.ResolveMaterial of a material resource, or 0 for the default look.
         public static bool DrawMesh(Mesh mesh, in Matrix4x4 world, ulong material = 0)
         {
-            if (ScriptRuntime._enginePtr == 0 || !mesh.IsValid)
+            if (ScriptRuntime.EnginePtr == 0 || !mesh.IsValid)
                 return false;
             fixed (Matrix4x4* matrix = &world)
-                return RuntimeObjects.XG_RuntimeMeshDraw(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, mesh.Id, material, (float*)matrix) != 0;
+                return RuntimeObjects.XG_RuntimeMeshDraw(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, mesh.Id, material, (float*)matrix) != 0;
         }
 
         public static bool DrawMesh(Mesh mesh, in Matrix4x4 world, RuntimeMaterial? material) => DrawMesh(mesh, world, material?.Id ?? 0);
 
         // Runtime meshes, textures and materials this module holds.
-        public static int RuntimeObjectCount => ScriptRuntime._enginePtr == 0 ? 0 : (int)RuntimeObjects.XG_RuntimeObjectCount(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+        public static int RuntimeObjectCount => ScriptRuntime.EnginePtr == 0 ? 0 : (int)RuntimeObjects.XG_RuntimeObjectCount(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
     }
 
     internal static unsafe partial class RuntimeObjects
@@ -294,7 +294,7 @@ namespace xg
         internal const uint MaterialKind = 3;
 
         internal static bool Destroy(uint kind, ulong id) =>
-            id != 0 && ScriptRuntime._enginePtr != 0 && XG_RuntimeObjectDestroy(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, kind, id) != 0;
+            id != 0 && ScriptRuntime.EnginePtr != 0 && XG_RuntimeObjectDestroy(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, kind, id) != 0;
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RuntimeMeshCreate")]
         internal static partial ulong XG_RuntimeMeshCreate(nint engine, uint module, Mesh.RuntimeMeshDescAbi* desc);

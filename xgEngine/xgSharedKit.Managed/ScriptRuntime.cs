@@ -9,7 +9,20 @@ namespace xg
     public sealed partial class ScriptRuntime
     {
         public static uint ModuleID { get; private set; }
+        // For calls that any thread may make at any time (log, jobs, messages). Everything else uses EnginePtr.
         internal static nint _enginePtr;
+
+        // Throws inside a function that the Dispatch Graph runs on workers.
+        internal static nint EnginePtr
+        {
+            get
+            {
+                if (ScriptThread.Current is { } step)
+                    throw step.Error("This engine call");
+                return _enginePtr;
+            }
+        }
+
         public static void Initialize(nint ptr, uint moduleID)
         {
             _enginePtr = ptr;
@@ -112,25 +125,25 @@ namespace xg
         {
             ArgumentNullException.ThrowIfNull(action);
             _betweenFrames.Enqueue(action);
-            XG_RunBetweenFrames(_enginePtr, &BetweenFrames, 0);
+            XG_RunBetweenFrames(EnginePtr, &BetweenFrames, 0);
         }
 
         // Pauses or resumes a script module and its subtree: their updates and their actors' component updates stop
         // while the rest of the engine runs. False for an unknown id.
-        public static bool SetModulePaused(string id, bool paused) => XG_SetModulePaused(_enginePtr, id, paused);
-        public static bool IsModulePaused(string id) => XG_IsModulePaused(_enginePtr, id);
+        public static bool SetModulePaused(string id, bool paused) => XG_SetModulePaused(EnginePtr, id, paused);
+        public static bool IsModulePaused(string id) => XG_IsModulePaused(EnginePtr, id);
         // Runs a paused module's subtree for one frame at a fixed delta time (1/60 s), on the next frame.
-        public static bool StepModule(string id) => XG_StepModule(_enginePtr, id);
+        public static bool StepModule(string id) => XG_StepModule(EnginePtr, id);
 
         // Pauses every module's actor (component) updates; the editor keeps them paused outside play mode.
         public static bool ActorUpdatesPaused
         {
-            get => XG_AreActorUpdatesPaused(_enginePtr);
-            set => XG_SetActorUpdatesPaused(_enginePtr, value);
+            get => XG_AreActorUpdatesPaused(EnginePtr);
+            set => XG_SetActorUpdatesPaused(EnginePtr, value);
         }
 
         // Runs the paused actor updates for one frame at 1/60 s, on the next frame.
-        public static void StepActorUpdates() => XG_StepActorUpdates(_enginePtr);
+        public static void StepActorUpdates() => XG_StepActorUpdates(EnginePtr);
 
         [UnmanagedCallersOnly]
         private static void BetweenFrames(nint user)
@@ -203,59 +216,59 @@ namespace xg
         [LibraryImport(NativeLib, EntryPoint = "XG_GetPayloadMode")]
         private static partial PayloadMode XG_GetPayloadMode(nint enginePtr);
 
-        public static PayloadMode PayloadMode => XG_GetPayloadMode(_enginePtr);
+        public static PayloadMode PayloadMode => XG_GetPayloadMode(EnginePtr);
 
         public static string EngineVersion => Marshal.PtrToStringUTF8(XG_GetEngineVersion()) ?? string.Empty;
 
         // Absolute game project folder (xge.exe --project / gameconfig ProjectPath); empty when no project is open.
-        public static string ProjectPath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetProjectPath(_enginePtr)) ?? string.Empty;
+        public static string ProjectPath => EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetProjectPath(EnginePtr)) ?? string.Empty;
 
         // The scene the game opens first, from the player's GameSettings.xgs; zero in the editor and without one.
         public static ResourceGUID StartScene
         {
             get
             {
-                string text = _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetStartScene(_enginePtr)) ?? string.Empty;
+                string text = EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetStartScene(EnginePtr)) ?? string.Empty;
                 return ResourceID.TryParse(text, out ResourceID id) ? id.File : default;
             }
         }
 
         // Set when xge.exe was started with --new-project: the editor should create the project at ProjectPath.
-        public static string NewProjectPath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetNewProjectPath(_enginePtr)) ?? string.Empty;
+        public static string NewProjectPath => EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetNewProjectPath(EnginePtr)) ?? string.Empty;
 
         // The renderer module this process runs with (EngineConfig.RendererModule), empty without one.
-        public static string RendererModule => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererModule(_enginePtr)) ?? string.Empty;
+        public static string RendererModule => EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererModule(EnginePtr)) ?? string.Empty;
 
         // What to call the renderer on screen, for example in a status bar. Says when it draws without a GPU.
-        public static string RendererLabel => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererLabel(_enginePtr)) ?? string.Empty;
+        public static string RendererLabel => EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetRendererLabel(EnginePtr)) ?? string.Empty;
 
         // Set when xge.exe was started with --build-game: the editor builds the project as a game, then quits.
-        public static bool BuildGame => _enginePtr != 0 && XG_GetBuildGame(_enginePtr);
+        public static bool BuildGame => EnginePtr != 0 && XG_GetBuildGame(EnginePtr);
 
         // The build profile of xge.exe --build-profile, empty without one.
-        public static string BuildProfile => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildProfile(_enginePtr)) ?? string.Empty;
+        public static string BuildProfile => EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildProfile(EnginePtr)) ?? string.Empty;
 
         // The folder of xge.exe --build-game, empty when it named none.
-        public static string BuildGamePath => _enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildGamePath(_enginePtr)) ?? string.Empty;
+        public static string BuildGamePath => EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetBuildGamePath(EnginePtr)) ?? string.Empty;
 
         // False when xge.exe was started with --no-script-build (or gameconfig ProjectAutoBuild is false).
-        public static bool ProjectAutoBuild => _enginePtr == 0 || XG_GetProjectAutoBuild(_enginePtr);
+        public static bool ProjectAutoBuild => EnginePtr == 0 || XG_GetProjectAutoBuild(EnginePtr);
 
         // Loads a script module under parentId (null = this module's parent) with group (null = the parent's group).
         // Call it outside frame updates (for example during Init); returns false when loading fails.
         public static bool AddScriptModule(string id, string path, string? parentId = null, string? group = null) =>
-            _enginePtr != 0 && XG_AddScriptModule(_enginePtr, ModuleID, id, path, parentId, group);
+            EnginePtr != 0 && XG_AddScriptModule(EnginePtr, ModuleID, id, path, parentId, group);
 
-        public static bool RemoveScriptModule(string id) => _enginePtr != 0 && XG_RemoveScriptModule(_enginePtr, id);
+        public static bool RemoveScriptModule(string id) => EnginePtr != 0 && XG_RemoveScriptModule(EnginePtr, id);
 
         // Closes the main window at the end of the frame; the engine then shuts down normally and the process returns
         // exitCode.
         public static void RequestQuit(int exitCode = 0)
         {
-            if (_enginePtr == 0)
+            if (EnginePtr == 0)
                 return;
-            XG_SetExitCode(_enginePtr, exitCode);
-            XG_RequestQuit(_enginePtr);
+            XG_SetExitCode(EnginePtr, exitCode);
+            XG_RequestQuit(EnginePtr);
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_RequestQuit")]
@@ -325,27 +338,27 @@ namespace xg
         // a callback the engine still holds
         public static void AddLogCallback(LogCallback cb)
         {
-            if (_enginePtr == 0)
+            if (EnginePtr == 0)
                 throw new InvalidOperationException("ScriptRuntime not initialized.");
 
             _logCallbacks.Add(cb);
-            XG_AddLogCallbackForEngine(_enginePtr, Marshal.GetFunctionPointerForDelegate(cb));
+            XG_AddLogCallbackForEngine(EnginePtr, Marshal.GetFunctionPointerForDelegate(cb));
         }
 
         public static void RemoveLogCallback(LogCallback cb)
         {
-            if (_enginePtr == 0 || !_logCallbacks.Remove(cb))
+            if (EnginePtr == 0 || !_logCallbacks.Remove(cb))
                 return;
 
-            XG_RemoveLogCallbackForEngine(_enginePtr, Marshal.GetFunctionPointerForDelegate(cb));
+            XG_RemoveLogCallbackForEngine(EnginePtr, Marshal.GetFunctionPointerForDelegate(cb));
         }
 
         private static void RemoveAllLogCallbacks()
         {
-            if (_enginePtr != 0)
+            if (EnginePtr != 0)
             {
                 foreach (LogCallback cb in _logCallbacks)
-                    XG_RemoveLogCallbackForEngine(_enginePtr, Marshal.GetFunctionPointerForDelegate(cb));
+                    XG_RemoveLogCallbackForEngine(EnginePtr, Marshal.GetFunctionPointerForDelegate(cb));
             }
             _logCallbacks.Clear();
         }

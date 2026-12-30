@@ -16,7 +16,7 @@ namespace xg
         public static void GetRoots(List<ActorID> result)
         {
             result.Clear();
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return;
             ulong[] buffer = Buffer(64);
@@ -49,7 +49,7 @@ namespace xg
         public static void GetChildren(ActorID id, List<ActorID> result)
         {
             result.Clear();
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return;
             ulong[] buffer = Buffer(16);
@@ -67,7 +67,7 @@ namespace xg
 
         public static int ChildCount(ActorID id)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             return engine == 0 ? 0 : XG_ActorGetChildren(engine, id, null, 0, ScriptRuntime.ModuleID);
         }
 
@@ -77,7 +77,7 @@ namespace xg
         {
             get
             {
-                nint engine = ScriptRuntime._enginePtr;
+                nint engine = ScriptRuntime.EnginePtr;
                 return engine == 0 ? 0 : XG_ActorGetTreeVersion(engine, ScriptRuntime.ModuleID);
             }
         }
@@ -85,7 +85,7 @@ namespace xg
         // Returns null when the actor has no parent or does not exist.
         public static ActorID? GetParent(ActorID id)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             ulong parent = engine == 0 ? 0 : XG_ActorGetParent(engine, id, ScriptRuntime.ModuleID);
             return parent == 0 ? null : new ActorID(parent);
         }
@@ -96,7 +96,7 @@ namespace xg
         // keepWorld keeps the child's world pose when it has a transform.
         public static bool SetParent(ActorID child, ActorID? parent, bool keepWorld)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             return engine != 0 && XG_ActorSetParentEx(engine, child, parent?.Value ?? 0, keepWorld ? (byte)1 : (byte)0, ScriptRuntime.ModuleID) != 0;
         }
 
@@ -104,26 +104,26 @@ namespace xg
         // actors' components don't update, draw or simulate. Returns false for unknown ids.
         public static bool SetActive(ActorID id, bool active)
         {
-            ScriptThread.CheckMain("ActorTree.SetActive");
-            nint engine = ScriptRuntime._enginePtr;
+            ScriptThread.CheckChange("ActorTree.SetActive");
+            nint engine = ScriptRuntime.EnginePtr;
             return engine != 0 && XG_ActorSetActive(engine, id, active ? (byte)1 : (byte)0, ScriptRuntime.ModuleID) != 0;
         }
 
         public static bool IsActiveSelf(ActorID id)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             return engine == 0 || XG_ActorIsActiveSelf(engine, id, ScriptRuntime.ModuleID) != 0;
         }
 
         public static bool IsActiveInHierarchy(ActorID id)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             return engine == 0 || XG_ActorIsActiveInHierarchy(engine, id, ScriptRuntime.ModuleID) != 0;
         }
 
         public static string GetName(ActorID id)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             nint name = engine == 0 ? 0 : Actor.ActorUtils.XG_GetActorName(engine, id, ScriptRuntime.ModuleID);
             return Marshal.PtrToStringUTF8(name) ?? string.Empty;
         }
@@ -133,7 +133,7 @@ namespace xg
         public static void GetComponents(ActorID id, List<object> result)
         {
             result.Clear();
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return;
             if (Transform.Exists(id))
@@ -158,7 +158,7 @@ namespace xg
         // may come from any load context). Returns false when no module could add it; errors are logged by the module.
         public static bool AddComponent(ActorID id, Type type)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0)
                 return false;
             if (type == typeof(Transform) || type.FullName == typeof(Transform).FullName)
@@ -171,7 +171,7 @@ namespace xg
         // type. Returns false when no module could add it.
         public static bool AddComponent(ActorID id, string typeKey)
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             if (engine == 0 || string.IsNullOrEmpty(typeKey))
                 return false;
             return XG_ActorAddComponent(engine, id, typeKey, ActorRegistry.RuntimeKind(ScriptRuntime.ModuleID)) == 1;

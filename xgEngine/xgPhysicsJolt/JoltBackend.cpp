@@ -140,7 +140,7 @@ namespace xg
             void QueueJob(Job* job) override
             {
                 job->AddRef();
-                const xg::JobDesc desc{ &EngineJobSystem::Run, job, nullptr, 0, xg::JobQueue::Worker, 0 };
+                const xg::JobDesc desc{ &EngineJobSystem::Run, job, nullptr, 0, xg::JobQueue::Frame, 0 };
                 if (_jobs->Schedule(&desc) == 0)
                     Run(job);
             }

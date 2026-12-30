@@ -29,6 +29,7 @@ set(_managedProjects
     xgEditor.CoreCLR/xgEditor.CoreCLR.csproj
     xgHub.CoreCLR/xgHub.CoreCLR.csproj
     tools/xgEngineData/xgEngineData.csproj
+    tools/xgScriptAnalyzer/xgScriptAnalyzer.csproj
     GameDemoModule/GameDemoModule.csproj)
 
 set(_commands "")

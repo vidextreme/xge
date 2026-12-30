@@ -165,7 +165,7 @@ namespace xg
                 if (ActorRegistry.TryGet(id, out Actor? child))
                     child.Destroy();
                 else
-                    ActorUtils.XG_DestroyActor(ScriptRuntime._enginePtr, id, ScriptRuntime.ModuleID);
+                    ActorUtils.XG_DestroyActor(ScriptRuntime.EnginePtr, id, ScriptRuntime.ModuleID);
             }
         }
 

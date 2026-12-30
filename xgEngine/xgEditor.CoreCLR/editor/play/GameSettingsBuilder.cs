@@ -37,6 +37,7 @@ namespace xgEditor.CoreCLR
                 PhysicsJSON = PhysicsRuntime.Current.ToConfigTable().ToJsonString(),
                 AudioJSON = AudioProjectSettings.Active.ToConfigTable().ToJsonString(),
                 NavigationJSON = NavigationProjectSettings.Active.ToConfigTable().ToJsonString(),
+                DispatchJSON = DispatchProjectSettings.Active.ToConfigTable().ToJsonString(),
                 UIJSON = UISettingsPage.Load(project.Root).ToJSON(),
             };
         }

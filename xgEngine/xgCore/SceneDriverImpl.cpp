@@ -141,6 +141,7 @@ namespace xg
             return;
         Bind();
         Renderer* renderer = event->ActiveRenderer;
+        FrameTimings* timings = _engine->GetFrameTimings();
         switch (event->Phase)
         {
         case FramePhase::FixedBegin:
@@ -150,46 +151,75 @@ namespace xg
         case FramePhase::FixedStep:
             if (_physics)
             {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Physics Step");
                 _physics->Step(event->Dt, event->Simulate != 0);
                 _physics->TakeMovedObjects(_movedObjects);
                 if (_archetypes)
                     _archetypes->HoldMoved(_movedObjects);
             }
             break;
-        case FramePhase::PreRender:
+        case FramePhase::FixedEnd:
             if (_navigation)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Navigation");
                 _navigation->Update(_engine->GetTime()->DeltaTime);
+            }
             if (_physics)
             {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Physics Smoothing");
                 _physics->Smooth(_engine->GetTime()->FixedAlpha);
                 _physics->TakeMovedObjects(_movedObjects);
                 if (_archetypes && !_movedObjects.empty())
                     _archetypes->HoldMoved(_movedObjects);
             }
+            break;
+        case FramePhase::PreRender:
             if (_transforms)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Transforms");
                 _transforms->Update();
+            }
             if (renderer != _drawnBy)
                 _sceneDraws.Reset();
             _drawnBy = renderer;
             if (_archetypes)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Archetypes");
                 _archetypes->Update(renderer, _sceneDraws, _meshes);
+            }
             if (_meshes)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Mesh Renderers");
                 _meshes->Update(renderer, _sceneDraws);
+            }
             if (renderer)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Submit Draws");
                 _sceneDraws.Submit(*renderer);
+            }
             if (_lights)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Lights");
                 _lights->Update(renderer);
+            }
             UseMoodResources();
             if (_renderScene)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Render Scene");
                 _renderScene->Submit(renderer, _lights, event->Dt);
+            }
             if (_audio)
             {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Audio");
                 if (_renderScene)
                     _audio->SetMoods(_renderScene->GetMoodEntries());
                 _audio->Update(event->Dt);
             }
             if (_ui)
+            {
+                const FrameTimeScope time(timings, FrameTimeKind::System, "Game UI");
                 _ui->Update(renderer, event->Dt, _engine->GetTime()->DeltaTime);
+            }
             break;
         case FramePhase::Input:
             if (_ui)

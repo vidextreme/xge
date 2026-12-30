@@ -104,18 +104,9 @@ Flow:
 
 ---
 
-## Dispatch Groups — Thread Affinity (not wired yet)
+## Dispatch Groups
 
-Dispatch groups define execution domains:
-
-- Input
-- Gameplay
-- Animation
-- RenderPrep
-- Async
-- Custom
-
-Modules declare dispatch groups via attributes (C#) or macros (C++), and the engine handles scheduling and thread affinity. Not wired yet: every module still updates on the main thread. Parallel work goes through the `JobSystem` (`xgBase/public/xgJobs.h`), which replaced the old dispatch system: worker and main-thread jobs with dependencies, used by asset builds, resource loads and large data updates.
+Built as the [Dispatch Graph](xge-dispatch-graph.md): named groups set the order of update functions, and a group can be Parallel. Named threads were dropped.
 
 ---
 

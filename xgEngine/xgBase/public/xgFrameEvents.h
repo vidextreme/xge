@@ -19,6 +19,7 @@ namespace xg
         PostRender = 3,      // after Renderer::Render
         RendererChanged = 4, // the engine dropped its renderer (ActiveRenderer null) or created a new one
         Input = 5,           // after the window's events and InputSystem::Update, before anything updates
+        FixedEnd = 6,        // once per frame, after the fixed steps and before the After Physics groups
     };
 
     struct FrameEvent

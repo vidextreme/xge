@@ -192,6 +192,15 @@ namespace xg
         return item.is_number() ? static_cast<uint32_t>(item.get<int64_t>()) : defaultValue;
     }
 
+    const char* JSON::GetArrayString(const char* key, int index, const char* defaultValue) const
+    {
+        auto it = impl->Data.find(key);
+        if (it == impl->Data.end() || !it->is_array() || index < 0 || index >= static_cast<int>(it->size()) || !(*it)[static_cast<size_t>(index)].is_string())
+            return defaultValue;
+        impl->TempString = (*it)[static_cast<size_t>(index)].get<std::string>();
+        return impl->TempString.c_str();
+    }
+
     bool JSON::GetArrayItem(const char* key, int index, JSON& out) const
     {
         auto it = impl->Data.find(key);

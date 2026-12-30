@@ -100,7 +100,7 @@ namespace xg
                 return Existing<T>(name, existing);
 
             GCHandle handle = GCHandle.Alloc(subsystem, GCHandleType.Normal);
-            IntPtr native = ScriptRuntime.RegisterSubsystemWithAlias(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID,
+            IntPtr native = ScriptRuntime.RegisterSubsystemWithAlias(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID,
                 GCHandle.ToIntPtr(handle), name, &SubsystemBridge.Initialize, &SubsystemBridge.Shutdown, &SubsystemBridge.Update);
             if (native == IntPtr.Zero)
             {
@@ -123,8 +123,8 @@ namespace xg
             _order.Remove(name);
             try
             {
-                if (ScriptRuntime._enginePtr != 0)
-                    ScriptRuntime.UnregisterSubsystemWithAlias(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, name);
+                if (ScriptRuntime.EnginePtr != 0)
+                    ScriptRuntime.UnregisterSubsystemWithAlias(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, name);
             }
             finally
             {

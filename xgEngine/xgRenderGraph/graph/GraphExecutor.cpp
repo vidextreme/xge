@@ -440,7 +440,7 @@ namespace xg::rg {
             for (uint32_t h = 0; h < helpers; ++h)
             {
                 work->Refs.fetch_add(1, std::memory_order_acq_rel);
-                const JobDesc desc = { &GraphExecutor::RunRecordJob, work, nullptr, 0, JobQueue::Worker, 0 };
+                const JobDesc desc = { &GraphExecutor::RunRecordJob, work, nullptr, 0, JobQueue::Frame, 0 };
                 if (jobs->Schedule(&desc) == 0)
                     work->Release();
             }

@@ -20,7 +20,7 @@ XG_MODULE_EXPORT uint64_t XG_JobSchedule(xg::ScriptEngine* engine, uint32_t modu
     const uint64_t* dependencies, uint32_t dependencyCount, int32_t queue)
 {
     xg::JobSystem* jobs = JobsOf(engine);
-    if (!jobs || !run || queue < 0 || queue > 1)
+    if (!jobs || !run || queue < 0 || queue > 2)
         return 0;
     const xg::JobDesc desc{ run, user, dependencies, dependencyCount, static_cast<xg::JobQueue>(queue), moduleId };
     return jobs->Schedule(&desc);

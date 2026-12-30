@@ -23,6 +23,11 @@ namespace xg
 
         ScriptNode* AddChild(ScriptNode* child);
         void        Update(float dt);
+        // The module's own Update, for a node that the Dispatch Graph runs in one of its groups.
+        void        UpdateDispatched(float dt);
+        const std::string& GetDispatchGroup() const { return _dispatchGroup; }
+        void SetDispatchGroup(const char* group) { _dispatchGroup = group ? group : ""; }
+        void SetDispatched(bool dispatched) { _dispatched = dispatched; }
 
         // A paused node skips its module's and its subtree's updates (and their actors'), except for one frame at
         // StepDeltaTime after RequestStep.
@@ -95,6 +100,10 @@ namespace xg
         bool _paused = false;
         bool _stepPending = false;
 
+        void UpdateModule(float dt);
+
+        std::string _dispatchGroup;
+        bool _dispatched = false;
         std::string _path;
         std::string _error;
         uint8_t _backend = 0;

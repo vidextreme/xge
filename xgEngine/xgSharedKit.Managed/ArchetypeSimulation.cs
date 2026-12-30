@@ -18,7 +18,7 @@ namespace xg
         // Null without a physics backend.
         public static ArchetypeSimulation? Create()
         {
-            uint id = ScriptRuntime._enginePtr == 0 ? 0 : Native.Create(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID);
+            uint id = ScriptRuntime.EnginePtr == 0 ? 0 : Native.Create(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID);
             return id == 0 ? null : new ArchetypeSimulation(id);
         }
 
@@ -26,32 +26,32 @@ namespace xg
         public bool SetArchetype(ReadOnlySpan<byte> data)
         {
             fixed (byte* p = data)
-                return Native.SetArchetype(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, p, (ulong)data.Length) != 0;
+                return Native.SetArchetype(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, p, (ulong)data.Length) != 0;
         }
 
         // A floor with its top at height.
-        public void SetGround(bool on, float height) => Native.SetGround(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, on ? 1 : 0, height);
+        public void SetGround(bool on, float height) => Native.SetGround(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, on ? 1 : 0, height);
 
         // The actors that stand for the placed actor and for each Object (0 = none).
         public void SetActors(ulong root, ReadOnlySpan<ulong> objects)
         {
             fixed (ulong* p = objects)
-                Native.SetActors(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, root, p, objects.Length);
+                Native.SetActors(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, root, p, objects.Length);
         }
 
         // Moves the Kinematic body an Object stands for by the end of a step of dt seconds (0 = at once). False when a script can't move it.
         public bool SetObject(int index, ReadOnlySpan<float> world, float dt)
         {
             fixed (float* p = world)
-                return world.Length >= 16 && Native.SetObject(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, index, p, dt) != 0;
+                return world.Length >= 16 && Native.SetObject(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, index, p, dt) != 0;
         }
 
-        public void Step(float dt) => Native.Step(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, dt);
+        public void Step(float dt) => Native.Step(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, dt);
 
         public bool GetObject(int index, Span<float> world)
         {
             fixed (float* p = world)
-                return world.Length >= 16 && Native.GetObject(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, index, p) != 0;
+                return world.Length >= 16 && Native.GetObject(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, index, p) != 0;
         }
 
         // Takes hold of the Dynamic body a ray hits first: its Object and the point, -1 for none.
@@ -60,7 +60,7 @@ namespace xg
             float* o = stackalloc float[3] { origin.x, origin.y, origin.z };
             float* r = stackalloc float[3] { ray.x, ray.y, ray.z };
             float* p = stackalloc float[3];
-            int index = Native.Grab(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, o, r, p);
+            int index = Native.Grab(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, o, r, p);
             point = new Vector3(p[0], p[1], p[2]);
             return index;
         }
@@ -68,15 +68,15 @@ namespace xg
         public void MoveGrab(Vector3 target)
         {
             float* t = stackalloc float[3] { target.x, target.y, target.z };
-            Native.MoveGrab(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, t);
+            Native.MoveGrab(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, t);
         }
 
-        public void Release() => Native.MoveGrab(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, null);
+        public void Release() => Native.MoveGrab(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, null);
 
         public void Dispose()
         {
-            if (_id != 0 && ScriptRuntime._enginePtr != 0)
-                Native.Destroy(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id);
+            if (_id != 0 && ScriptRuntime.EnginePtr != 0)
+                Native.Destroy(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id);
             _id = 0;
         }
 

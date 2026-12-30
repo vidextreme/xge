@@ -35,11 +35,11 @@ namespace xg
 
         public static string Title
         {
-            get => ScriptRuntime._enginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetMainWindowTitle(ScriptRuntime._enginePtr)) ?? string.Empty;
+            get => ScriptRuntime.EnginePtr == 0 ? string.Empty : Marshal.PtrToStringUTF8(XG_GetMainWindowTitle(ScriptRuntime.EnginePtr)) ?? string.Empty;
             set
             {
-                if (ScriptRuntime._enginePtr != 0)
-                    XG_SetMainWindowTitle(ScriptRuntime._enginePtr, value);
+                if (ScriptRuntime.EnginePtr != 0)
+                    XG_SetMainWindowTitle(ScriptRuntime.EnginePtr, value);
             }
         }
 
@@ -47,7 +47,7 @@ namespace xg
         {
             state = default;
             StateAbi abi;
-            if (ScriptRuntime._enginePtr == 0 || !XG_GetMainWindowState(ScriptRuntime._enginePtr, &abi))
+            if (ScriptRuntime.EnginePtr == 0 || !XG_GetMainWindowState(ScriptRuntime.EnginePtr, &abi))
                 return false;
             state = new State(abi.X, abi.Y, abi.Width, abi.Height, (abi.Flags & FlagMaximized) != 0, (abi.Flags & FlagFullscreen) != 0);
             return true;
@@ -55,31 +55,31 @@ namespace xg
 
         public static bool Set(State state)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return false;
             StateAbi abi = new()
             {
                 X = state.X, Y = state.Y, Width = state.Width, Height = state.Height,
                 Flags = (state.Maximized ? FlagMaximized : 0) | (state.Fullscreen ? FlagFullscreen : 0),
             };
-            return XG_SetMainWindowState(ScriptRuntime._enginePtr, &abi);
+            return XG_SetMainWindowState(ScriptRuntime.EnginePtr, &abi);
         }
 
         // While held, the user's close requests don't close the window; poll TakeCloseRequest and call
         // ScriptRuntime.RequestQuit to close it.
         public static void HoldCloseRequests(bool hold)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_HoldCloseRequests(ScriptRuntime._enginePtr, hold);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_HoldCloseRequests(ScriptRuntime.EnginePtr, hold);
         }
 
         // Whether the user asked to close the window since the last call.
-        public static bool TakeCloseRequest() => ScriptRuntime._enginePtr != 0 && XG_TakeCloseRequest(ScriptRuntime._enginePtr);
+        public static bool TakeCloseRequest() => ScriptRuntime.EnginePtr != 0 && XG_TakeCloseRequest(ScriptRuntime.EnginePtr);
 
         public static void BringToFront()
         {
-            if (ScriptRuntime._enginePtr != 0)
-                XG_BringMainWindowToFront(ScriptRuntime._enginePtr);
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_BringMainWindowToFront(ScriptRuntime.EnginePtr);
         }
 
         public static IReadOnlyList<Display> Displays

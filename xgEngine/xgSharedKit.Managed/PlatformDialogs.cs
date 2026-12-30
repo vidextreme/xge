@@ -16,7 +16,7 @@ namespace xg
         {
             ArgumentNullException.ThrowIfNull(callback);
             nint user = GCHandle.ToIntPtr(GCHandle.Alloc(callback));
-            XG_ShowOpenFolderDialog(ScriptRuntime._enginePtr, defaultLocation, &OnResult, user);
+            XG_ShowOpenFolderDialog(ScriptRuntime.EnginePtr, defaultLocation, &OnResult, user);
         }
 
         // pattern lists extensions separated by ';' without dots ("png;jpg"); null shows all files.
@@ -24,7 +24,7 @@ namespace xg
         {
             ArgumentNullException.ThrowIfNull(callback);
             nint user = GCHandle.ToIntPtr(GCHandle.Alloc(callback));
-            XG_ShowOpenFileDialog(ScriptRuntime._enginePtr, filterName, pattern, defaultLocation, &OnResult, user);
+            XG_ShowOpenFileDialog(ScriptRuntime.EnginePtr, filterName, pattern, defaultLocation, &OnResult, user);
         }
 
         // The chosen file may exist (the dialog asked about replacing it) and may lack an extension.
@@ -32,7 +32,7 @@ namespace xg
         {
             ArgumentNullException.ThrowIfNull(callback);
             nint user = GCHandle.ToIntPtr(GCHandle.Alloc(callback));
-            XG_ShowSaveFileDialog(ScriptRuntime._enginePtr, filterName, pattern, defaultLocation, &OnResult, user);
+            XG_ShowSaveFileDialog(ScriptRuntime.EnginePtr, filterName, pattern, defaultLocation, &OnResult, user);
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

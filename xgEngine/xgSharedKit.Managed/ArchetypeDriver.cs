@@ -37,10 +37,10 @@ namespace xg
         // Composition Proxy first, else any Object with that name. False until the object is loaded.
         public unsafe bool TryGetNodeMatrix(string name, Span<float> world)
         {
-            if (world.Length < 16 || ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name))
+            if (world.Length < 16 || ScriptRuntime.EnginePtr == 0 || string.IsNullOrEmpty(name))
                 return false;
             fixed (float* destination = world)
-                return Native.GetNodeWorld(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ActorID.Value, name, destination) != 0;
+                return Native.GetNodeWorld(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, ActorID.Value, name, destination) != 0;
         }
 
         // World pose of a Composition Proxy (or any Object) by name, e.g. the barrel point of a gun.
@@ -118,16 +118,16 @@ namespace xg
 
         // The Composition Actor spawned for an Object exposed as an actor (ActorID.InvalidID until the object loads).
         public ActorID GetCompositionActor(string name) =>
-            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, ActorID.Value, name));
+            ScriptRuntime.EnginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, ActorID.Value, name));
 
         // The Composition Actor of any driver actor by Object name (works for drivers of every module).
         public static ActorID GetCompositionActor(ActorID driver, string name) =>
-            ScriptRuntime._enginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, driver.Value, name));
+            ScriptRuntime.EnginePtr == 0 || string.IsNullOrEmpty(name) ? ActorID.InvalidID : new ActorID(Native.GetActor(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, driver.Value, name));
 
         // The driver actor that owns a Composition Actor (ActorID.InvalidID when the actor isn't one). Composition Actors
         // are added and removed only by their composition, and their transforms follow its Jointers.
         public static ActorID CompositionOwner(ActorID actor) =>
-            ScriptRuntime._enginePtr == 0 ? ActorID.InvalidID : new ActorID(Native.GetOwner(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, actor.Value));
+            ScriptRuntime.EnginePtr == 0 ? ActorID.InvalidID : new ActorID(Native.GetOwner(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, actor.Value));
 
         public static bool IsCompositionActor(ActorID actor) => CompositionOwner(actor).Value != 0;
 
@@ -137,15 +137,15 @@ namespace xg
         {
             actor = ActorID.InvalidID;
             json = string.Empty;
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return false;
             ulong id;
-            int length = Native.TakeSpawned(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &id, null, 0);
+            int length = Native.TakeSpawned(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &id, null, 0);
             if (length < 0)
                 return false;
             byte[] buffer = new byte[length + 1];
             fixed (byte* p = buffer)
-                length = Native.TakeSpawned(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, &id, p, buffer.Length);
+                length = Native.TakeSpawned(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &id, p, buffer.Length);
             if (length < 0)
                 return false;
             actor = new ActorID(id);
@@ -157,7 +157,7 @@ namespace xg
         public static int DrawCount(out int readyObjects)
         {
             readyObjects = 0;
-            return ScriptRuntime._enginePtr == 0 ? 0 : Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, out readyObjects);
+            return ScriptRuntime.EnginePtr == 0 ? 0 : Native.Stats(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, out readyObjects);
         }
 
         private static unsafe partial class Native

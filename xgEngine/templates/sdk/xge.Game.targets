@@ -28,6 +28,12 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Warns about functions of Parallel dispatch groups that write static fields or other components. -->
+  <ItemGroup Condition="Exists('$(XgeSdkDir)analyzers\xgScriptAnalyzer.dll')">
+    <Analyzer Include="$(XgeSdkDir)analyzers\xgScriptAnalyzer.dll" />
+    <AdditionalFiles Include="ProjectSettings\Dispatch.json" Condition="Exists('$(MSBuildProjectDirectory)\ProjectSettings\Dispatch.json')" />
+  </ItemGroup>
+
   <Target Name="XgeCheckSdk" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(XgeSdkDir)lib\xgSharedKit.Managed.dll')"
            Text="XGE SDK not found at '$(XgeSdkDir)'. Build XGE.slnx (it installs gameroot\sdk) or regenerate the project from the editor." />

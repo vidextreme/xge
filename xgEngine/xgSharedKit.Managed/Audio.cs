@@ -629,7 +629,7 @@ namespace xg
             }
         }
 
-        private static nint Engine => ScriptRuntime._enginePtr;
+        private static nint Engine => ScriptRuntime.EnginePtr;
 
         private static byte[] Utf8(string text)
         {

@@ -154,6 +154,7 @@ internal static partial class Program
         Run(nameof(TestUIAssets), TestUIAssets);
         Run(nameof(TestSerializedFlags), TestSerializedFlags);
         Run(nameof(TestGameSettingsFile), TestGameSettingsFile);
+        Run(nameof(TestDispatchSettings), TestDispatchSettings);
         Run(nameof(TestGameFolder), TestGameFolder);
         Run(nameof(TestBuildProfile), TestBuildProfile);
         Run(nameof(TestBuildProfileStore), TestBuildProfileStore);
@@ -3345,6 +3346,54 @@ internal static partial class Program
         Check(shown.IsShown, "[ShowIf] takes several values");
     }
 
+    private static void TestDispatchSettings()
+    {
+        DispatchProjectSettings graph = new();
+        Check(graph.Groups.Count == 1 && graph.Groups[0].IsDefault && graph.Problem() is null, "an empty project has Default only");
+        Check(graph.Create("Gameplay", DispatchFlow.Update) is null && graph.Create("AI", DispatchFlow.Update) is null && graph.Create("Crowd", DispatchFlow.Update) is null
+            && graph.Create("Animation", DispatchFlow.Update) is null && graph.Create("Camera", DispatchFlow.AfterPhysics) is null, "creates groups");
+        Check(graph.Create("ai", DispatchFlow.Update) is not null && graph.Create("", DispatchFlow.Update) is not null && graph.Create("1st", DispatchFlow.Update) is not null
+            && graph.Create(" A", DispatchFlow.Update) is not null && graph.Create("A/B", DispatchFlow.Update) is not null && graph.Create("Default", DispatchFlow.Update) is not null, "refuses bad and taken names");
+        Check(graph.Link("Gameplay", "Animation") is null && graph.Link("Gameplay", "AI") is null && graph.Link("Gameplay", "Crowd") is null && graph.Link("AI", "Animation") is null
+            && graph.Link("Crowd", "Animation") is null, "links");
+        Check(string.Join(" ", graph.InOrder().Select(g => g.Name)) == "Default Gameplay AI Crowd Animation Camera", "runs in the order of the links");
+        Check(graph.LinkProblem("Animation", "Gameplay")?.StartsWith("Would close a circle", StringComparison.Ordinal) == true && graph.RunsBefore("Gameplay", "Animation") && !graph.RunsBefore("Animation", "Gameplay"), "refuses a circle");
+        Check(graph.LinkProblem("AI", "AI") is not null && graph.LinkProblem("Gameplay", "AI") == "Already linked" && graph.LinkProblem("AI", "Camera") is not null
+            && graph.LinkProblem("start", "AI") is not null, "refuses other links");
+        graph.Find("AI")!.Parallel = true;
+        graph.Find("Crowd")!.Enabled = false;
+        graph.Arrange();
+        Check(graph.Groups.GroupBy(g => (g.Flow, g.X, g.Y)).All(g => g.Count() == 1) && graph.Find("Animation")!.Y > graph.Find("AI")!.Y && graph.Find("AI")!.Y > graph.Find("Gameplay")!.Y
+            && graph.Find("AI")!.Y == graph.Find("Crowd")!.Y, "arranges in rows without overlap");
+
+        JsonObject saved = new() { ["Other"] = 5 };
+        graph.WriteTo(saved);
+        DispatchProjectSettings read = DispatchProjectSettings.FromJSON(JsonNode.Parse(saved.ToJsonString())!.AsObject());
+        JsonObject again = new() { ["Other"] = 5 };
+        read.WriteTo(again);
+        Check(saved.ToJsonString() == again.ToJsonString() && read.Find("AI")!.Parallel && !read.Find("Crowd")!.Enabled && read.Find("Camera")!.Flow == DispatchFlow.AfterPhysics
+            && read.Find("Animation")!.X == graph.Find("Animation")!.X, "writes and reads the file, other keys kept");
+        string table = graph.ToConfigTable().ToJsonString();
+        Check(!table.Contains("\"At\"") && table.Contains("\"Parallel\":true") && table.Contains("\"Enabled\":false"), "a built game's table has no places");
+        List<DispatchGroupSetting> engine = graph.ToEngine();
+        Check(engine.Count == 6 && engine.Single(g => g.Name == "AI").Flags == DispatchGroupFlags.Parallel && engine.Single(g => g.Name == "Crowd").Flags == DispatchGroupFlags.Off
+            && engine.Single(g => g.Name == "Animation").After.Count == 3, "what the engine gets");
+
+        Check(graph.Rename("AI", "Thinking") is null && graph.Find("Animation")!.After.Contains("Thinking") && !graph.Find("Animation")!.After.Contains("AI") && graph.Find("Thinking")!.After.Contains("Gameplay"), "a rename keeps the links");
+        Check(graph.Rename("Default", "Main") is not null && graph.Rename("Thinking", "Crowd") is not null && graph.Remove("Default") is not null && graph.SetFlow("Default", DispatchFlow.AfterPhysics) is not null, "Default stays");
+        Check(graph.SetFlow("Thinking", DispatchFlow.AfterPhysics) is null && graph.Find("Thinking")!.After.Count == 0 && !graph.Find("Animation")!.After.Contains("Thinking") && graph.Problem() is null, "a move to the other flow drops the links");
+        Check(graph.Unlink("Crowd", "Animation") && !graph.Unlink("Crowd", "Animation"), "removes a link once");
+        Check(graph.Remove("Gameplay") is null && graph.Groups.All(g => !g.After.Contains("Gameplay")), "a removed group leaves no links");
+
+        DispatchProjectSettings Broken(string text) => DispatchProjectSettings.FromJSON(JsonNode.Parse(text)!.AsObject());
+        Check(Broken("{\"Update\":[{\"Name\":\"A\",\"After\":[\"B\"]},{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a circle in the file is a problem");
+        Check(Broken("{\"Update\":[{\"Name\":\"A\",\"After\":[\"C\"]}]}").Problem() is not null, "a link to no group is a problem");
+        Check(Broken("{\"Update\":[{\"Name\":\"A\"}],\"AfterPhysics\":[{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a link between the flows is a problem");
+        Check(Broken("{\"Update\":[{\"Name\":\"A\"},{\"Name\":\"a\"}]}").Problem() is not null, "a double name is a problem");
+        Check(Broken("{\"Update\":[{\"Name\":\"Default\",\"Parallel\":true,\"Enabled\":false}]}").Groups[0] is { IsDefault: true, Parallel: false, Enabled: true }, "Default is never parallel or off");
+        Check(Broken("{\"Update\":5,\"AfterPhysics\":[7,{\"After\":[]},{\"Name\":\"Late\",\"After\":3,\"At\":[1]}]}").Groups.Count == 2, "wrong types are skipped");
+    }
+
     private static void TestGameSettingsFile()
     {
         GameSettingsData settings = new()
@@ -3357,6 +3406,7 @@ internal static partial class Program
             RenderPipeline = "787212615d8c4e49bbf0bf9a00000000",
             PhysicsJSON = "{\"gravity\":[0,-9.81,0],\"fixedUpdateHz\":50}",
             AudioJSON = "{\"maxVoices\":32}",
+            DispatchJSON = "{\"Update\":[{\"Name\":\"AI\",\"Parallel\":true}]}",
             UIJSON = "{\"referenceWidth\":1280}",
         };
         byte[] bytes = GameSettingsFile.ToBytes(settings);
@@ -3384,8 +3434,8 @@ internal static partial class Program
         GameSettingsData moody = settings with { RenderMood = "787212615d8c4e49bbf0bf9a00000001" };
         Check(GameSettingsFile.Parse(GameSettingsFile.ToBytes(moody)) == moody, "round trip with a default mood");
         ChunkFile file = ChunkFile.Parse(bytes);
-        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 5 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
-            "file-level GSHD, GSTX, GSPH and GSAU chunks");
+        Check(file.Kind == GameSettingsFile.Kind && file.Items.Count == 0 && file.Chunks.Count == 6 && file.Chunks[0].Data.Length == GameSettingsFile.HeaderSize,
+            "file-level GSHD, GSTX, GSPH, GSAU, GSDP and GSUI chunks");
         Check(BitConverter.ToUInt32(file.Chunks[0].Data, 12) == 2 && BitConverter.ToUInt64(file.Chunks[0].Data, 16) == 0x5c0e0cb82d9d4f0fUL, "tier index and GUID Hi first");
         GameSettingsData empty = GameSettingsFile.Parse(GameSettingsFile.ToBytes(new GameSettingsData()));
         Check(empty.StartScene.Length == 0 && empty.RenderPipeline.Length == 0 && empty.RenderTier.Length == 0 && empty.WindowWidth == GameSettingsFile.DefaultWidth

@@ -21,7 +21,7 @@ namespace xg
         public static Mood Create()
         {
             ScriptThread.CheckMain("Mood.Create");
-            return new Mood(ScriptRuntime._enginePtr == 0 ? 0 : XG_RenderCreateScriptMood(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID));
+            return new Mood(ScriptRuntime.EnginePtr == 0 ? 0 : XG_RenderCreateScriptMood(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID));
         }
 
         public Mood Set(string type, string setting, float value) => Set(type, setting, new Vector4(value, 0.0f, 0.0f, 0.0f));
@@ -38,7 +38,7 @@ namespace xg
                 return this;
             CheckName(type, setting);
             float* data = stackalloc float[4] { value.x, value.y, value.z, value.w };
-            if (XG_RenderSetScriptMoodValue(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, Id, type, setting, data) == 0)
+            if (XG_RenderSetScriptMoodValue(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, Id, type, setting, data) == 0)
                 Debug.LogWarning($"[Moods] {type}.{setting} can't be set to ({value.x}, {value.y}, {value.z}, {value.w})");
             return this;
         }
@@ -47,13 +47,13 @@ namespace xg
         public unsafe bool Remove(string type, string setting)
         {
             ScriptThread.CheckMain("Mood.Remove");
-            return Id != 0 && XG_RenderSetScriptMoodValue(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, Id, type, setting, null) != 0;
+            return Id != 0 && XG_RenderSetScriptMoodValue(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, Id, type, setting, null) != 0;
         }
 
         public void Dispose()
         {
-            if (Id != 0 && ScriptRuntime._enginePtr != 0)
-                XG_RenderReleaseScriptMood(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, Id);
+            if (Id != 0 && ScriptRuntime.EnginePtr != 0)
+                XG_RenderReleaseScriptMood(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, Id);
             Id = 0;
         }
 
@@ -101,10 +101,10 @@ namespace xg
         public bool Pop(float fadeSeconds = 0.0f)
         {
             ScriptThread.CheckMain("MoodHandle.Pop");
-            return _id != 0 && ScriptRuntime._enginePtr != 0 && XG_RenderPopMood(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id, fadeSeconds) != 0;
+            return _id != 0 && ScriptRuntime.EnginePtr != 0 && XG_RenderPopMood(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id, fadeSeconds) != 0;
         }
 
-        private float Read() => _id == 0 || ScriptRuntime._enginePtr == 0 ? -1.0f : XG_RenderGetPushedMoodWeight(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, _id);
+        private float Read() => _id == 0 || ScriptRuntime.EnginePtr == 0 ? -1.0f : XG_RenderGetPushedMoodWeight(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, _id);
 
         public bool Equals(MoodHandle other) => _id == other._id;
         public override bool Equals(object? obj) => obj is MoodHandle other && Equals(other);

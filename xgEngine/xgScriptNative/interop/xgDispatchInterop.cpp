@@ -1,0 +1,101 @@
+// Copyright (c) 2026 John David Uy
+// Licensed under the MIT License. See LICENSE for details.
+#include "pch.h"
+#include "xgDispatch.h"
+#include "xgScriptEngine.h"
+
+namespace
+{
+    xg::DispatchGraph* GraphOf(xg::ScriptEngine* engine, uint32_t moduleId)
+    {
+        return engine ? engine->GetSubsystem<xg::DispatchGraph>(moduleId) : nullptr;
+    }
+}
+
+XG_MODULE_EXPORT bool XG_DispatchSetGroups(xg::ScriptEngine* engine, uint32_t moduleId, const xg::DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph && graph->SetGroups(groups, count, error, errorSize);
+}
+
+XG_MODULE_EXPORT uint32_t XG_DispatchGetGroupCount(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph ? graph->GetGroupCount() : 0;
+}
+
+XG_MODULE_EXPORT bool XG_DispatchGetGroup(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t index, xg::DispatchGroupInfo* info)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph && graph->GetGroup(index, info);
+}
+
+XG_MODULE_EXPORT uint32_t XG_DispatchAddStep(xg::ScriptEngine* engine, uint32_t moduleId, const char* name, const char* group, const xg::DispatchStepDesc* desc)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    if (!graph || !desc)
+        return 0;
+    xg::DispatchStepDesc step = *desc;
+    step.Name = name;
+    step.Group = group;
+    return graph->AddStep(moduleId, &step);
+}
+
+XG_MODULE_EXPORT void XG_DispatchRemoveStep(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t id)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->RemoveStep(id);
+}
+
+XG_MODULE_EXPORT void XG_DispatchRemoveSteps(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->RemoveSteps(moduleId);
+}
+
+XG_MODULE_EXPORT bool XG_DispatchSetModule(xg::ScriptEngine* engine, uint32_t moduleId, const xg::DispatchModuleDesc* desc)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    if (!graph)
+        return false;
+    graph->SetModule(moduleId, desc);
+    return true;
+}
+
+XG_MODULE_EXPORT uint32_t XG_DispatchGetStepCount(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph ? graph->GetStepCount() : 0;
+}
+
+XG_MODULE_EXPORT bool XG_DispatchGetStep(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t index, xg::DispatchStepInfo* info)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph && graph->GetStep(index, info);
+}
+
+XG_MODULE_EXPORT const int32_t* XG_DispatchGetInFlight(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    const xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph ? graph->GetInFlight() : nullptr;
+}
+
+XG_MODULE_EXPORT void XG_DispatchSync(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->Sync();
+}
+
+XG_MODULE_EXPORT void XG_DispatchSyncData(xg::ScriptEngine* engine, uint32_t moduleId, xg::DataTypeID type)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->SyncData(type);
+}
+
+// sizeof of the structs that cross to C#: group, step, context, module, group info, step info.
+XG_MODULE_EXPORT uint32_t XG_DispatchSizeOf(uint32_t which)
+{
+    static constexpr uint32_t _sizes[] = { sizeof(xg::DispatchGroupDesc), sizeof(xg::DispatchStepDesc), sizeof(xg::DispatchContext),
+        sizeof(xg::DispatchModuleDesc), sizeof(xg::DispatchGroupInfo), sizeof(xg::DispatchStepInfo) };
+    return which < sizeof(_sizes) / sizeof(_sizes[0]) ? _sizes[which] : 0;
+}

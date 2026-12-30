@@ -110,6 +110,20 @@ XG_MODULE_EXPORT void* XG_ComponentDataGetDenseActive(xg::ScriptEngine* engine, 
     return registry->GetDenseActive(type, owners, count);
 }
 
+XG_MODULE_EXPORT const void* XG_ComponentDataPeekDense(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t type, const xg::ActorID** owners, uint32_t* count)
+{
+    xg::ComponentDataRegistry* registry = RegistryOf(engine, moduleId);
+    if (!registry)
+    {
+        if (owners)
+            *owners = nullptr;
+        if (count)
+            *count = 0;
+        return nullptr;
+    }
+    return registry->PeekDense(type, owners, count, nullptr);
+}
+
 XG_MODULE_EXPORT void XG_ComponentDataMarkChanged(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t type, uint32_t slot)
 {
     if (xg::ComponentDataRegistry* registry = RegistryOf(engine, moduleId))

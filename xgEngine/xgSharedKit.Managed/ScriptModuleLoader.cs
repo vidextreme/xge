@@ -72,7 +72,7 @@ namespace xg
                     OnMessage = entry.GetMethod("OnMessage") is null ? 0 : Pointer(entry, "OnMessage"),
                 };
                 SetHostFlag(assembly, "IsReload", state is not null);
-                if (!XG_AddFunctionModule(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, id, parentId, group, &functions))
+                if (!XG_AddFunctionModule(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, id, parentId, group, &functions))
                 {
                     context.Unload();
                     return null;
@@ -177,7 +177,7 @@ namespace xg
                 state = CallState(module, "Capture", null) as string;
                 SetHostFlag(module.Assembly, "IsUnloading", true);
             }
-            XG_RemoveScriptModule(ScriptRuntime._enginePtr, module.Id);
+            XG_RemoveScriptModule(ScriptRuntime.EnginePtr, module.Id);
             module.Context.Unload();
             return (state, new WeakReference(module.Context));
         }

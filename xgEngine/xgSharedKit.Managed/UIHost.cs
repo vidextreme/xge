@@ -20,18 +20,18 @@ namespace xg
         // customFrame: the editor's theme and window frame (title bar, window buttons, resize edges) without its shell.
         public static bool Start(bool editorShell = false, bool multiViewport = false, bool saveLayout = true, bool customFrame = false)
         {
-            if (IsRunning || ScriptRuntime._enginePtr == 0)
+            if (IsRunning || ScriptRuntime.EnginePtr == 0)
                 return false;
             uint flags = (editorShell ? EditorShellFlag : 0) | (multiViewport ? MultiViewportFlag : 0)
                 | (saveLayout ? 0 : NoLayoutFileFlag) | (customFrame ? CustomFrameFlag : 0);
-            IsRunning = XG_UIHostStart(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, flags);
+            IsRunning = XG_UIHostStart(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, flags);
             return IsRunning;
         }
 
         public static void Frame(float dt)
         {
             if (IsRunning)
-                XG_UIHostFrame(ScriptRuntime._enginePtr, dt);
+                XG_UIHostFrame(ScriptRuntime.EnginePtr, dt);
         }
 
         public static void Stop()
@@ -39,7 +39,7 @@ namespace xg
             if (!IsRunning)
                 return;
             IsRunning = false;
-            XG_UIHostStop(ScriptRuntime._enginePtr);
+            XG_UIHostStop(ScriptRuntime.EnginePtr);
         }
 
         [LibraryImport(NativeLib, EntryPoint = "XG_UIHostStart")]

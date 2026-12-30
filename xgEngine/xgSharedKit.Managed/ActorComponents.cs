@@ -80,7 +80,7 @@ namespace xg
         {
             ArgumentNullException.ThrowIfNull(component);
             ArgumentNullException.ThrowIfNull(target);
-            ScriptThread.CheckMain("Actor.MoveComponent");
+            ScriptThread.CheckChange("Actor.MoveComponent");
             ThrowIfDestroyed();
             target.ThrowIfDestroyed();
             if (ReferenceEquals(target, this))

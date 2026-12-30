@@ -33,8 +33,7 @@ XG_MODULE_EXPORT void XG_SendMessageToEngine_Route(
     msg.Payload = payload;
     msg.PayloadSize = payloadSize;
 
-    //engine->GetMessenger()->Send(msg, route);
-    engine->GetSubsystem<xg::Messenger>(route.Id)->SendToAll(msg);
+    engine->GetSubsystem<xg::Messenger>()->Send(msg, route);
 }
 
 XG_MODULE_EXPORT

@@ -125,6 +125,8 @@ namespace xg
         int GetExitCode() const { return _exitCode; }
         const TimeState* GetTime() const override { return &_time; }
         void SetTimeScale(float scale) override;
+        FrameTimings* GetFrameTimings() override;
+        void SetModuleDispatchGroup(const char* id, const char* group) override;
     private:
         struct FailedModule
         {
@@ -166,6 +168,8 @@ namespace xg
         float _fixedAccumulator = 0.0f;
         TimeState _time = { 0.0, 0.0, 0, 1.0f, 0.0f, 0.0f, 1.0f };
         float _timeScale = 1.0f;
+        class FrameTimingsImpl* _timings = nullptr;
+        class DispatchGraphImpl* _dispatch = nullptr;
         uint64_t _playerView = 0;
         bool _softwareRendering = true;
         int _playerWidth = 0;

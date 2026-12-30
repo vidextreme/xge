@@ -14,8 +14,11 @@ namespace xg
     {
         // Runs on a worker thread.
         Worker = 0,
-        // Runs on the main thread, from JobSystem::PumpMain (every frame) or a main-thread Wait.
+        // Runs on the main thread, from JobSystem::PumpMain (every frame) or a main-thread Wait that needs it.
         Main = 1,
+        // Runs on a worker thread before any Worker job: short work that this frame waits for. A thread that waits for
+        // a Frame job runs other Frame jobs meanwhile, so they must not block or need the main thread.
+        Frame = 2,
     };
 
     // Run must not throw. Module is the module whose code Run executes (0 = engine): the engine waits for a module's
@@ -46,10 +49,11 @@ namespace xg
         // True once the job ran, and for 0 or stale handles.
         virtual bool IsDone(JobHandle handle) const = 0;
 
-        // Blocks until the job is done, running other ready jobs meanwhile (main-thread jobs only on the main thread).
+        // Blocks until the job is done. Meanwhile it runs only the job itself, the jobs it needs (its dependencies and the
+        // jobs those wait for; main-thread jobs only on the main thread) and, for a Frame job, other Frame jobs.
         virtual void Wait(JobHandle handle) = 0;
 
-        // Runs every pending job of the module, including its main-thread jobs.
+        // Runs every pending job of the module, including its main-thread jobs, and any other ready job meanwhile.
         virtual void WaitModule(uint32_t moduleId) = 0;
 
         // Runs every pending job.

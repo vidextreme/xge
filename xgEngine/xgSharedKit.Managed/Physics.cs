@@ -910,7 +910,7 @@ namespace xg
             }
         }
 
-        private static nint Engine => ScriptRuntime._enginePtr;
+        private static nint Engine => ScriptRuntime.EnginePtr;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct HitAbi

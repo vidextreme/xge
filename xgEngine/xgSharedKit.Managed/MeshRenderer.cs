@@ -139,44 +139,44 @@ namespace xg
         public static int DrawCount(out int materialDraws)
         {
             materialDraws = 0;
-            return ScriptRuntime._enginePtr == 0 ? 0 : Native.Stats(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, out materialDraws);
+            return ScriptRuntime.EnginePtr == 0 ? 0 : Native.Stats(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, out materialDraws);
         }
 
         // Replaces the actors hidden in the editor: their mesh and object draws are skipped by the Scene view only.
         public static unsafe void SetEditorHidden(ReadOnlySpan<ulong> actors)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return;
             fixed (ulong* p = actors)
-                Native.SetEditorHidden(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
+                Native.SetEditorHidden(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
         }
 
         // Replaces the actors selected in the editor: their mesh and object draws are what the selection outline draws.
         public static unsafe void SetEditorSelected(ReadOnlySpan<ulong> actors)
         {
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return;
             fixed (ulong* p = actors)
-                Native.SetEditorSelected(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
+                Native.SetEditorSelected(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, p, (uint)actors.Length);
         }
 
         // The actors that own slots of the scene's draws, by a mesh renderer or an object (0 for a slot without one).
         public static unsafe void GetDrawOwners(ReadOnlySpan<uint> slots, Span<ulong> actors)
         {
             actors.Clear();
-            if (ScriptRuntime._enginePtr == 0)
+            if (ScriptRuntime.EnginePtr == 0)
                 return;
             fixed (uint* s = slots)
             fixed (ulong* a = actors)
-                Native.DrawOwners(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, s, a, (uint)Math.Min(slots.Length, actors.Length));
+                Native.DrawOwners(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, s, a, (uint)Math.Min(slots.Length, actors.Length));
         }
 
         // Editor preview of an unsaved material: the actor's parts drawing this material draw rendererMaterial instead
         // (0 removes the override).
         public static unsafe void SetEditorMaterialOverride(ActorID actor, ResourceGUID material, ulong rendererMaterial)
         {
-            if (ScriptRuntime._enginePtr != 0)
-                Native.SetEditorOverride(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, actor, &material, rendererMaterial);
+            if (ScriptRuntime.EnginePtr != 0)
+                Native.SetEditorOverride(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, actor, &material, rendererMaterial);
         }
 
         private static partial class Native

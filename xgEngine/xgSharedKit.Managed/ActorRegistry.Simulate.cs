@@ -36,7 +36,7 @@ namespace xg
         public static void SimulateFixed(float fixedDeltaTime)
         {
             if (_simulated.Count > 0)
-                RunSimulated(() => UpdateSimulated(_fixedGroups, "OnFixedUpdate", fixedDeltaTime));
+                RunSimulated(() => UpdateSimulated(true, fixedDeltaTime));
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
@@ -46,9 +46,7 @@ namespace xg
                 return;
             RunSimulated(() =>
             {
-                UpdateSimulated(_groups, "OnUpdate", deltaTime);
-                ChoreoSystem.Update(deltaTime, false, _simulated);
-                DataUpdateGroup.UpdateAll(deltaTime, _simulated);
+                UpdateSimulated(false, deltaTime);
                 ChoreoSystem.LateUpdate(deltaTime, false, _simulated);
                 DestroyPending(deltaTime, _simulated);
             });
@@ -113,23 +111,24 @@ namespace xg
             }
         }
 
-        private static void UpdateSimulated(List<IComponentUpdateGroup> groups, string method, float deltaTime)
+        // In the order of the Dispatch Graph, both flows, on the main thread.
+        private static void UpdateSimulated(bool fixedSteps, float deltaTime)
         {
-            int count = groups.Count;
-            for (int i = 0; i < count; i++)
+            string? started = null;
+            foreach ((string group, DispatchStep step) in DispatchGraph.InOrder(fixedSteps))
             {
+                if (!fixedSteps && group != started)
+                    Dispatch.RunCalls(started = group, true);
                 try
                 {
-                    groups[i].Update(deltaTime, _simulated);
+                    step.RunFor(deltaTime, _simulated);
                 }
                 catch (Exception e)
                 {
-                    if (_simulatedFailures.Add(groups[i]))
-                        Debug.LogError($"[Simulate] {groups[i].GetType().GenericTypeArguments[0].Name}.{method} threw (reported once): {e}");
+                    if (_simulatedFailures.Add(step))
+                        Debug.LogError($"[Simulate] {step.Name} threw (reported once): {e}");
                 }
             }
-            for (int i = 0; i < groups.Count; i++)
-                groups[i].FlushRemovals();
         }
     }
 }

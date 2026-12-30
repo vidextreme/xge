@@ -62,18 +62,33 @@ namespace xg
                 return;
             dt = StepDeltaTime;
         }
-        if (_module && _module->IsValid())
-        {
-            const auto start = std::chrono::steady_clock::now();
-            _module->Update(dt);
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-            _lastUpdateMs = ms;
-            _avgUpdateMs = _updateCount == 0 ? ms : _avgUpdateMs + (ms - _avgUpdateMs) * 0.05;
-            ++_updateCount;
-        }
+        if (!_dispatched)
+            UpdateModule(dt);
 
         for (auto& c : _children)
             c->Update(dt);
+    }
+
+    void ScriptNode::UpdateDispatched(float dt)
+    {
+        const float own = FrameDelta(dt);
+        for (const ScriptNode* node = this; node; node = node->_parent)
+            if (node->_stopped)
+                return;
+        if (own >= 0.0f)
+            UpdateModule(own);
+    }
+
+    void ScriptNode::UpdateModule(float dt)
+    {
+        if (!_module || !_module->IsValid())
+            return;
+        const auto start = std::chrono::steady_clock::now();
+        _module->Update(dt);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        _lastUpdateMs = ms;
+        _avgUpdateMs = _updateCount == 0 ? ms : _avgUpdateMs + (ms - _avgUpdateMs) * 0.05;
+        ++_updateCount;
     }
 
     float ScriptNode::FrameDelta(float dt) const

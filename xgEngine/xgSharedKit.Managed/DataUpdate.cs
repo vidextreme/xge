@@ -145,7 +145,7 @@ namespace xg
 
         internal void Playback()
         {
-            nint engine = ScriptRuntime._enginePtr;
+            nint engine = ScriptRuntime.EnginePtr;
             foreach (Entry e in _entries)
             {
                 try
@@ -178,6 +178,8 @@ namespace xg
                             return;
                         }
                     }
+                    if (e.Op == Op.SetData)
+                        DispatchGraph.SyncData(e.Type);
                     void* element = e.Op == Op.AddData ? ComponentData.Native.Add(engine, ScriptRuntime.ModuleID, e.Type, e.Actor) : ComponentData.Native.Get(engine, ScriptRuntime.ModuleID, e.Type, e.Actor);
                     if (element != null)
                         _bytes.AsSpan(e.Offset, e.Size).CopyTo(new Span<byte>(element, e.Size));
@@ -221,207 +223,168 @@ namespace xg
         }
     }
 
-    // One registered data update: runs over the write pool, inline or split into job ranges, then plays back the command
-    // buffers in range order and stamps the pool as changed.
-    internal abstract unsafe class DataUpdateGroup
+    // One data update as a step of the Dispatch Graph: runs over the write pool, at once or split into ranges on workers, then
+    // plays back the command buffers in range order and stamps the pool as changed.
+    internal abstract unsafe class DataUpdateGroup : DispatchStep
     {
         internal const int ParallelThreshold = 2048;
         internal const int RangeSize = 512;
 
-        private static readonly List<DataUpdateGroup> _groups = new();
-
-        private bool _registered;
         private bool _claimed;
         private bool _blocked;
-        private bool _failed;
-        private uint _writeType;
-        private readonly List<Range> _ranges = new();
-        private readonly List<JobHandle> _jobs = new();
-        private readonly uint[] _readTypes;
+        private nint _dense;
+        private nint _elementOwners;
+        private int _elements;
+        private int _rangeCount;
+        private uint WriteType => Writes[0];
+        private readonly List<CommandBuffer> _commands = new();
         protected readonly int[][] ReadSlots;
         protected readonly nint[] ReadDense;
 
-        protected DataUpdateGroup(int readCount)
+        protected DataUpdateGroup(Type self, Type write, params Type[] reads)
+            : base($"{self.Name}.OnDataUpdate({write.Name})", GroupOf(self, write, reads), DispatchStepKind.DataUpdate, DataPhase)
         {
-            _readTypes = new uint[readCount];
-            ReadSlots = new int[readCount][];
-            ReadDense = new nint[readCount];
-            for (int i = 0; i < readCount; i++)
+            ReadSlots = new int[reads.Length][];
+            ReadDense = new nint[reads.Length];
+            for (int i = 0; i < reads.Length; i++)
                 ReadSlots[i] = Array.Empty<int>();
         }
 
-        protected abstract string Name { get; }
+        public override bool OnWorkers => true;
+
         protected abstract uint WriteTypeId { get; }
         protected abstract bool WriteEngineOwned { get; }
         protected abstract void ReadTypeIds(uint[] ids);
         protected abstract void RunRange(void* write, ulong* owners, int start, int end, float dt, CommandBuffer commands);
 
+        private static string? GroupOf(Type self, Type write, Type[] reads) =>
+            UpdateFunctions.GroupOf(self, "OnDataUpdate", [write.MakeByRefType(), .. reads.Select(r => r.MakeByRefType()), typeof(DataUpdateContext).MakeByRefType()]);
+
         public void Register()
         {
-            if (_registered)
+            if (Index >= 0 || _blocked)
                 return;
-            _registered = true;
-            _groups.Add(this);
-        }
-
-        // owners: only the elements of these actors, active or not.
-        internal static void UpdateAll(float dt, HashSet<ActorID>? owners = null)
-        {
-            for (int i = 0; i < _groups.Count; i++)
-                _groups[i].Update(dt, owners);
-        }
-
-        internal static void ClearAll(nint engine)
-        {
-            foreach (DataUpdateGroup group in _groups)
+            uint write = WriteTypeId;
+            if (write == 0 || WriteEngineOwned)
             {
-                if (group._claimed && engine != 0)
-                    ComponentData.Native.ReleaseUpdater(engine, group._writeType, ScriptRuntime.ModuleID);
-                group._registered = false;
-                group._claimed = false;
-                group._blocked = false;
-                group._failed = false;
+                _blocked = true;
+                Debug.LogError($"[ComponentData] {Name}: the written type is {(write == 0 ? "not registered" : "owned by the engine")}.");
+                return;
             }
-            _groups.Clear();
+            uint[] reads = new uint[ReadDense.Length];
+            ReadTypeIds(reads);
+            Reads = reads;
+            Writes = [write];
+            DispatchGraph.Add(this);
         }
 
-        private void Update(float dt, HashSet<ActorID>? only)
+        public override void Reset()
         {
+            nint engine = ScriptRuntime._enginePtr;
+            if (_claimed && engine != 0)
+                ComponentData.Native.ReleaseUpdater(engine, WriteType, ScriptRuntime.ModuleID);
+            _claimed = false;
+            _blocked = false;
+            base.Reset();
+        }
+
+        public override void RunMain(float deltaTime) { }
+
+        public override int PrepareBatches(float deltaTime, out int instances)
+        {
+            _rangeCount = 0;
+            Fetch(false);
+            instances = _elements;
+            if (_elements > 0)
+                _rangeCount = _elements < ParallelThreshold ? 1 : (_elements + RangeSize - 1) / RangeSize;
+            while (_commands.Count < _rangeCount)
+                _commands.Add(new CommandBuffer());
+            _ = Worker;
+            return _rangeCount;
+        }
+
+        public override void RunWorker(int batch, float deltaTime)
+        {
+            int start = batch * RangeSize;
+            RunElements(start, _rangeCount == 1 ? _elements : Math.Min(start + RangeSize, _elements), deltaTime, _commands[batch]);
+        }
+
+        public override void FinishBatches()
+        {
+            for (int i = 0; i < _rangeCount; i++)
+                _commands[i].Playback();
+            if (_rangeCount > 0)
+                ComponentData.Native.MarkAllChanged(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, WriteType);
+        }
+
+        // The elements of these actors, active or not.
+        public override void RunFor(float deltaTime, HashSet<ActorID> owners)
+        {
+            Fetch(true);
+            if (_elements == 0)
+                return;
+            if (_commands.Count == 0)
+                _commands.Add(new CommandBuffer());
+            for (int i = 0; i < _elements; i++)
+                if (owners.Contains(new ActorID(((ulong*)_elementOwners)[i])))
+                    RunElements(i, i + 1, deltaTime, _commands[0]);
+            _commands[0].Playback();
+            ComponentData.Native.MarkAllChanged(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, WriteType);
+        }
+
+        private void RunElements(int start, int end, float deltaTime, CommandBuffer commands)
+        {
+            using ScriptThread.Scope scope = new(Worker, null);
+            try
+            {
+                RunRange((void*)_dense, (ulong*)_elementOwners, start, end, deltaTime, commands);
+            }
+            catch (Exception e)
+            {
+                Report(e);
+            }
+        }
+
+        // The pools as they are now. No elements when another module updates this data.
+        private void Fetch(bool all)
+        {
+            _elements = 0;
             nint engine = ScriptRuntime._enginePtr;
             if (_blocked || engine == 0)
                 return;
             if (!_claimed)
             {
-                uint write = WriteTypeId;
-                if (write == 0 || WriteEngineOwned)
-                {
-                    _blocked = true;
-                    Debug.LogError($"[ComponentData] {Name}: the written type is {(write == 0 ? "not registered" : "owned by the engine")}.");
-                    return;
-                }
-                if (!ComponentData.Native.ClaimUpdater(engine, write, ScriptRuntime.ModuleID))
+                if (!ComponentData.Native.ClaimUpdater(engine, WriteType, ScriptRuntime.ModuleID))
                 {
                     _blocked = true;
                     Debug.LogWarning($"[ComponentData] {Name} ignored: another module already updates this data type.");
                     return;
                 }
-                _writeType = write;
                 _claimed = true;
             }
 
             ulong* owners = null;
             uint count = 0;
-            void* dense = only is null
-                ? ComponentData.Native.GetDenseActive(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count)
-                : ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, _writeType, &owners, &count);
+            void* dense = all
+                ? ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, WriteType, &owners, &count)
+                : ComponentData.Native.GetDenseActive(engine, ScriptRuntime.ModuleID, WriteType, &owners, &count);
             if (count == 0 || dense == null)
                 return;
             int n = (int)count;
-
-            ReadTypeIds(_readTypes);
-            for (int r = 0; r < _readTypes.Length; r++)
+            _dense = (nint)dense;
+            _elementOwners = (nint)owners;
+            _elements = n;
+            for (int r = 0; r < Reads.Length; r++)
             {
                 if (ReadSlots[r].Length < n)
                     ReadSlots[r] = new int[Math.Max(n, ReadSlots[r].Length * 2)];
                 ulong* readOwners = null;
                 uint readCount = 0;
-                ReadDense[r] = (nint)ComponentData.Native.GetDense(engine, ScriptRuntime.ModuleID, _readTypes[r], &readOwners, &readCount);
+                ReadDense[r] = (nint)ComponentData.Native.PeekDense(engine, ScriptRuntime.ModuleID, Reads[r], &readOwners, &readCount);
                 fixed (int* slots = ReadSlots[r])
-                    ComponentData.Native.Join(engine, ScriptRuntime.ModuleID, _writeType, _readTypes[r], slots, n);
-                if (_readTypes[r] == 0 || ReadDense[r] == 0)
+                    ComponentData.Native.Join(engine, ScriptRuntime.ModuleID, WriteType, Reads[r], slots, n);
+                if (Reads[r] == 0 || ReadDense[r] == 0)
                     ReadSlots[r].AsSpan(0, n).Fill(-1);
-            }
-
-            int rangeCount = only is not null || n < ParallelThreshold || !Jobs.IsAvailable ? 1 : (n + RangeSize - 1) / RangeSize;
-            while (_ranges.Count < rangeCount)
-                _ranges.Add(new Range(this));
-            ScriptThread.InDataPass = true;
-            try
-            {
-                if (only is not null)
-                {
-                    for (int i = 0; i < n; i++)
-                    {
-                        if (!only.Contains(new ActorID(owners[i])))
-                            continue;
-                        _ranges[0].Set((nint)dense, (nint)owners, i, i + 1, dt);
-                        _ranges[0].Run();
-                    }
-                }
-                else if (rangeCount == 1)
-                {
-                    _ranges[0].Set((nint)dense, (nint)owners, 0, n, dt);
-                    _ranges[0].Run();
-                }
-                else
-                {
-                    _jobs.Clear();
-                    for (int i = 0; i < rangeCount; i++)
-                    {
-                        int start = i * RangeSize;
-                        _ranges[i].Set((nint)dense, (nint)owners, start, Math.Min(start + RangeSize, n), dt);
-                        _jobs.Add(Jobs.Schedule(_ranges[i].Action));
-                    }
-                    Jobs.WaitAll(_jobs);
-                }
-            }
-            finally
-            {
-                ScriptThread.InDataPass = false;
-            }
-            for (int i = 0; i < rangeCount; i++)
-                _ranges[i].Commands.Playback();
-            ComponentData.Native.MarkAllChanged(engine, ScriptRuntime.ModuleID, _writeType);
-        }
-
-        private void Report(Exception e)
-        {
-            lock (_ranges)
-            {
-                if (_failed)
-                    return;
-                _failed = true;
-            }
-            Debug.LogError($"[ComponentData] {Name} threw (reported once): {e}");
-        }
-
-        private sealed class Range
-        {
-            private readonly DataUpdateGroup _group;
-            private nint _dense;
-            private nint _owners;
-            private int _start;
-            private int _end;
-            private float _dt;
-
-            public Range(DataUpdateGroup group)
-            {
-                _group = group;
-                Action = Run;
-            }
-
-            public CommandBuffer Commands { get; } = new();
-            public Action Action { get; }
-
-            public void Set(nint dense, nint owners, int start, int end, float dt)
-            {
-                _dense = dense;
-                _owners = owners;
-                _start = start;
-                _end = end;
-                _dt = dt;
-            }
-
-            public void Run()
-            {
-                try
-                {
-                    _group.RunRange((void*)_dense, (ulong*)_owners, _start, _end, _dt, Commands);
-                }
-                catch (Exception e)
-                {
-                    _group.Report(e);
-                }
             }
         }
     }
@@ -432,9 +395,8 @@ namespace xg
     {
         public static readonly DataUpdateGroup<TSelf, TWrite> Instance = new();
 
-        private DataUpdateGroup() : base(0) { }
+        private DataUpdateGroup() : base(typeof(TSelf), typeof(TWrite)) { }
 
-        protected override string Name => $"{typeof(TSelf).Name}.OnDataUpdate({typeof(TWrite).Name})";
         protected override uint WriteTypeId => ComponentDataType<TWrite>.Id;
         protected override bool WriteEngineOwned => ComponentDataType<TWrite>.IsEngineOwned;
         protected override void ReadTypeIds(uint[] ids) { }
@@ -454,9 +416,8 @@ namespace xg
     {
         public static readonly DataUpdateGroup<TSelf, TWrite, TRead1> Instance = new();
 
-        private DataUpdateGroup() : base(1) { }
+        private DataUpdateGroup() : base(typeof(TSelf), typeof(TWrite), typeof(TRead1)) { }
 
-        protected override string Name => $"{typeof(TSelf).Name}.OnDataUpdate({typeof(TWrite).Name})";
         protected override uint WriteTypeId => ComponentDataType<TWrite>.Id;
         protected override bool WriteEngineOwned => ComponentDataType<TWrite>.IsEngineOwned;
         protected override void ReadTypeIds(uint[] ids) => ids[0] = ComponentDataType<TRead1>.Id;
@@ -484,9 +445,8 @@ namespace xg
     {
         public static readonly DataUpdateGroup<TSelf, TWrite, TRead1, TRead2> Instance = new();
 
-        private DataUpdateGroup() : base(2) { }
+        private DataUpdateGroup() : base(typeof(TSelf), typeof(TWrite), typeof(TRead1), typeof(TRead2)) { }
 
-        protected override string Name => $"{typeof(TSelf).Name}.OnDataUpdate({typeof(TWrite).Name})";
         protected override uint WriteTypeId => ComponentDataType<TWrite>.Id;
         protected override bool WriteEngineOwned => ComponentDataType<TWrite>.IsEngineOwned;
 
@@ -523,9 +483,8 @@ namespace xg
     {
         public static readonly DataUpdateGroup<TSelf, TWrite, TRead1, TRead2, TRead3> Instance = new();
 
-        private DataUpdateGroup() : base(3) { }
+        private DataUpdateGroup() : base(typeof(TSelf), typeof(TWrite), typeof(TRead1), typeof(TRead2), typeof(TRead3)) { }
 
-        protected override string Name => $"{typeof(TSelf).Name}.OnDataUpdate({typeof(TWrite).Name})";
         protected override uint WriteTypeId => ComponentDataType<TWrite>.Id;
         protected override bool WriteEngineOwned => ComponentDataType<TWrite>.IsEngineOwned;
 

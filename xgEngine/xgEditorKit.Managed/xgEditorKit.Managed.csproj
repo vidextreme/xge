@@ -80,6 +80,7 @@
     <Compile Include="settings\PhysicsProjectSettings.cs" />
     <Compile Include="settings\NavigationProjectSettings.cs" />
     <Compile Include="settings\AudioProjectSettings.cs" />
+    <Compile Include="settings\DispatchProjectSettings.cs" />
     <Compile Include="assets\PhysicsMaterialAssets.cs" />
     <Compile Include="assets\NavmeshAssets.cs" />
     <Compile Include="assets\AudioClipAssets.cs" />

@@ -183,7 +183,7 @@ namespace xg
         {
             get
             {
-                if (ScriptRuntime._enginePtr == 0)
+                if (ScriptRuntime.EnginePtr == 0)
                     return ActorID.InvalidID;
                 Span<CameraData> cameras = ComponentData.All<CameraData>(out ReadOnlySpan<ActorID> owners);
                 ActorID best = ActorID.InvalidID;

@@ -160,7 +160,7 @@ namespace xg.ui
             public nint Choices;
         }
 
-        public static nint Engine => ScriptRuntime._enginePtr;
+        public static nint Engine => ScriptRuntime.EnginePtr;
         public static uint Module => ScriptRuntime.ModuleID;
 
         [LibraryImport(DLL)] public static partial PropertyInfoAbi* XG_UIGetPropertyInfo(uint property);

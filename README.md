@@ -443,6 +443,7 @@ XGE/
 - [Render graph](docs/xge-rendergraph.md) — why a graph, layers, views and base pipelines, render features in C# and C++, pass shaders, pipeline assets and the Pipeline Editor, moods and Mood Zones, render textures, the Frame panel
 - [Archetypes and the Archetype Editor](docs/xge-archetype-editor.md) — what archetypes are for, Objects, Jointers and Composition Actors, a tour of the editor with screenshots, placing and scripting archetypes
 - [Scenes](docs/xge-scenes.md) — the `.xcs` format, membership, component ids, composition overrides, editor workflow
+- [Dispatch Graph](docs/xge-dispatch-graph.md) — the order of update functions, parallel groups, calls between groups
 - [Undo and the History panel](docs/xge-undo.md) — using undo, what it covers, and adding it to new editor features
 - [Prefabs](docs/xge-prefabs.md) — making and placing prefabs, variants and nested prefabs, overrides and how they're shown, the Prefab Editor, the `.xcf` format, builds, and the runtime API with examples (load, spawn, async operations, capture)
 - [Design notes](docs/xge-design-notes.md) — codecs, dispatch groups, rendering and networking plans

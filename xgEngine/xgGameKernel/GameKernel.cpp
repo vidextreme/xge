@@ -82,6 +82,7 @@ namespace xg
 
 		CreateSubsystem(subsystemFactory, actorRegistry, "system.component");
 		CreateSubsystem(subsystemFactory, actorRegistry, "data.transform");
+		CreateSubsystem(subsystemFactory, actorRegistry, "system.dispatch");
 		CreateSubsystem(subsystemFactory, actorRegistry, "data.light");
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.mesh");
 		CreateSubsystem(subsystemFactory, actorRegistry, "render.scene");

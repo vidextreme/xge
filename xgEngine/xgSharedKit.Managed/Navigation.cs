@@ -121,7 +121,7 @@ namespace xg
         public static bool IsAvailable => Engine != 0 && Native.IsAvailable(Engine, Module) != 0;
         public static string BackendName => Engine != 0 ? Marshal.PtrToStringUTF8(Native.BackendName(Engine, Module)) ?? string.Empty : string.Empty;
 
-        private static nint Engine => ScriptRuntime._enginePtr;
+        private static nint Engine => ScriptRuntime.EnginePtr;
         private static uint Module => ScriptRuntime.ModuleID;
 
         // The bits of these areas, for ignoredAreas.

@@ -206,7 +206,7 @@ namespace xg
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static void DrawModule(Func<ulong, int> actorState, float cameraX, float cameraY, float cameraZ)
         {
-            if (ScriptRuntime._enginePtr == 0 || _collecting)
+            if (ScriptRuntime.EnginePtr == 0 || _collecting)
                 return;
             Vector3 camera = new(cameraX, cameraY, cameraZ);
             _collecting = true;
@@ -294,6 +294,7 @@ namespace xg
 
         private static void Add(Vector3 from, Vector3 to)
         {
+            ScriptThread.CheckMain("Gizmos");
             DebugLineFlags flags = DebugLineFlags.SceneOnly | (Overlay ? DebugLineFlags.NoDepthTest : DebugLineFlags.None);
             (_captured ?? _batch).Add(new DebugLine(from, to, Color.ToSRGB().ToColor32(), flags));
             if (!_collecting && _captured is null)

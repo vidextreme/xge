@@ -11,11 +11,14 @@ namespace xg
     public static unsafe partial class ActorRegistry
     {
         private static readonly Dictionary<ActorID, Actor> _actors = new();
-        private static readonly List<IComponentUpdateGroup> _groups = new();
-        private static readonly List<IComponentUpdateGroup> _fixedGroups = new();
         private static readonly ConditionalWeakTable<object, Actor> _owners = new();
-        private static readonly HashSet<IComponentUpdateGroup> _failedGroups = new();
         private static readonly List<(Actor Actor, float Seconds)> _pendingDestroys = new();
+        private static FrameTimings.Step _controlsStep;
+        private static FrameTimings.Step _contactsStep;
+        private static FrameTimings.Step _spawnsStep;
+        private static FrameTimings.Step _uiBeginStep;
+        private static FrameTimings.Step _uiEndStep;
+        private static FrameTimings.Step _choreoLateStep;
         private static bool _attached;
         private static uint _moduleId;
 
@@ -42,8 +45,18 @@ namespace xg
             return GetOwner(component) is Actor owner && owner.RemoveComponent(component);
         }
 
-        internal static void Register(Actor actor) => _actors[actor.ID] = actor;
-        internal static void Unregister(Actor actor) => _actors.Remove(actor.ID);
+        internal static void Register(Actor actor)
+        {
+            DispatchGraph.Sync();
+            _actors[actor.ID] = actor;
+        }
+
+        internal static void Unregister(Actor actor)
+        {
+            DispatchGraph.Sync();
+            _actors.Remove(actor.ID);
+        }
+
         internal static void SetOwner(object component, Actor owner)
         {
             _owners.AddOrUpdate(component, owner);
@@ -58,35 +71,34 @@ namespace xg
                 Gizmos.Remove(drawer);
         }
 
-        internal static void AddGroup(IComponentUpdateGroup group) => _groups.Add(group);
-        internal static void AddFixedGroup(IComponentUpdateGroup group) => _fixedGroups.Add(group);
-
-        internal static void Update(float deltaTime)
+        // Before this module's first function of the frame.
+        internal static void BeginFrame()
         {
+            FrameTimings.Begin();
+            long time = FrameTimings.Start();
             ControlSystem.Tick();
+            _controlsStep.Add(FrameTimeKind.System, "Controls", time);
+            time = FrameTimings.Start();
             Physics.DispatchContacts();
+            _contactsStep.Add(FrameTimeKind.System, "Physics Contacts", time);
+            time = FrameTimings.Start();
             Prefab.PumpSpawns();
             Navigation.PumpPaths();
+            _spawnsStep.Add(FrameTimeKind.System, "Spawns and Paths", time);
+            time = FrameTimings.Start();
             ui.UIRuntime.Begin();
-            int groupCount = _groups.Count;
-            for (int i = 0; i < groupCount; i++)
-            {
-                try
-                {
-                    _groups[i].Update(deltaTime);
-                }
-                catch (Exception e)
-                {
-                    if (_failedGroups.Add(_groups[i]))
-                        Debug.LogError($"[ActorRegistry] {_groups[i].GetType().GenericTypeArguments[0].Name}.OnUpdate threw (reported once): {e}");
-                }
-            }
-            for (int i = 0; i < _groups.Count; i++)
-                _groups[i].FlushRemovals();
-            ChoreoSystem.Update(deltaTime, unscaled: Time.UnscaledDeltaTime);
-            DataUpdateGroup.UpdateAll(deltaTime);
+            _uiBeginStep.Add(FrameTimeKind.System, "Game UI Begin", time);
+        }
+
+        // After its last function of the Update flow.
+        internal static void EndFrame(float deltaTime)
+        {
+            long time = FrameTimings.Start();
             ChoreoSystem.LateUpdate(deltaTime, unscaled: Time.UnscaledDeltaTime);
+            _choreoLateStep.Add(FrameTimeKind.System, "Choreo Late", time);
+            time = FrameTimings.Start();
             ui.UIRuntime.End();
+            _uiEndStep.Add(FrameTimeKind.System, "Game UI End", time);
             DestroyPending(deltaTime);
             FrameCount++;
         }
@@ -136,52 +148,6 @@ namespace xg
             }
         }
 
-        internal static void FixedUpdate(float fixedDeltaTime)
-        {
-            GameScriptHost.FixedUpdate(fixedDeltaTime);
-            int groupCount = _fixedGroups.Count;
-            for (int i = 0; i < groupCount; i++)
-            {
-                try
-                {
-                    _fixedGroups[i].Update(fixedDeltaTime);
-                }
-                catch (Exception e)
-                {
-                    if (_failedGroups.Add(_fixedGroups[i]))
-                        Debug.LogError($"[ActorRegistry] {_fixedGroups[i].GetType().GenericTypeArguments[0].Name}.OnFixedUpdate threw (reported once): {e}");
-                }
-            }
-            for (int i = 0; i < _fixedGroups.Count; i++)
-                _fixedGroups[i].FlushRemovals();
-        }
-
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        private static void NativeFixedUpdate(float fixedDeltaTime)
-        {
-            try
-            {
-                FixedUpdate(fixedDeltaTime);
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-            }
-        }
-
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        private static void NativeUpdate(float deltaTime)
-        {
-            try
-            {
-                Update(deltaTime);
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-            }
-        }
-
         private static readonly List<GCHandle> _componentHandles = new();
 
         private static void FreeComponentHandles()
@@ -223,6 +189,7 @@ namespace xg
             {
                 if (!_actors.TryGetValue(new ActorID(id), out Actor? actor))
                     return;
+                DispatchGraph.Sync();
                 actor.Release();
                 _actors.Remove(actor.ID);
             }
@@ -350,8 +317,10 @@ namespace xg
             if (_attached || enginePtr == 0)
                 return;
             ScriptThread.SetMain();
-            XG_RegisterActorUpdate(enginePtr, moduleId, &NativeUpdate);
-            XG_RegisterActorFixedUpdate(enginePtr, moduleId, &NativeFixedUpdate);
+            DispatchGraph.Add(new StaticStep("Choreo", null, DispatchStepKind.System, DispatchStep.ChoreoPhase,
+                static dt => ChoreoSystem.Update(dt, unscaled: Time.UnscaledDeltaTime),
+                static (dt, owners) => ChoreoSystem.Update(dt, false, owners)));
+            DispatchGraph.Attach(enginePtr, moduleId);
             XG_ActorRegisterComponentSource(enginePtr, moduleId, RuntimeKind(moduleId), &NativeComponentSource);
             XG_ActorRegisterComponentFactory(enginePtr, moduleId, RuntimeKind(moduleId), &NativeComponentFactory);
             XG_ActorRegisterDestroyListener(enginePtr, moduleId, &NativeActorDestroyed, 0);
@@ -364,8 +333,6 @@ namespace xg
         {
             if (_attached)
             {
-                XG_UnregisterActorUpdate(enginePtr, _moduleId);
-                XG_UnregisterActorFixedUpdate(enginePtr, _moduleId);
                 XG_ActorUnregisterComponentSource(enginePtr, _moduleId);
                 XG_ActorUnregisterComponentFactory(enginePtr, _moduleId);
                 XG_ActorUnregisterDestroyListener(enginePtr, _moduleId, &NativeActorDestroyed, 0);
@@ -383,25 +350,10 @@ namespace xg
             _ownTypes.Clear();
             foreach (Actor actor in _actors.Values.ToArray())
                 actor.Release();
-            DataUpdateGroup.ClearAll(enginePtr);
+            DispatchGraph.Detach(enginePtr, _moduleId);
+            UpdateFunctions.Clear();
             _actors.Clear();
-            foreach (IComponentUpdateGroup group in _groups)
-                group.Clear();
-            foreach (IComponentUpdateGroup group in _fixedGroups)
-                group.Clear();
         }
-
-        [LibraryImport("xgGameKernel", EntryPoint = "XG_RegisterActorUpdate")]
-        private static partial void XG_RegisterActorUpdate(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<float, void> update);
-
-        [LibraryImport("xgGameKernel", EntryPoint = "XG_UnregisterActorUpdate")]
-        private static partial void XG_UnregisterActorUpdate(nint engine, uint moduleId);
-
-        [LibraryImport("xgGameKernel", EntryPoint = "XG_RegisterActorFixedUpdate")]
-        private static partial void XG_RegisterActorFixedUpdate(nint engine, uint moduleId, delegate* unmanaged[Cdecl]<float, void> update);
-
-        [LibraryImport("xgGameKernel", EntryPoint = "XG_UnregisterActorFixedUpdate")]
-        private static partial void XG_UnregisterActorFixedUpdate(nint engine, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorRegisterComponentSource")]
         private static partial void XG_ActorRegisterComponentSource(nint engine, uint moduleId, int runtimeKind, delegate* unmanaged[Cdecl]<ulong, nint*, int, int> source);

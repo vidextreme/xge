@@ -1,6 +1,7 @@
 // Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 #include "pch.h"
+#include "DispatchGuard.h"
 #include "TransformSystemImpl.h"
 #include "xgScriptEngine.h"
 #include "xgSceneGraph.h"
@@ -238,6 +239,7 @@ namespace xg
 
     bool TransformSystemImpl::SetLocal(ActorID actor, const TransformData* value)
     {
+        DispatchGuard::EnterTransforms();
         const int32_t slot = SlotOf(actor);
         if (slot < 0 || !value)
             return false;
@@ -247,6 +249,7 @@ namespace xg
 
     bool TransformSystemImpl::GetWorld(ActorID actor, TransformData* out)
     {
+        DispatchGuard::EnterTransforms();
         const int32_t slot = SlotOf(actor);
         if (slot < 0 || !out)
             return false;
@@ -256,6 +259,7 @@ namespace xg
 
     bool TransformSystemImpl::SetWorld(ActorID actor, const TransformData* value)
     {
+        DispatchGuard::EnterTransforms();
         const int32_t slot = SlotOf(actor);
         if (slot < 0 || !value)
             return false;
@@ -265,6 +269,7 @@ namespace xg
 
     bool TransformSystemImpl::GetWorldMatrix(ActorID actor, float* out16)
     {
+        DispatchGuard::EnterTransforms();
         const int32_t slot = SlotOf(actor);
         if (slot < 0 || !out16)
             return false;
@@ -277,6 +282,7 @@ namespace xg
 
     bool TransformSystemImpl::SetParent(ActorID child, ActorID parent, bool keepWorld)
     {
+        DispatchGuard::EnterTransforms();
         SceneGraph* graph = Graph();
         SceneNode* childNode = graph && child != 0 ? graph->GetNode(child) : nullptr;
         SceneNodeHierarchy* childH = childNode ? childNode->Get<SceneNodeHierarchy>() : nullptr;
@@ -314,6 +320,7 @@ namespace xg
 
     void TransformSystemImpl::Update()
     {
+        DispatchGuard::EnterTransforms();
         if (_dirtyActors.empty() || !_registry)
             return;
         _updating.clear();
@@ -377,6 +384,7 @@ namespace xg
 
     int32_t TransformSystemImpl::SetLocals(const ActorID* actors, int32_t count, const TransformData* values)
     {
+        DispatchGuard::EnterTransforms();
         int32_t found = 0;
         for (int32_t i = 0; actors && values && i < count; ++i)
         {
@@ -388,6 +396,7 @@ namespace xg
 
     int32_t TransformSystemImpl::GetWorlds(const ActorID* actors, int32_t count, TransformData* out)
     {
+        DispatchGuard::EnterTransforms();
         int32_t found = 0;
         for (int32_t i = 0; actors && out && i < count; ++i)
         {
@@ -401,6 +410,7 @@ namespace xg
 
     int32_t TransformSystemImpl::SetWorlds(const ActorID* actors, int32_t count, const TransformData* values)
     {
+        DispatchGuard::EnterTransforms();
         int32_t found = 0;
         for (int32_t i = 0; actors && values && i < count; ++i)
         {

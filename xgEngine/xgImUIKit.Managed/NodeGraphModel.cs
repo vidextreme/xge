@@ -101,6 +101,8 @@ namespace xg.imui
         // 0 to 1: a bar along the bottom; below 0 without one.
         public float Weight = -1.0f;
         public bool Highlighted;
+        // A lock at the right end of the title.
+        public bool Locked;
 
         public bool IsPill => Shape is GraphNodeShape.Start or GraphNodeShape.Entry;
         public float Width => IsPill ? NodeGraphLayout.PillWidth : NodeGraphLayout.NodeWidth;

@@ -245,7 +245,7 @@ namespace xgEditor.CoreCLR
                 context.Commands.Invoke(() =>
                 {
                     InvokeCount++;
-                    InvokeOnMain &= ScriptThread.IsMain && !ScriptThread.InDataPass;
+                    InvokeOnMain &= ScriptThread.IsMain && !ScriptThread.InWorkerStep;
                 });
         }
 
@@ -2675,6 +2675,7 @@ namespace xgEditor.CoreCLR
             SimulateHook(frame);
             if (frame == 20 && Environment.GetEnvironmentVariable("XG_UI_TEST_PIPELINE_EDIT") is { Length: > 0 } pipelineEdit)
                 PipelineEditTest(pipelineEdit);
+            FrameTimesView.Tick(frame);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_FRAME") is { Length: > 0 } frameTest)
                 FramePanel.Test(frameTest, frame);
             if (Environment.GetEnvironmentVariable("XG_UI_TEST_VIEW_DEBUG") is { Length: > 0 } viewDebugTest)
@@ -2846,6 +2847,8 @@ namespace xgEditor.CoreCLR
             NavigationSmoke.Update();
             AudioMixerDriver.Shared.Update();
             AudioMixerPanel.UpdateHook();
+            DispatchGraphDriver.Shared.Update();
+            DispatchGraphPanel.UpdateHook();
             ChoreoGraphEditorPanel.UpdateHook();
             UIDesignerPanel.UpdateHook();
             AssetThumbnails.NewFrame();

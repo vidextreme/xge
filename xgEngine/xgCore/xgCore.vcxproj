@@ -113,6 +113,9 @@
     <ClInclude Include="ResourceSystemImpl.h" />
     <ClInclude Include="CallbackDispatcher.h" />
     <ClInclude Include="CodecRegistryImpl.h" />
+    <ClInclude Include="FrameTimingsImpl.h" />
+    <ClInclude Include="DispatchGraphImpl.h" />
+    <ClInclude Include="DispatchGuard.h" />
     <ClInclude Include="JobSystemImpl.h" />
     <ClInclude Include="TextureResources.h" />
     <ClInclude Include="ModelResources.h" />
@@ -178,6 +181,8 @@
     <ClCompile Include="SceneDriverImpl.cpp" />
     <ClCompile Include="TransformSystemImpl.cpp" />
     <ClCompile Include="ResourceSystemImpl.cpp" />
+    <ClCompile Include="FrameTimingsImpl.cpp" />
+    <ClCompile Include="DispatchGraphImpl.cpp" />
     <ClCompile Include="JobSystemImpl.cpp" />
     <ClCompile Include="TextureResources.cpp" />
     <ClCompile Include="ModelResources.cpp" />
