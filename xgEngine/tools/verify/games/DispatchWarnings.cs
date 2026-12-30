@@ -69,7 +69,7 @@ namespace DispatchWarnings
         [DispatchGroup("Gameplay")]
         private static void Hit(Health health, int points) => health.Points -= points;
 
-        [Update]
+        [Tick]
         private void Feel(float dt)
         {
             Mood = dt;
@@ -80,7 +80,7 @@ namespace DispatchWarnings
             made.Points = 4;
         }
 
-        [Update, DispatchGroup("Gameplay")]
+        [Tick, DispatchGroup("Gameplay")]
         private void Act(float dt)
         {
             Thoughts++;

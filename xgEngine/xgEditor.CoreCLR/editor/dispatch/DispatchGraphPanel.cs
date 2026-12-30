@@ -22,6 +22,7 @@ namespace xgEditor.CoreCLR
         private const float SplitterWidth = 6.0f;
         private const float ToolRow = 22.0f;
         private const int MostRows = 24;
+        private const float IconBox = 22.0f;
         private const float EngineX = 30.0f;
         private const string StartNode = "start";
         private const string FixedNode = "fixed";
@@ -39,11 +40,12 @@ namespace xgEditor.CoreCLR
             new(48, 113, 118, 255), new(130, 70, 74, 255), new(104, 106, 52, 255), new(86, 78, 142, 255),
         };
         private static readonly string[] _rightTabs = { "All", "Group", "Functions", "Links", "Use in Code" };
-        private static readonly DispatchFlow[] _flows = { DispatchFlow.Update, DispatchFlow.AfterPhysics };
+        private static readonly DispatchFlow[] _flows = { DispatchFlow.BeforePhysics, DispatchFlow.AfterPhysics };
 
         private readonly DispatchGraphDriver _driver = DispatchGraphDriver.Shared;
         private readonly NodeGraph _graph;
         private readonly ContextMenuHost _menu = new("##dg_menu");
+        private readonly IconPicker _iconPicker = new("dispatch_icons");
         private readonly HashSet<DispatchFlow> _closed = new();
         private readonly List<FrameTime> _times = new();
         private readonly Dictionary<DispatchFlow, Rect> _areas = new();
@@ -140,6 +142,7 @@ namespace xgEditor.CoreCLR
                     DrawTimeline(timeline);
                 }
             _menu.OnGUI();
+            _iconPicker.OnGUI();
             Action? after = _after;
             _after = null;
             after?.Invoke();
@@ -200,7 +203,7 @@ namespace xgEditor.CoreCLR
         private void Keys()
         {
             InputState input = Gui.InputState;
-            if (input.WantTextInput || input.PopupOpen || _menu.IsOpen || _graph.IsDragging || Gui.KeyModifiers != KeyModifiers.None)
+            if (input.WantTextInput || input.PopupOpen || _menu.IsOpen || _iconPicker.IsOpen || _graph.IsDragging || Gui.KeyModifiers != KeyModifiers.None)
                 return;
             if (Gui.KeyPressed(Key.Delete, false))
                 RemoveSelected();
@@ -334,7 +337,7 @@ namespace xgEditor.CoreCLR
             Title = "Rename Group",
             Context = _functions.Any(f => f.Wanted == group) ? $"Functions that name {group} in code need the new name too" : "A group of the Dispatch Graph",
             Name = group,
-            DrawPreview = (draw, rect) => draw.Icon(Icon.Script, rect.Center, 28.0f, AccentIcon),
+            DrawPreview = (draw, rect) => IconOf(Draft.Find(group)).Draw(draw, rect.Center, 28.0f),
             Validate = n => Draft.NameProblem(n, group),
             Commit = n =>
             {
@@ -393,6 +396,22 @@ namespace xgEditor.CoreCLR
                 _graph.ClearSelection();
         }
 
+        // The chosen icon, else the default one in the panel's colour.
+        private static ComponentIcon IconOf(DispatchProjectGroup? group) =>
+            EditorIcons.Resolve(group?.Icon, group is { IsDefault: true } ? Icon.Stack : Icon.Script, AccentIcon);
+
+        private void PickIcon(string group, Vector2? position = null)
+        {
+            if (Draft.Find(group) is { IsDefault: false } found)
+                _iconPicker.Open(found.Icon, Icon.Script, icon => SetIcon(group, icon), position);
+        }
+
+        private void SetIcon(string group, EditorIcon? icon)
+        {
+            if (Draft.Find(group) is { IsDefault: false } found && found.Icon != icon)
+                Edit(() => found.Icon = icon);
+        }
+
         private void SetFlow(string group, DispatchFlow flow) => Try(Draft.SetFlow(group, flow));
 
         // ------------------------------------------------------------
@@ -445,7 +464,7 @@ namespace xgEditor.CoreCLR
             if (ToggleButton.Draw(draw, "##revert", Right(0), Icon.Undo, null, "Revert", null, "Drop the unsaved changes", false, dirty, ToggleDot.None).Clicked())
                 _after = _driver.Revert;
             if (ToggleButton.Draw(draw, "##add", Left(1), Icon.Plus, null, "Add Group", null, "A new group; asks for its name and flow", false, true, ToggleDot.None).Clicked())
-                PromptCreate(group?.Flow ?? DispatchFlow.Update);
+                PromptCreate(group?.Flow ?? DispatchFlow.BeforePhysics);
             if (ToggleButton.Draw(draw, "##arrange", Right(1), Icon.Hierarchy, null, "Arrange", null, "Lay the groups out by their links", false, true, ToggleDot.None).Clicked())
                 _after = Arrange;
             if (ToggleButton.Draw(draw, "##rename", Left(2), Icon.Tag, null, "Rename", null, own ? "Give the group another name (F2)" : locked, false, own, ToggleDot.None).Clicked())
@@ -515,7 +534,8 @@ namespace xgEditor.CoreCLR
             if (selected)
                 EditorStyle.SelectionBar(draw, -(TreeArrowOffset + TreeIndent), RowHeight);
             draw.RectFilled(Rect.FromXYWH(2.0f, RowHeight * 0.5f - 4.5f, 9.0f, 9.0f), TileOf(group), 2.0f);
-            draw.Text(new Vector2(18.0f, TextY()), Style.Color(group.Enabled ? StyleColor.Text : StyleColor.TextDim), group.Name);
+            IconOf(group).Draw(draw, new Vector2(23.0f, RowHeight * 0.5f), 13.0f);
+            draw.Text(new Vector2(34.0f, TextY()), Style.Color(group.Enabled ? StyleColor.Text : StyleColor.TextDim), group.Name);
             float right = width - 4.0f;
             if (_timings && group.Enabled)
             {
@@ -551,7 +571,7 @@ namespace xgEditor.CoreCLR
                     problem ?? "Add the group the code names", false, problem is null, ToggleDot.None).Clicked())
                 {
                     string name = wanted.Key;
-                    _after = () => Create(name, DispatchFlow.Update, null, null, null);
+                    _after = () => Create(name, DispatchFlow.BeforePhysics, null, null, null);
                 }
             }
         }

@@ -15,7 +15,7 @@ namespace xg
     enum class DispatchFlow : uint32_t
     {
         // Before the fixed steps.
-        Update = 0,
+        BeforePhysics = 0,
         // After the fixed steps and physics smoothing, before transforms and rendering.
         AfterPhysics = 1,
     };
@@ -125,7 +125,7 @@ namespace xg
     };
 
     // What a script module needs around its steps. Begin runs before the module's first step of the frame, End after its
-    // last one of the Update flow, GroupBegin at the start of every group (runs = 0 for one that is turned off). The same
+    // last one of the Before Physics flow, GroupBegin at the start of every group (runs = 0 for one that is turned off). The same
     // group always comes with the same address.
     struct DispatchModuleDesc
     {

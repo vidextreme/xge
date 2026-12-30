@@ -17,17 +17,19 @@ namespace xg.editor
         // Where the panel shows it, from the corner of its flow's area.
         public float X = DispatchProjectSettings.FirstX;
         public float Y = DispatchProjectSettings.FirstY;
+        // Editor only: the icon chosen for it, or null.
+        public EditorIcon? Icon;
 
         public bool IsDefault => Name == Dispatch.DefaultGroup;
     }
 
     // The project's dispatch groups (ProjectSettings/Dispatch.json) and the order they run in. Default always exists, in
-    // the Update flow. The Dispatch Graph panel edits it; a player build gets it in GameSettings.xgs (or a config's
+    // the Before Physics flow. The Dispatch Graph panel edits it; a player build gets it in GameSettings.xgs (or a config's
     // "DispatchSettings" table).
     public sealed class DispatchProjectSettings
     {
         public const string Id = "Dispatch";
-        public const string UpdateKey = "Update";
+        public const string BeforePhysicsKey = "BeforePhysics";
         public const string AfterPhysicsKey = "AfterPhysics";
         public const float FirstX = 30.0f;
         public const float FirstY = 44.0f;
@@ -41,7 +43,7 @@ namespace xg.editor
 
         public static string PathIn(string projectRoot) => System.IO.Path.Combine(projectRoot, "ProjectSettings", Id + ".json");
 
-        public static string Label(DispatchFlow flow) => flow == DispatchFlow.Update ? "Update" : "After Physics";
+        public static string Label(DispatchFlow flow) => flow == DispatchFlow.BeforePhysics ? "Before Physics" : "After Physics";
 
         public DispatchProjectGroup? Find(string name) => Groups.Find(g => g.Name == name);
 
@@ -51,7 +53,7 @@ namespace xg.editor
         public List<DispatchProjectGroup> InOrder()
         {
             List<DispatchProjectGroup> order = new();
-            foreach (DispatchFlow flow in (ReadOnlySpan<DispatchFlow>)[DispatchFlow.Update, DispatchFlow.AfterPhysics])
+            foreach (DispatchFlow flow in (ReadOnlySpan<DispatchFlow>)[DispatchFlow.BeforePhysics, DispatchFlow.AfterPhysics])
             {
                 List<DispatchProjectGroup> left = Groups.Where(g => g.Flow == flow).ToList();
                 while (left.Count > 0)
@@ -92,7 +94,7 @@ namespace xg.editor
             if (a == b)
                 return "A group can't run after itself";
             if (a.Flow != b.Flow)
-                return $"{Label(DispatchFlow.Update)} always runs before {Label(DispatchFlow.AfterPhysics)}";
+                return $"{Label(DispatchFlow.BeforePhysics)} always runs before {Label(DispatchFlow.AfterPhysics)}";
             if (b.After.Contains(first))
                 return "Already linked";
             return RunsBefore(then, first) ? $"Would close a circle: {then} already runs before {first}" : null;
@@ -153,7 +155,7 @@ namespace xg.editor
         public string? SetFlow(string group, DispatchFlow flow)
         {
             if (Find(group) is not { IsDefault: false } found)
-                return $"{group} always runs in {Label(DispatchFlow.Update)}";
+                return $"{group} always runs in {Label(DispatchFlow.BeforePhysics)}";
             if (found.Flow == flow)
                 return null;
             found.After.Clear();
@@ -213,7 +215,7 @@ namespace xg.editor
         public static DispatchProjectSettings FromJSON(JsonObject root)
         {
             DispatchProjectSettings settings = new();
-            foreach (DispatchFlow flow in (ReadOnlySpan<DispatchFlow>)[DispatchFlow.Update, DispatchFlow.AfterPhysics])
+            foreach (DispatchFlow flow in (ReadOnlySpan<DispatchFlow>)[DispatchFlow.BeforePhysics, DispatchFlow.AfterPhysics])
             {
                 if (root[KeyOf(flow)] is not JsonArray entries)
                     continue;
@@ -236,6 +238,8 @@ namespace xg.editor
                                 group.After.Add(link);
                     if (entry["At"] is JsonArray { Count: 2 } at && Number(at[0]) is { } x && Number(at[1]) is { } y)
                         (group.X, group.Y) = (x, y);
+                    if (!group.IsDefault && Text(entry["Icon"]) is { Length: > 0 } icon)
+                        group.Icon = new EditorIcon(icon, Text(entry["IconColor"]) is { Length: > 0 } color ? color : null);
                 }
             }
             return settings;
@@ -250,9 +254,9 @@ namespace xg.editor
             return table;
         }
 
-        private void Write(JsonObject root, bool places)
+        private void Write(JsonObject root, bool forEditor)
         {
-            foreach (DispatchFlow flow in (ReadOnlySpan<DispatchFlow>)[DispatchFlow.Update, DispatchFlow.AfterPhysics])
+            foreach (DispatchFlow flow in (ReadOnlySpan<DispatchFlow>)[DispatchFlow.BeforePhysics, DispatchFlow.AfterPhysics])
             {
                 JsonArray entries = new();
                 foreach (DispatchProjectGroup group in Groups.Where(g => g.Flow == flow))
@@ -264,15 +268,21 @@ namespace xg.editor
                         entry["Parallel"] = true;
                     if (!group.Enabled)
                         entry["Enabled"] = false;
-                    if (places)
+                    if (forEditor)
                         entry["At"] = new JsonArray(group.X, group.Y);
+                    if (forEditor && group.Icon is { } icon)
+                    {
+                        entry["Icon"] = icon.Name;
+                        if (icon.Color is not null)
+                            entry["IconColor"] = icon.Color;
+                    }
                     entries.Add((JsonNode)entry);
                 }
                 root[KeyOf(flow)] = entries;
             }
         }
 
-        private static string KeyOf(DispatchFlow flow) => flow == DispatchFlow.Update ? UpdateKey : AfterPhysicsKey;
+        private static string KeyOf(DispatchFlow flow) => flow == DispatchFlow.BeforePhysics ? BeforePhysicsKey : AfterPhysicsKey;
         private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue(out string? text) ? text : null;
         private static bool Flag(JsonNode? node, bool otherwise) => node is JsonValue v && v.TryGetValue(out bool on) ? on : otherwise;
         private static float? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue(out float number) && float.IsFinite(number) ? number : null;

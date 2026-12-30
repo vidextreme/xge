@@ -123,7 +123,7 @@ namespace xg
         {
             Group group;
             group.Name = groups[i].Name ? groups[i].Name : "";
-            group.Flow = groups[i].Flow == DispatchFlow::AfterPhysics ? DispatchFlow::AfterPhysics : DispatchFlow::Update;
+            group.Flow = groups[i].Flow == DispatchFlow::AfterPhysics ? DispatchFlow::AfterPhysics : DispatchFlow::BeforePhysics;
             group.Flags = groups[i].Flags;
             for (uint32_t a = 0; a < groups[i].AfterCount && groups[i].After; ++a)
                 if (groups[i].After[a])
@@ -135,8 +135,8 @@ namespace xg
                     return fail("Two groups are named " + group.Name);
             if (group.Name == DefaultGroup)
             {
-                if (group.Flow != DispatchFlow::Update)
-                    return fail("Default belongs to the Update flow");
+                if (group.Flow != DispatchFlow::BeforePhysics)
+                    return fail("Default belongs to the Before Physics flow");
                 group.Flags = 0;
             }
             next.push_back(std::move(group));
@@ -164,7 +164,7 @@ namespace xg
         }
         std::vector<size_t> order;
         std::vector<bool> placed(total, false);
-        for (const DispatchFlow flow : { DispatchFlow::Update, DispatchFlow::AfterPhysics })
+        for (const DispatchFlow flow : { DispatchFlow::BeforePhysics, DispatchFlow::AfterPhysics })
         {
             for (bool found = true; found;)
             {
@@ -412,7 +412,7 @@ namespace xg
                     return a->ModuleId < b->ModuleId;
                 return a->Desc.Phase < b->Desc.Phase;
             });
-        BuildPlan(DispatchFlow::Update);
+        BuildPlan(DispatchFlow::BeforePhysics);
         BuildPlan(DispatchFlow::AfterPhysics);
         _dirty = false;
     }
@@ -458,7 +458,7 @@ namespace xg
                     ScriptNode* node = module ? _tree->FindNode(module) : nullptr;
                     if (node && !node->GetDispatchGroup().empty() && GroupOf(node->GetDispatchGroup()) != NoGroup)
                         updated.push_back(node);
-                    if (node && flow == DispatchFlow::Update)
+                    if (node && flow == DispatchFlow::BeforePhysics)
                         node->SetDispatched(!node->GetDispatchGroup().empty() && GroupOf(node->GetDispatchGroup()) != NoGroup);
                 });
         }
@@ -482,7 +482,7 @@ namespace xg
             for (const uint32_t id : ids)
             {
                 const bool hooked = std::any_of(modules.begin(), modules.end(), [&](const ModuleEntry& e) { return e.ModuleId == id; });
-                if (hooked && flow == DispatchFlow::Update && g == groups.front())
+                if (hooked && flow == DispatchFlow::BeforePhysics && g == groups.front())
                     plan.Items.push_back({ ItemKind::ModuleBegin, g, id, nullptr, nullptr });
                 if (hooked)
                     plan.Items.push_back({ ItemKind::GroupBegin, g, id, nullptr, nullptr });
@@ -493,7 +493,7 @@ namespace xg
                 std::stable_sort(steps.begin(), steps.end(), [](const Step* a, const Step* b) { return a->Desc.Phase < b->Desc.Phase; });
                 for (Step* step : steps)
                     plan.Items.push_back({ ItemKind::Step, g, id, step, nullptr });
-                if (hooked && flow == DispatchFlow::Update && g == groups.back())
+                if (hooked && flow == DispatchFlow::BeforePhysics && g == groups.back())
                     plan.Items.push_back({ ItemKind::ModuleEnd, g, id, nullptr, nullptr });
             }
         }
@@ -587,7 +587,7 @@ namespace xg
         FrameTimings* timings = _engine ? _engine->GetFrameTimings() : nullptr;
         _timing = timings && timings->IsOn();
         _spans = _timing && timings->AreSpansOn() ? timings : nullptr;
-        if (flow == DispatchFlow::Update)
+        if (flow == DispatchFlow::BeforePhysics)
         {
             ReadDeltas(actorDt, delta, user);
             for (const std::unique_ptr<Step>& step : _steps)

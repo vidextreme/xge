@@ -32,7 +32,7 @@ namespace xgEditor.CoreCLR
                 using var card = Gui.Card("##dg_stage", "Engine Stage", Icon.Lock, null, Style.Color(StyleColor.Icon));
                 Wrapped(node switch
                 {
-                    StartNode => "Input and module updates. The Update flow starts here.",
+                    StartNode => "Input and module updates. The Before Physics flow starts here.",
                     FixedNode => "OnFixedUpdate functions, then the physics step, as often as the fixed rate needs. Fixed functions follow the order of the groups they are in.",
                     _ => "World transforms, then the frame is drawn.",
                 });
@@ -67,9 +67,36 @@ namespace xgEditor.CoreCLR
             return ToggleButton.Draw(canvas.Draw, id + "_button", Rect.FromXYWH(1.0f, 0.0f, width - 2.0f, ToolRow), icon, null, label, null, tooltip, false, true, ToggleDot.None).Clicked();
         }
 
+        // The icon is a button that opens the icon picker, as an actor's in the Inspector.
+        private void GroupHeading(DispatchProjectGroup group)
+        {
+            using (Gui.Horizontal(EditorStyle.BarGap))
+            {
+                using (var canvas = Gui.Canvas("##group_icon", new Vector2(IconBox, IconBox)))
+                {
+                    Rect box = Rect.FromXYWH(0.0f, 0.0f, IconBox, IconBox);
+                    Result hit = Gui.HitArea("##group_icon_hit", box);
+                    if (!group.IsDefault && hit.Hovered())
+                    {
+                        canvas.Draw.RectFilled(box, Style.Color(StyleColor.ButtonHover), 3.0f);
+                        canvas.Draw.Rect(box, Style.Color(StyleColor.Accent), 3.0f);
+                    }
+                    IconOf(group).Draw(canvas.Draw, box.Center, 16.0f);
+                    Gui.Tooltip(group.IsDefault ? "Default keeps its icon" : "Click to change the group's icon");
+                    if (!group.IsDefault && hit.Clicked())
+                        PickIcon(group.Name);
+                }
+                using (Gui.Font(FontStyle.Bold))
+                    Gui.Label(group.Name);
+                Gui.FlexibleSpace();
+                Gui.Label(DispatchProjectSettings.Label(group.Flow) + " group");
+            }
+            Gui.Space(2.0f);
+        }
+
         private void DrawGroup(DispatchProjectGroup group)
         {
-            Heading(group.IsDefault ? Icon.Stack : Icon.Script, group.Name, DispatchProjectSettings.Label(group.Flow) + " group");
+            GroupHeading(group);
             bool all = _rightTab == 0;
             if (all || _rightTab == 1)
                 DrawSettings(group);
@@ -81,9 +108,9 @@ namespace xgEditor.CoreCLR
                 Gui.Space(2.0f);
             if (all || _rightTab == 3)
             {
-                DrawLinks("Runs After", group.After.Select(a => (a, a, group.Name)).ToList(), group.Flow == DispatchFlow.Update ? "Frame Start" : "Fixed + Physics");
+                DrawLinks("Runs After", group.After.Select(a => (a, a, group.Name)).ToList(), group.Flow == DispatchFlow.BeforePhysics ? "Frame Start" : "Fixed + Physics");
                 Gui.Space(2.0f);
-                DrawLinks("Runs Before", Draft.NextOf(group.Name).Select(n => (n.Name, group.Name, n.Name)).ToList(), group.Flow == DispatchFlow.Update ? "Fixed + Physics" : "Render");
+                DrawLinks("Runs Before", Draft.NextOf(group.Name).Select(n => (n.Name, group.Name, n.Name)).ToList(), group.Flow == DispatchFlow.BeforePhysics ? "Fixed + Physics" : "Render");
             }
             if (all)
                 Gui.Space(2.0f);
@@ -116,7 +143,7 @@ namespace xgEditor.CoreCLR
             {
                 DispatchFlow flow = _flows[i];
                 if (ToggleButton.Draw(flows.Draw, "##flow" + i, Rect.FromXYWH(1.0f + i * width * 0.5f, 0.0f, width * 0.5f - 2.0f, ToolRow), Icon.None, null, DispatchProjectSettings.Label(flow), null,
-                    (flow == DispatchFlow.Update ? "Before the fixed steps and physics" : "After physics, before rendering") + (group.Flow == flow ? string.Empty : ". Its links are removed"),
+                    (flow == DispatchFlow.BeforePhysics ? "Before the fixed steps and physics" : "After physics, before rendering") + (group.Flow == flow ? string.Empty : ". Its links are removed"),
                     group.Flow == flow, true, ToggleDot.Radio).Clicked() && group.Flow != flow)
                     _after = () => SetFlow(group.Name, flow);
             }
@@ -192,7 +219,7 @@ namespace xgEditor.CoreCLR
             using (Gui.Font(FontStyle.Mono))
                 Wrapped(_cpp
                     ? $"xg::DispatchStepDesc step = {{}};\nstep.Name = \"Wind.Gust\";\nstep.Group = \"{group.Name}\";\nstep.Function = &Gust;\ngraph->AddStep(moduleId, &step);"
-                    : $"[Update]\n[DispatchGroup(\"{group.Name}\")]\nprivate void Think(float dt)", true);
+                    : $"[Tick]\n[DispatchGroup(\"{group.Name}\")]\nprivate void Think(float dt)", true);
         }
 
         // ------------------------------------------------------------
@@ -228,7 +255,7 @@ namespace xgEditor.CoreCLR
             switch (verb)
             {
                 case "select": Pick(arg); break;
-                case "add": Create(arg, DispatchFlow.Update, null, null, null); break;
+                case "add": Create(arg, DispatchFlow.BeforePhysics, null, null, null); break;
                 case "addafter" when Draft.Find(pair[0]) is { } first: Create(value, first.Flow, first.Name, null, new Vector2(first.X, first.Y + DispatchProjectSettings.RowStep)); break;
                 case "rename": Rename(pair[0], value); break;
                 case "remove": Remove(arg); break;
@@ -237,11 +264,13 @@ namespace xgEditor.CoreCLR
                 case "unlink": Unlink(pair[0], value); break;
                 case "parallel" when Draft.Find(arg) is { } group: Edit(() => group.Parallel = !group.Parallel); break;
                 case "enabled" when Draft.Find(arg) is { } group: Edit(() => group.Enabled = !group.Enabled); break;
-                case "flow" when Draft.Find(arg) is { } group: SetFlow(arg, group.Flow == DispatchFlow.Update ? DispatchFlow.AfterPhysics : DispatchFlow.Update); break;
+                case "flow" when Draft.Find(arg) is { } group: SetFlow(arg, group.Flow == DispatchFlow.BeforePhysics ? DispatchFlow.AfterPhysics : DispatchFlow.BeforePhysics); break;
+                case "icon": SetIcon(pair[0], value.Length > 0 ? new EditorIcon(value.Split('@')[0], value.Contains('@') ? "#" + value.Split('@')[1] : null) : null); break;
+                case "pickicon": PickIcon(arg, new Vector2(500.0f, 120.0f)); break;
                 case "wire": _graph.Select(Array.Empty<string>(), LinkPrefix + pair[0] + LinkSeparator + value); break;
                 case "stage": _graph.Select(new[] { arg }); break;
                 case "arrange": Arrange(); break;
-                case "dialog": PromptCreate(DispatchFlow.Update); break;
+                case "dialog": PromptCreate(DispatchFlow.BeforePhysics); break;
                 case "tab" when int.TryParse(arg, out int tab): _rightTab = tab; break;
                 case "timings": _timings = !_timings; break;
                 case "timeline": _timelineOpen = !_timelineOpen; break;

@@ -32,13 +32,13 @@ namespace DispatchCheck
     {
         public static void OnUpdate(First self, float dt) => Log.Add("First");
 
-        [Update, DispatchGroup("Late")]
+        [Tick, DispatchGroup("Late")]
         private void Extra(float dt) => Log.Add("First.Extra");
 
-        [Update]
+        [Tick]
         public static void Second(First self, float dt) => Log.Add("First.Second");
 
-        [Update]
+        [Tick]
         private void Wrong(int dt) => Log.Add("First.Wrong");
     }
 
@@ -66,13 +66,13 @@ namespace DispatchCheck
     // Extra functions without OnUpdate, on a base class.
     public abstract class Base : Component
     {
-        [Update]
+        [Tick]
         private void FromBase(float dt) => Log.Add("Base");
     }
 
     public sealed class Derived : Base
     {
-        [Update]
+        [Tick]
         private void FromDerived(float dt) => Log.Add("Derived");
     }
 
@@ -165,7 +165,7 @@ namespace DispatchCheck
         }
 
         // The same fields in a group without a link to AI.
-        [Update, DispatchGroup("Mood")]
+        [Tick, DispatchGroup("Mood")]
         private void Feel(float dt)
         {
             if (Running != 0)
@@ -327,7 +327,7 @@ namespace DispatchCheck
             Debug.LogError($"[CHECK] FAIL {what}: {detail}");
         }
 
-        private static DispatchGroupSetting Group(string name, string after, DispatchGroupFlags flags = DispatchGroupFlags.None, DispatchFlow flow = DispatchFlow.Update) =>
+        private static DispatchGroupSetting Group(string name, string after, DispatchGroupFlags flags = DispatchGroupFlags.None, DispatchFlow flow = DispatchFlow.BeforePhysics) =>
             new(name, flow, after.Split(' ', StringSplitOptions.RemoveEmptyEntries), flags);
 
         private static void Groups(params DispatchGroupSetting[] groups) =>

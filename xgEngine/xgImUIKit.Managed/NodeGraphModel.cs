@@ -65,6 +65,10 @@ namespace xg.imui
         public string Summary = string.Empty;
         public bool SummaryIsBad;
         public Icon Icon;
+        // Drawn in place of Icon when set.
+        public Texture? Image;
+        // Null: light on the tile. A running node keeps its own colours.
+        public Color32? IconColor;
         public Color32 Tile;
         public GraphChip? Chip;
         // The number of overridden values, shown after a diamond.

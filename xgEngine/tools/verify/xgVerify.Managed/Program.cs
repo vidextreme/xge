@@ -3351,10 +3351,10 @@ internal static partial class Program
     {
         DispatchProjectSettings graph = new();
         Check(graph.Groups.Count == 1 && graph.Groups[0].IsDefault && graph.Problem() is null, "an empty project has Default only");
-        Check(graph.Create("Gameplay", DispatchFlow.Update) is null && graph.Create("AI", DispatchFlow.Update) is null && graph.Create("Crowd", DispatchFlow.Update) is null
-            && graph.Create("Animation", DispatchFlow.Update) is null && graph.Create("Camera", DispatchFlow.AfterPhysics) is null, "creates groups");
-        Check(graph.Create("ai", DispatchFlow.Update) is not null && graph.Create("", DispatchFlow.Update) is not null && graph.Create("1st", DispatchFlow.Update) is not null
-            && graph.Create(" A", DispatchFlow.Update) is not null && graph.Create("A/B", DispatchFlow.Update) is not null && graph.Create("Default", DispatchFlow.Update) is not null, "refuses bad and taken names");
+        Check(graph.Create("Gameplay", DispatchFlow.BeforePhysics) is null && graph.Create("AI", DispatchFlow.BeforePhysics) is null && graph.Create("Crowd", DispatchFlow.BeforePhysics) is null
+            && graph.Create("Animation", DispatchFlow.BeforePhysics) is null && graph.Create("Camera", DispatchFlow.AfterPhysics) is null, "creates groups");
+        Check(graph.Create("ai", DispatchFlow.BeforePhysics) is not null && graph.Create("", DispatchFlow.BeforePhysics) is not null && graph.Create("1st", DispatchFlow.BeforePhysics) is not null
+            && graph.Create(" A", DispatchFlow.BeforePhysics) is not null && graph.Create("A/B", DispatchFlow.BeforePhysics) is not null && graph.Create("Default", DispatchFlow.BeforePhysics) is not null, "refuses bad and taken names");
         Check(graph.Link("Gameplay", "Animation") is null && graph.Link("Gameplay", "AI") is null && graph.Link("Gameplay", "Crowd") is null && graph.Link("AI", "Animation") is null
             && graph.Link("Crowd", "Animation") is null, "links");
         Check(string.Join(" ", graph.InOrder().Select(g => g.Name)) == "Default Gameplay AI Crowd Animation Camera", "runs in the order of the links");
@@ -3363,6 +3363,8 @@ internal static partial class Program
             && graph.LinkProblem("start", "AI") is not null, "refuses other links");
         graph.Find("AI")!.Parallel = true;
         graph.Find("Crowd")!.Enabled = false;
+        graph.Find("Crowd")!.Icon = new EditorIcon("Actor", "#7BD88F");
+        graph.Find("Camera")!.Icon = new EditorIcon("Assets/Icons/eye.png", null);
         graph.Arrange();
         Check(graph.Groups.GroupBy(g => (g.Flow, g.X, g.Y)).All(g => g.Count() == 1) && graph.Find("Animation")!.Y > graph.Find("AI")!.Y && graph.Find("AI")!.Y > graph.Find("Gameplay")!.Y
             && graph.Find("AI")!.Y == graph.Find("Crowd")!.Y, "arranges in rows without overlap");
@@ -3375,7 +3377,8 @@ internal static partial class Program
         Check(saved.ToJsonString() == again.ToJsonString() && read.Find("AI")!.Parallel && !read.Find("Crowd")!.Enabled && read.Find("Camera")!.Flow == DispatchFlow.AfterPhysics
             && read.Find("Animation")!.X == graph.Find("Animation")!.X, "writes and reads the file, other keys kept");
         string table = graph.ToConfigTable().ToJsonString();
-        Check(!table.Contains("\"At\"") && table.Contains("\"Parallel\":true") && table.Contains("\"Enabled\":false"), "a built game's table has no places");
+        Check(read.Find("Crowd")!.Icon == new EditorIcon("Actor", "#7BD88F") && read.Find("Camera")!.Icon == new EditorIcon("Assets/Icons/eye.png", null) && read.Find("AI")!.Icon is null, "a group keeps its icon and tint");
+        Check(!table.Contains("\"At\"") && !table.Contains("\"Icon") && table.Contains("\"Parallel\":true") && table.Contains("\"Enabled\":false"), "a built game's table has no places");
         List<DispatchGroupSetting> engine = graph.ToEngine();
         Check(engine.Count == 6 && engine.Single(g => g.Name == "AI").Flags == DispatchGroupFlags.Parallel && engine.Single(g => g.Name == "Crowd").Flags == DispatchGroupFlags.Off
             && engine.Single(g => g.Name == "Animation").After.Count == 3, "what the engine gets");
@@ -3387,12 +3390,12 @@ internal static partial class Program
         Check(graph.Remove("Gameplay") is null && graph.Groups.All(g => !g.After.Contains("Gameplay")), "a removed group leaves no links");
 
         DispatchProjectSettings Broken(string text) => DispatchProjectSettings.FromJSON(JsonNode.Parse(text)!.AsObject());
-        Check(Broken("{\"Update\":[{\"Name\":\"A\",\"After\":[\"B\"]},{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a circle in the file is a problem");
-        Check(Broken("{\"Update\":[{\"Name\":\"A\",\"After\":[\"C\"]}]}").Problem() is not null, "a link to no group is a problem");
-        Check(Broken("{\"Update\":[{\"Name\":\"A\"}],\"AfterPhysics\":[{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a link between the flows is a problem");
-        Check(Broken("{\"Update\":[{\"Name\":\"A\"},{\"Name\":\"a\"}]}").Problem() is not null, "a double name is a problem");
-        Check(Broken("{\"Update\":[{\"Name\":\"Default\",\"Parallel\":true,\"Enabled\":false}]}").Groups[0] is { IsDefault: true, Parallel: false, Enabled: true }, "Default is never parallel or off");
-        Check(Broken("{\"Update\":5,\"AfterPhysics\":[7,{\"After\":[]},{\"Name\":\"Late\",\"After\":3,\"At\":[1]}]}").Groups.Count == 2, "wrong types are skipped");
+        Check(Broken("{\"BeforePhysics\":[{\"Name\":\"A\",\"After\":[\"B\"]},{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a circle in the file is a problem");
+        Check(Broken("{\"BeforePhysics\":[{\"Name\":\"A\",\"After\":[\"C\"]}]}").Problem() is not null, "a link to no group is a problem");
+        Check(Broken("{\"BeforePhysics\":[{\"Name\":\"A\"}],\"AfterPhysics\":[{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a link between the flows is a problem");
+        Check(Broken("{\"BeforePhysics\":[{\"Name\":\"A\"},{\"Name\":\"a\"}]}").Problem() is not null, "a double name is a problem");
+        Check(Broken("{\"BeforePhysics\":[{\"Name\":\"Default\",\"Parallel\":true,\"Enabled\":false}]}").Groups[0] is { IsDefault: true, Parallel: false, Enabled: true }, "Default is never parallel or off");
+        Check(Broken("{\"BeforePhysics\":5,\"AfterPhysics\":[7,{\"After\":[]},{\"Name\":\"Late\",\"After\":3,\"At\":[1]}]}").Groups.Count == 2, "wrong types are skipped");
     }
 
     private static void TestGameSettingsFile()
@@ -3407,7 +3410,7 @@ internal static partial class Program
             RenderPipeline = "787212615d8c4e49bbf0bf9a00000000",
             PhysicsJSON = "{\"gravity\":[0,-9.81,0],\"fixedUpdateHz\":50}",
             AudioJSON = "{\"maxVoices\":32}",
-            DispatchJSON = "{\"Update\":[{\"Name\":\"AI\",\"Parallel\":true}]}",
+            DispatchJSON = "{\"BeforePhysics\":[{\"Name\":\"AI\",\"Parallel\":true}]}",
             UIJSON = "{\"referenceWidth\":1280}",
         };
         byte[] bytes = GameSettingsFile.ToBytes(settings);

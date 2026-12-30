@@ -94,7 +94,7 @@ namespace xgEditor.CoreCLR
             {
                 string name = method.Name[(method.Name.LastIndexOf('.') + 1)..];
                 (string Name, DispatchStepKind? Kind)? function = null;
-                if (Has(method, "xg.UpdateAttribute") || Has(method, "xg.GameUpdateAttribute"))
+                if (Has(method, "xg.TickAttribute") || Has(method, "xg.GameUpdateAttribute"))
                     function = ($"{type.Name}.{method.Name}", DispatchStepKind.Update);
                 else if (Has(method, "xg.GameFixedUpdateAttribute"))
                     function = ($"{type.Name}.{method.Name}", DispatchStepKind.FixedUpdate);

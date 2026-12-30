@@ -31,7 +31,7 @@ namespace
         std::string Name;
         Names After;
         uint32_t Flags = 0;
-        DispatchFlow Flow = DispatchFlow::Update;
+        DispatchFlow Flow = DispatchFlow::BeforePhysics;
     };
 
     std::string SetGroups(DispatchGraph* graph, const std::vector<GroupDef>& defs)
@@ -90,7 +90,7 @@ namespace
 
     void Frame(DispatchGraph* graph)
     {
-        graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+        graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
         graph->RunFixed(0.02f, nullptr, nullptr);
         graph->RunFlow(DispatchFlow::AfterPhysics, 0.1f, 0.1f, nullptr, nullptr);
     }
@@ -111,7 +111,7 @@ namespace
         XG_CHECK(!SetGroups(graph, { { "" } }).empty());
         XG_CHECK(!SetGroups(graph, { { "A", { "Nothing" } } }).empty());
         XG_VERIFY("a link between the flows is refused", !SetGroups(graph, { { "A" }, { "Late", { "A" }, 0, DispatchFlow::AfterPhysics } }).empty());
-        XG_VERIFY("Default stays in the Update flow", !SetGroups(graph, { { "Default", {}, 0, DispatchFlow::AfterPhysics } }).empty());
+        XG_VERIFY("Default stays in the Before Physics flow", !SetGroups(graph, { { "Default", {}, 0, DispatchFlow::AfterPhysics } }).empty());
         DispatchGroupInfo info = {};
         XG_VERIFY("Default can't be off or parallel", SetGroups(graph, { { "Default", {}, Off | Parallel } }).empty() && graph->GetGroup(0, &info) && info.Flags == 0);
     }
@@ -151,7 +151,7 @@ namespace
         Frame(graph);
         XG_CHECK(ran == (Names{ "a", "b", "other", "d", "fixedA", "fixedB" }));
         ran.clear();
-        graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, [](void*, uint32_t id, float dt) { return id >= 1000 ? dt : -1.0f; }, nullptr);
+        graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, [](void*, uint32_t id, float dt) { return id >= 1000 ? dt : -1.0f; }, nullptr);
         XG_VERIFY("a paused module's steps don't run", ran == (Names{ "other" }));
         graph->RemoveSteps(module);
         graph->RemoveSteps(module + 1000);
@@ -182,11 +182,11 @@ namespace
         AddNote(graph, 9002, b, nullptr);
         AddNote(graph, 9001, a, nullptr);
         AddNote(graph, 9001, late, "Late");
-        graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+        graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
         XG_VERIFY("without groups one module finishes before the next begins", ran == (Names{ "begin1", "a1", "late1", "end1", "begin2", "a2", "end2" }));
         SetGroups(graph, { { "Default" }, { "Late", { "Default" } } });
         ran.clear();
-        graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+        graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
         XG_VERIFY("a module ends after its last group", ran == (Names{ "begin1", "a1", "begin2", "a2", "late1", "end1", "end2" }));
         graph->RemoveSteps(9001);
         graph->RemoveSteps(9002);
@@ -258,7 +258,7 @@ namespace
         a.Together = b.Together = &together;
         a.Most = b.Most = &most;
         for (int i = 0; i < 5; ++i)
-            graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+            graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
         a.Together = b.Together = nullptr;
         return most;
     }
@@ -270,10 +270,10 @@ namespace
             SetGroups(graph, { { "Default" }, { "A" } });
             Worker a;
             AddWorker(graph, module, a, "a", "A", true, 0);
-            graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+            graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
             XG_VERIFY("a function stays on the main thread while its group isn't parallel", a.OnMain == 1 && a.Runs == 0);
             SetGroups(graph, { { "Default" }, { "A", {}, Parallel } });
-            graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+            graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
             XG_VERIFY("a parallel group splits it, and Finish runs after the last batch", a.OnMain == 1 && a.Runs == 8 && a.Finished && a.RanWhenFinished && a.Inside);
             XG_CHECK(!graph->InWorkerStep() && *graph->GetInFlight() == 0);
             graph->RemoveSteps(module);
@@ -358,7 +358,7 @@ namespace
         };
         graph->AddStep(rig.ModuleId(), &main);
         const uint64_t before = data->GetCurrentVersion();
-        graph->RunFlow(DispatchFlow::Update, 0.5f, 0.5f, nullptr, nullptr);
+        graph->RunFlow(DispatchFlow::BeforePhysics, 0.5f, 0.5f, nullptr, nullptr);
         XG_VERIFY("a native step runs over its pool while the main thread runs another group", change.WasFlying == 1);
         XG_VERIFY("changing shared data waits for it first", change.StillFlying == 0 && change.Seen == (Count - 1) * 0.5f);
         uint32_t count = 0;
@@ -429,7 +429,7 @@ namespace
         desc.User = &talk;
         const auto frame = [&] {
             heard.clear();
-            graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+            graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
             return heard;
         };
         uint32_t step = graph->AddStep(rig.ModuleId(), &desc);
@@ -493,7 +493,7 @@ namespace
                 graph->AddStep(module, &desc);
             }
             for (int i = 0; i < 50; ++i)
-                graph->RunFlow(DispatchFlow::Update, 0.1f, 0.1f, nullptr, nullptr);
+                graph->RunFlow(DispatchFlow::BeforePhysics, 0.1f, 0.1f, nullptr, nullptr);
             graph->RemoveSteps(module);
             x.insert(x.end(), y.begin(), y.end());
             return x;

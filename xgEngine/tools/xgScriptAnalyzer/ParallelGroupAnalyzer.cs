@@ -73,10 +73,10 @@ namespace xgScriptAnalyzer
             return parallel;
         }
 
-        // The functions a Parallel group runs on workers: OnUpdate, [Update] and OnDataUpdate.
+        // The functions a Parallel group runs on workers: OnUpdate, [Tick] and OnDataUpdate.
         private static bool IsUpdate(IMethodSymbol method)
         {
-            if (method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "xg.UpdateAttribute"))
+            if (method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "xg.TickAttribute"))
                 return true;
             string name = method.Name.Substring(method.Name.LastIndexOf('.') + 1);
             string? wanted = name switch { "OnUpdate" => "IComponentUpdate", "OnDataUpdate" => "IComponentDataUpdate", _ => null };

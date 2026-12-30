@@ -277,7 +277,7 @@ namespace xg
         }
     }
 
-    // An [Update] function.
+    // A [Tick] function.
     internal sealed class ExtraUpdateStep : ComponentStep<object>
     {
         private readonly UpdateFunctions.Caller _caller;
@@ -296,7 +296,7 @@ namespace xg
         }
     }
 
-    // The [Update] functions of component classes, found once per class.
+    // The [Tick] functions of component classes, found once per class.
     internal static class UpdateFunctions
     {
         internal abstract class Caller
@@ -348,7 +348,7 @@ namespace xg
             for (Type? owner = type; owner is not null && owner != typeof(object); owner = owner.BaseType)
             {
                 List<ExtraUpdateStep> own = new();
-                foreach (MethodInfo method in owner.GetMethods(Own).Where(m => m.IsDefined(typeof(UpdateAttribute), false)).InDeclarationOrder())
+                foreach (MethodInfo method in owner.GetMethods(Own).Where(m => m.IsDefined(typeof(TickAttribute), false)).InDeclarationOrder())
                     if (StepOf(method) is { } step)
                         own.Add(step);
                 steps.InsertRange(0, own);
@@ -363,7 +363,7 @@ namespace xg
             ExtraUpdateStep? step = null;
             if (Problem(method) is { } problem)
             {
-                Debug.LogError($"[Dispatch] [Update] {Dispatch.NameOf(method)} isn't called: {problem}");
+                Debug.LogError($"[Dispatch] [Tick] {Dispatch.NameOf(method)} isn't called: {problem}");
             }
             else
             {
@@ -374,7 +374,7 @@ namespace xg
             return _steps[method] = step;
         }
 
-        // Why an [Update] function can't be called, or null.
+        // Why a [Tick] function can't be called, or null.
         internal static string? Problem(MethodInfo method)
         {
             Type[] types = method.GetParameters().Select(p => p.ParameterType).ToArray();

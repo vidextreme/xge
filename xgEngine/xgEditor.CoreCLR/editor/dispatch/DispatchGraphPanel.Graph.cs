@@ -73,7 +73,7 @@ namespace xgEditor.CoreCLR
                 foreach (DispatchProjectGroup group in groups)
                     _graph.Nodes.Add(Look(group, y, most));
                 y += height + 24.0f;
-                _graph.Nodes.Add(flow == DispatchFlow.Update
+                _graph.Nodes.Add(flow == DispatchFlow.BeforePhysics
                     ? Engine(FixedNode, y, GraphNodeShape.Card, "Fixed + Physics", "OnFixedUpdate, physics", Icon.Physics, "Fixed Steps")
                     : Engine(RenderNode, y, GraphNodeShape.Terminus, "Render", "Transforms, draws", Icon.Image, "Render"));
                 y += NodeGraphLayout.NodeHeight + 24.0f;
@@ -104,6 +104,7 @@ namespace xgEditor.CoreCLR
             int count = FunctionsOf(group.Name).Count();
             double ms = TimeOf(group.Name);
             bool timed = _timings && group.Enabled && count > 0;
+            ComponentIcon icon = IconOf(group);
             return new GraphNode
             {
                 Id = GroupPrefix + group.Name,
@@ -111,7 +112,9 @@ namespace xgEditor.CoreCLR
                 Shape = GraphNodeShape.Card,
                 Title = group.Name,
                 Summary = Functions(count),
-                Icon = group.IsDefault ? Icon.Stack : Icon.Script,
+                Icon = icon.Icon,
+                Image = icon.Texture,
+                IconColor = EditorIcons.ParseColor(group.Icon?.Color),
                 Tile = group.Enabled ? TileOf(group) : EngineTile,
                 Badge = !group.Enabled ? new GraphChip("Off", OffColor) : group.Parallel ? new GraphChip("Parallel", ParallelColor) : null,
                 Detail = timed ? Milliseconds(ms) : string.Empty,
@@ -126,7 +129,7 @@ namespace xgEditor.CoreCLR
             List<DispatchProjectGroup> order = Draft.InOrder();
             foreach (DispatchFlow flow in _flows)
             {
-                string before = flow == DispatchFlow.Update ? StartNode : FixedNode, behind = flow == DispatchFlow.Update ? FixedNode : RenderNode;
+                string before = flow == DispatchFlow.BeforePhysics ? StartNode : FixedNode, behind = flow == DispatchFlow.BeforePhysics ? FixedNode : RenderNode;
                 List<DispatchProjectGroup> groups = order.Where(g => g.Flow == flow).ToList();
                 if (groups.Count == 0)
                     _graph.Wires.Add(Implied(before, behind));
@@ -157,14 +160,15 @@ namespace xgEditor.CoreCLR
             if (Draft.Find(name) is not { } group)
                 return;
             bool own = !group.IsDefault;
-            OpenMenu(new ContextMenuTarget(Icon.Script, name, DispatchProjectSettings.Label(group.Flow), AccentIcon), menu =>
+            OpenMenu(new ContextMenuTarget(IconOf(group).Texture is null ? IconOf(group).Icon : Icon.Script, name, DispatchProjectSettings.Label(group.Flow), IconOf(group).Color), menu =>
             {
                 menu.Item("Rename", Icon.Tag, () => PromptRename(name), enabled: own);
+                menu.Item("Change Icon...", Icon.Image, () => PickIcon(name), enabled: own, tooltip: own ? null : "Default keeps its icon");
                 menu.Item("Remove", Icon.Trash, () => ConfirmRemove(name), enabled: own);
                 menu.Separator();
                 menu.Toggle("Enabled", Icon.Eye, group.Enabled, on => Edit(() => group.Enabled = on), own);
                 menu.Toggle("Parallel", Icon.Parallel, group.Parallel, on => Edit(() => group.Parallel = on), own);
-                DispatchFlow other = group.Flow == DispatchFlow.Update ? DispatchFlow.AfterPhysics : DispatchFlow.Update;
+                DispatchFlow other = group.Flow == DispatchFlow.BeforePhysics ? DispatchFlow.AfterPhysics : DispatchFlow.BeforePhysics;
                 menu.Item($"Move to {DispatchProjectSettings.Label(other)}", Icon.Move, () => SetFlow(name, other), enabled: own, tooltip: "Its links are removed");
             });
         }
@@ -181,7 +185,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        private DispatchFlow FlowAt(Vector2 at) => _areas.TryGetValue(DispatchFlow.AfterPhysics, out Rect area) && at.y >= area.min.y ? DispatchFlow.AfterPhysics : DispatchFlow.Update;
+        private DispatchFlow FlowAt(Vector2 at) => _areas.TryGetValue(DispatchFlow.AfterPhysics, out Rect area) && at.y >= area.min.y ? DispatchFlow.AfterPhysics : DispatchFlow.BeforePhysics;
 
         // A place in the graph from the corner of the flow's area, under its title.
         private Vector2 PlaceIn(DispatchFlow flow, Vector2 at) => new(at.x, MathF.Max(at.y - _areas[flow].min.y, 36.0f));
@@ -219,7 +223,7 @@ namespace xgEditor.CoreCLR
                 string? group = NameOf(node);
                 bool after = pin is not null;
                 DispatchFlow flow = group is not null && panel.Draft.Find(group) is { } from ? from.Flow
-                    : node == StartNode || node == FixedNode && !after ? DispatchFlow.Update : DispatchFlow.AfterPhysics;
+                    : node == StartNode || node == FixedNode && !after ? DispatchFlow.BeforePhysics : DispatchFlow.AfterPhysics;
                 panel._after = () => panel.PromptCreate(flow, after ? group : null, after ? null : group, panel.PlaceIn(flow, at));
             }
 

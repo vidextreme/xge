@@ -1353,7 +1353,7 @@ namespace xg
                 if (ActorRegistry* actors = GetSubsystem<ActorRegistry>())
                     actors->UpdateActorsPerModule(dt * _time.Scale, &Engine::ActorFrameDelta, this);
                 if (_dispatch)
-                    _dispatch->RunFlow(DispatchFlow::Update, dt, dt * _time.Scale, &Engine::ActorFrameDelta, this);
+                    _dispatch->RunFlow(DispatchFlow::BeforePhysics, dt, dt * _time.Scale, &Engine::ActorFrameDelta, this);
             }
             {
                 const FrameTimeScope stage(_timings, FrameTimeKind::Stage, "Fixed Steps");

@@ -898,9 +898,14 @@ namespace xg.imui
                 draw.PopClip();
                 icon = new Color32(231, 194, 236);
             }
+            else if (state is null && node.IconColor is { } tint)
+                icon = tint;
             if (node.State == GraphNodeState.Done)
                 draw.Rect(tile.Expanded(2.5f * z), new Color32(92, 154, 101), rounding + 2.5f * z, 1.5f * z);
-            draw.Icon(node.Icon, tile.Center, 17.0f * z, Fade(icon, strength));
+            if (node.Image is { IsValid: true } image)
+                draw.Image(image, Rect.FromCenterSize(tile.Center, new Vector2(18.0f * z, 18.0f * z)));
+            else
+                draw.Icon(node.Icon, tile.Center, 17.0f * z, Fade(icon, strength));
         }
 
         private void DrawText(Painter draw, GraphNode node, Rect rect, float strength)

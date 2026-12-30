@@ -150,6 +150,8 @@ namespace xgEditor.CoreCLR
                     return $"Link {linked} to {group.Name}";
                 if (old.After.Except(group.After).FirstOrDefault() is { } cut)
                     return $"Remove Link {cut} to {group.Name}";
+                if (group.Icon != old.Icon)
+                    return $"Change Icon of {group.Name}";
                 if (group.X != old.X || group.Y != old.Y)
                     moved.Add(group.Name);
             }

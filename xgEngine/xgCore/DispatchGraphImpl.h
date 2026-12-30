@@ -64,7 +64,7 @@ namespace xg
             std::string Name;
             const char* Label = nullptr;
             std::vector<std::string> AfterNames;
-            DispatchFlow Flow = DispatchFlow::Update;
+            DispatchFlow Flow = DispatchFlow::BeforePhysics;
             uint32_t Flags = 0;
             std::vector<uint8_t> Before; // by group index: 1 = that group finishes before this one
         };

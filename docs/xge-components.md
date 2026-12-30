@@ -544,7 +544,7 @@ public class EnemyComponent : IComponentUpdate<EnemyComponent>
 
 `OnUpdate` runs on the main thread and may do anything: touch other actors, add components, destroy actors.
 
-By default types update in the order they were first used. To set the order yourself, give a component extra `[Update]` functions, or run them on several cores, use named groups: see [Dispatch Graph](xge-dispatch-graph.md).
+By default types update in the order they were first used. To set the order yourself, give a component extra `[Tick]` functions, or run them on several cores, use named groups: see [Dispatch Graph](xge-dispatch-graph.md).
 
 ### Fixed updates
 

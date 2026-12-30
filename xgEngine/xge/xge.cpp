@@ -493,7 +493,7 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
 }
 
 // The Dispatch Graph's groups (the editor writes them from ProjectSettings/Dispatch.json into GameSettings.xgs, or a
-// config's "DispatchSettings" table): "Update" and "AfterPhysics", each a list of { "Name", "After", "Parallel", "Enabled" }.
+// config's "DispatchSettings" table): "BeforePhysics" and "AfterPhysics", each a list of { "Name", "After", "Parallel", "Enabled" }.
 static void ApplyDispatchTable(xg::Engine& engine, const xg::JSON& table, const char* source)
 {
     struct GroupText
@@ -504,9 +504,9 @@ static void ApplyDispatchTable(xg::Engine& engine, const xg::JSON& table, const 
     };
     std::vector<std::unique_ptr<GroupText>> texts;
     std::vector<xg::DispatchGroupDesc> groups;
-    for (const xg::DispatchFlow flow : { xg::DispatchFlow::Update, xg::DispatchFlow::AfterPhysics })
+    for (const xg::DispatchFlow flow : { xg::DispatchFlow::BeforePhysics, xg::DispatchFlow::AfterPhysics })
     {
-        const char* key = flow == xg::DispatchFlow::Update ? "Update" : "AfterPhysics";
+        const char* key = flow == xg::DispatchFlow::BeforePhysics ? "BeforePhysics" : "AfterPhysics";
         for (int i = 0; i < table.GetArraySize(key); ++i)
         {
             xg::JSON entry;

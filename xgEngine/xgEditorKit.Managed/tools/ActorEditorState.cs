@@ -3,10 +3,6 @@
 
 namespace xg.editor
 {
-    // An editor icon chosen for an actor or a Hierarchy group: a built-in Icon name ("Camera") or a project-relative image
-    // path ("Assets/Icons/enemy.png"), and an optional "#RRGGBB" tint for built-in icons.
-    public readonly record struct EditorIcon(string Name, string? Color);
-
     // Editor-only per-actor state: hidden (skipped by the Scene view only) and locked (selectable and browsable, but tools,
     // context menu tools and the Inspector won't edit it). Both are inherited: an actor is effectively hidden or locked
     // when it, an ancestor, or the container of it or an ancestor (a Hierarchy group or the scene, supplied by Containers)

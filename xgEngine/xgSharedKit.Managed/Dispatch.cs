@@ -6,7 +6,7 @@ using System.Reflection;
 namespace xg
 {
     // The group of the Dispatch Graph a function runs in: on an update function (OnUpdate, OnFixedUpdate, OnDataUpdate,
-    // [Update], [GameUpdate]), on a function called with Dispatch.Call, or on a class for all of its functions. A
+    // [Tick], [GameUpdate]), on a function called with Dispatch.Call, or on a class for all of its functions. A
     // function's own group wins over its class's. Without it a function runs in Default.
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
     public sealed class DispatchGroupAttribute : Attribute
@@ -18,7 +18,7 @@ namespace xg
     // An extra update function of a component, called on every instance each frame of play: (float deltaTime) on the
     // instance, or static with (T component, float deltaTime). It may be private, and its group may differ from OnUpdate's.
     [AttributeUsage(AttributeTargets.Method)]
-    public sealed class UpdateAttribute : Attribute
+    public sealed class TickAttribute : Attribute
     {
     }
 

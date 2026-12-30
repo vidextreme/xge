@@ -9,7 +9,7 @@ A project without groups of its own has one, **Default**, and everything runs in
 | Section | For |
 | --- | --- |
 | [Quick start](#quick-start) | Two groups in a minute |
-| [The frame](#the-frame) | Where Update and After Physics are |
+| [The frame](#the-frame) | Where Before Physics and After Physics are |
 | [In code](#in-code) | Attributes, extra update functions, calls between groups |
 | [Parallel groups](#parallel-groups) | Several cores, and what is allowed there |
 | [The panel](#the-panel) | Tools, links, missing groups |
@@ -56,7 +56,7 @@ You decide the order inside two **flows**. The rest of the frame stays where it 
 | Part of the frame | Who sets the order |
 | --- | --- |
 | Input | The engine |
-| **Update** | You |
+| **Before Physics** | You. `OnUpdate` runs here unless its group is in After Physics |
 | Fixed steps and physics | The engine. `OnFixedUpdate` functions follow the order of their groups |
 | **After Physics** | You. A good place for cameras that follow physics bodies |
 | Transforms and rendering | The engine |
@@ -73,7 +73,15 @@ A group belongs to one flow, and links stay inside a flow. A link means **all of
 
 ### More than one update function
 
-A component can have extra update functions, each in its own group. Mark them `[Update]`. They can be instance or static, and private.
+A component can have extra update functions, each in its own group. Mark them `[Tick]`. They can be instance or static, and private.
+
+| On a function | The engine calls it | When |
+| --- | --- | --- |
+| `[Tick]` | Once per frame | In the class's group, or Default |
+| `[Tick, DispatchGroup("AI")]` | Once per frame | When AI runs |
+| `[DispatchGroup("AI")]` | Never by itself, only for each `Dispatch.Call` | When AI runs |
+
+`OnUpdate` needs no `[Tick]`. A tick is a frame here, not a fixed step. In the same group, `OnUpdate` runs first, then the `[Tick]` functions as written in the class.
 
 ```csharp
 using xg;
@@ -93,7 +101,7 @@ namespace MyGame
                 self._position = transform.Position;
         }
 
-        [Update, DispatchGroup("AI")]
+        [Tick, DispatchGroup("AI")]
         private void Think(float dt)
         {
             _mood += _position.X * dt;
@@ -168,6 +176,8 @@ The errors and warnings name the function and the group. The warnings look at th
 | Race Check | Looks for functions of Parallel groups that disturb each other, in play mode |
 
 Select a group to see its settings (Enabled, Parallel, the flow), its functions, its links, and code to copy in C# and C++. Moving a group to the other flow removes its links. Every edit can be [undone](xge-undo.md).
+
+**Change a group's icon** by clicking it in the group's heading, or with right-click > **Change Icon...**. Choose a built-in icon, with a tint if you like, or an image from a folder named `Icons` under Assets. Default keeps its icon.
 
 **Missing Groups** lists functions that name a group the project doesn't have, a typo for example. They run in Default until the group exists, and the card has a button that adds it.
 
