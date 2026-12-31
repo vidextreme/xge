@@ -102,11 +102,13 @@ namespace xgEditor.CoreCLR
             AboutDialog.OnGUI();
             SceneDialogs.OnGUI();
             DragGhost.OnGUI();
-            Gui.FlexibleSpace();
-
             float buildWidth = ToggleButton.Measure("Build Scripts", null, false);
             float layoutWidth = ToggleButton.Measure("Layout", null, false);
             float settingsWidth = ButtonHeight + 4.0f;
+            float actionsWidth = settingsWidth + ButtonGap + buildWidth + ButtonGap + layoutWidth;
+            if (BuildProfiles.Current is not null)
+                actionsWidth += BuildProfilePicker.Width + ButtonGap;
+            Gui.Space(MathF.Max(left + full - actionsWidth - (chevron.max.x + CapsulePad) - ButtonGap, 0.0f));
             bool openLayout;
             BuildProfilePicker.OnGUI(CapsuleHeight, ButtonTop, ButtonHeight);
             using (var gear = Gui.Canvas("##shell_settings", new Vector2(settingsWidth, CapsuleHeight)))

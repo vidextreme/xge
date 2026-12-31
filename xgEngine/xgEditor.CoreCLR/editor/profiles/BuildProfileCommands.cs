@@ -367,7 +367,7 @@ namespace xgEditor.CoreCLR
     internal static class BuildProfilePicker
     {
         private const string PopupId = "##build_profile_picker";
-        private const float Width = 190.0f;
+        internal const float Width = 190.0f;
         private const float RowHeight = ProfileGui.ListRowHeight;
 
         // Test hook: opens the list.
