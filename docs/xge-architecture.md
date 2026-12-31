@@ -164,12 +164,14 @@ From code: `Panel.IsFullscreen` and `Panel.SetFullscreen(bool)` (`XG_ImUIIsPanel
 ### Auto hide
 A group of docked panels at an edge of the main window can fold to a strip there, which gives its room to the other panels. Click the pin (Auto Hide) beside the Fullscreen button; the Scene and Game group has none.
 
-- At a side the strip shows the panel tabs. Hovering one slides that panel's own vertical tabs open under it; they close when the mouse leaves the strip. Groups at the bottom fold to a row of tabs.
+- At a side the strip shows the panel tabs. Hovering one slides that panel's own vertical tabs open under it; they close when the mouse leaves the strip. Click the small arrow on a panel tab to always show its vertical tabs, and again to auto-hide them. Groups at the bottom fold to a row of tabs.
 - Click a panel tab to open the panel, or one of its vertical tabs to open it there. It covers its neighbours at its old size, one at a time, and folds again on a click outside or on the same tab.
 - The pin of an opened panel (Keep Open) docks the group again.
 - A strip that is too crowded shows icons, with the names as tooltips. So does the tab bar of a docked group, where the selected tab keeps its name.
 
-Folded groups are saved with the layout, and Reset Layout docks them again. Floating windows have no auto hide, and tabs can't be dragged onto or out of a strip. The slide can be turned off in Settings > Interface > Panels ("Animate Auto Hide").
+Folded groups and the arrows are saved with the layout, and Reset Layout docks them again. Floating windows have no auto hide, and tabs can't be dragged onto or out of a strip. The slide can be turned off in Settings > Interface > Panels ("Animate Auto Hide").
+
+A tool palette anchored to a panel is drawn as part of it: whatever covers the panel covers the palette, and it is cut off at the panel's edges.
 
 From code, `Gui.StripTabs` draws a panel's own vertical tabs into the strip; `SideTabs` and `Ribbon` already do it.
 

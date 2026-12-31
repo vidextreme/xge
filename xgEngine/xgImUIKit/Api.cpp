@@ -88,6 +88,7 @@ namespace xg::imui
         bool Attached = false;
         bool AttachPick = false;
         bool WasMoving = false;
+        bool PaletteFocused = false;
         PanelEntry* AttachTarget = nullptr;
         PanelCorner AttachCorner = PanelCorner::TopLeft;
         Vec2 AttachOffset;
@@ -581,6 +582,82 @@ namespace
         return best;
     }
 
+    bool IsOpenedFolded(const PanelEntry* entry);
+
+    // Where a panel's anchored palettes go: everything below its tab bar.
+    ImRect PaletteArea(const PanelEntry* panel, const ImGuiWindow* window)
+    {
+        ImRect rect(window->Pos.x, window->InnerRect.Min.y, window->Pos.x + window->Size.x, window->Pos.y + window->Size.y);
+        if (IsOpenedFolded(panel))
+            rect.Min.y += ImGui::GetFrameHeight();
+        return rect;
+    }
+
+    // The panel's own window, or the window it is docked in.
+    ImGuiWindow* HostOf(ImGuiWindow* window) { return window->RootWindowDockTree ? window->RootWindowDockTree : window; }
+
+    // The window an anchored palette is drawn on, or null while it floats, is dragged or isn't shown.
+    ImGuiWindow* AnchorHost(const PanelEntry* entry)
+    {
+        if (entry->Removed || !entry->Open || !entry->Attached || entry->AttachPick || entry->WasMoving
+            || !HasFlag(entry->Flags, PanelFlags::Palette) || !PanelLive(entry->AttachTarget))
+            return nullptr;
+        ImGuiWindow* target = ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str());
+        if (GImGui->MovingWindow && GImGui->MovingWindow->RootWindow == ImGui::FindWindowByName(entry->WindowName.c_str()))
+            return nullptr;
+        return PanelWindowShown(target) ? HostOf(target) : nullptr;
+    }
+
+    void ClipDrawing(ImGuiWindow* window, const ImRect& rect)
+    {
+        for (ImDrawCmd& command : window->DrawList->CmdBuffer)
+        {
+            ImRect clip(command.ClipRect);
+            clip.ClipWithFull(rect);
+            command.ClipRect = clip.ToVec4();
+        }
+        for (ImGuiWindow* child : window->DC.ChildWindows)
+            ClipDrawing(child, rect);
+    }
+
+    // Anchored palettes are part of their panel: right above the window it is in, below everything that covers it, and cut
+    // off at its edges. A click on one brings a floating panel to the front with it.
+    void DrawPalettesInPanels()
+    {
+        ImGuiContext& g = *GImGui;
+        for (PanelEntry* entry : _panels)
+        {
+            ImGuiWindow* self = ImGui::FindWindowByName(entry->WindowName.c_str());
+            ImGuiWindow* host = self ? AnchorHost(entry) : nullptr;
+            const bool focused = host && g.NavWindow && g.NavWindow->RootWindow == self;
+            const bool clicked = focused && !entry->PaletteFocused;
+            entry->PaletteFocused = focused;
+            if (!host || host == self || self->LastFrameActive != ImGui::GetFrameCount())
+                continue;
+            if (clicked && !(host->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus))
+                ImGui::BringWindowToDisplayFront(host);
+            const auto onHost = [&](const ImGuiWindow* window) {
+                if (window->RootWindowDockTree == host || window->RootWindow == self)
+                    return true;
+                return std::any_of(_panels.begin(), _panels.end(), [&](const PanelEntry* other) {
+                    return AnchorHost(other) == host && ImGui::FindWindowByName(other->WindowName.c_str()) == window->RootWindow;
+                });
+            };
+            const int bottom = ImGui::FindWindowDisplayIndex(host);
+            int above = bottom + 1;
+            while (above < g.Windows.Size && onHost(g.Windows[above]))
+                ++above;
+            const int order = ImGui::FindWindowDisplayIndex(self);
+            if (above == g.Windows.Size && order < bottom)
+                ImGui::BringWindowToDisplayFront(self);
+            else if (above < g.Windows.Size && (order < bottom || order > above))
+                ImGui::BringWindowToDisplayBehind(self, g.Windows[above]);
+            const ImRect rect = PaletteArea(entry->AttachTarget, ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str()));
+            ClipDrawing(self, rect);
+            self->OuterRectClipped.ClipWithFull(rect);
+        }
+    }
+
     bool CornerRight(PanelCorner corner) { return corner == PanelCorner::TopRight || corner == PanelCorner::BottomRight; }
     bool CornerBottom(PanelCorner corner) { return corner == PanelCorner::BottomLeft || corner == PanelCorner::BottomRight; }
 
@@ -603,7 +680,7 @@ namespace
 
     // Resolves an attached palette for this frame: picks or re-picks its target, returns false while the target isn't
     // shown (the palette is hidden then) and sets position to where it goes (unless it is being dragged).
-    bool UpdateAttach(PanelEntry* entry, ImGuiWindow*& target, std::optional<ImVec2>& position)
+    bool UpdateAttach(PanelEntry* entry, std::optional<ImVec2>& position)
     {
         ImGuiWindow* self = ImGui::FindWindowByName(entry->WindowName.c_str());
         const ImGuiWindow* moving = GImGui->MovingWindow;
@@ -630,7 +707,7 @@ namespace
             entry->AttachTarget = nullptr;
             return true;
         }
-        target = ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str());
+        const ImGuiWindow* target = ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str());
         if (!entry->AttachTarget->Open || !PanelWindowShown(target))
             return false;
         if (self && !dragging)
@@ -638,8 +715,9 @@ namespace
             const ImVec2 anchor = CornerPoint(target, entry->AttachCorner);
             ImVec2 pos(anchor.x + entry->AttachOffset.x - (CornerRight(entry->AttachCorner) ? self->Size.x : 0.0f),
                 anchor.y + entry->AttachOffset.y - (CornerBottom(entry->AttachCorner) ? self->Size.y : 0.0f));
-            pos.x = ClampInside(pos.x, target->Pos.x, target->Pos.x + target->Size.x - self->Size.x);
-            pos.y = ClampInside(pos.y, target->Pos.y, target->Pos.y + target->Size.y - self->Size.y);
+            const ImRect area = PaletteArea(entry->AttachTarget, target);
+            pos.x = ClampInside(pos.x, area.Min.x, area.Max.x - self->Size.x);
+            pos.y = ClampInside(pos.y, area.Min.y, area.Max.y - self->Size.y);
             position = pos;
         }
         return true;
@@ -802,6 +880,8 @@ namespace
         float Anchor = 0.0f;
         // The panel tab just clicked.
         PanelEntry* Pressed = nullptr;
+        // Its chevron was just switched off: hovering doesn't open its vertical tabs until the mouse was elsewhere.
+        PanelEntry* Muted = nullptr;
         ImVec2 SettledMouse = ImVec2(-FLT_MAX, -FLT_MAX);
     };
 
@@ -821,6 +901,8 @@ namespace
     const char* const _stripNames[] = { "##panelstrip_left", "##panelstrip_right", "##panelstrip_bottom", "##panelstrip_top" };
 
     std::vector<FoldedGroup> _folded;
+    // The window ids of the panels whose vertical tabs always show in the strip (the chevron).
+    std::vector<ImGuiID> _shownTabs;
     std::vector<ImGuiID> _foldRequests;
     std::vector<ImGuiID> _keepRequests;
     PanelStrip _strips[static_cast<int>(StripSide::Count)];
@@ -833,8 +915,22 @@ namespace
     bool _openedFocus = false;
     float _openedTime = 0.0f;
 
+    bool IsOpenedFolded(const PanelEntry* entry) { return entry && entry == _opened; }
     bool IsVerticalStrip(StripSide side) { return side == StripSide::Left || side == StripSide::Right; }
     PanelStrip& StripOf(StripSide side) { return _strips[static_cast<int>(side)]; }
+
+    bool TabsShown(const PanelEntry* entry)
+    {
+        return std::find(_shownTabs.begin(), _shownTabs.end(), ImHashStr(entry->WindowName.c_str())) != _shownTabs.end();
+    }
+
+    void ToggleTabsShown(const PanelEntry* entry)
+    {
+        const ImGuiID id = ImHashStr(entry->WindowName.c_str());
+        if (std::erase(_shownTabs, id) == 0)
+            _shownTabs.push_back(id);
+        ImGui::MarkIniSettingsDirty();
+    }
 
     std::string PanelLabel(const PanelEntry* entry) { return entry->Title.substr(0, entry->Title.find("###")); }
 
@@ -1041,6 +1137,11 @@ namespace
 
     void ReadFoldedLine(ImGuiContext*, ImGuiSettingsHandler*, void*, const char* line)
     {
+        if (std::strncmp(line, "Tabs=0x", 7) == 0)
+        {
+            _shownTabs.push_back(static_cast<ImGuiID>(std::strtoul(line + 7, nullptr, 16)));
+            return;
+        }
         FoldedGroup group;
         const char* extent = std::strstr(line, "Extent=");
         if (std::strncmp(line, "Node=0x", 7) != 0 || !extent)
@@ -1054,6 +1155,7 @@ namespace
     void ClearFolded(ImGuiContext*, ImGuiSettingsHandler*)
     {
         _folded.clear();
+        _shownTabs.clear();
         _foldRequests.clear();
         _keepRequests.clear();
         for (PanelStrip& strip : _strips)
@@ -1065,11 +1167,13 @@ namespace
 
     void WriteFolded(ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buffer)
     {
-        if (_folded.empty())
+        if (_folded.empty() && _shownTabs.empty())
             return;
         buffer->appendf("[%s][Panels]\n", handler->TypeName);
         for (const FoldedGroup& group : _folded)
             buffer->appendf("Node=0x%08X,Extent=%.0f\n", group.Node, group.Extent);
+        for (const ImGuiID id : _shownTabs)
+            buffer->appendf("Tabs=0x%08X\n", id);
         buffer->append("\n");
     }
 
@@ -1146,7 +1250,7 @@ namespace
         const int count = static_cast<int>(strip.Items.size());
         const auto gap = [&](int i) { return i > 0 && PanelDockId(strip.Items[i]) != PanelDockId(strip.Items[i - 1]) ? StripGroupGap : 0.0f; };
         const auto iconOnly = [&](int i, int level) {
-            return gap(i) + StripTabGap + 26.0f + (level < 2 && HasStripTabs(strip.Items[i]) ? StripChevron : 0.0f);
+            return gap(i) + StripTabGap + 26.0f + (HasStripTabs(strip.Items[i]) && (level < 2 || TabsShown(strip.Items[i])) ? StripChevron : 0.0f);
         };
         const auto named = [&](int i) {
             return gap(i) + StripTabGap + 7.0f + StripIconSize + 6.0f + ImGui::CalcTextSize(PanelLabel(strip.Items[i]).c_str()).x + 8.0f
@@ -1164,18 +1268,25 @@ namespace
                 sum += size;
             return sum;
         };
+        const auto shownBeside = [&](int i, int level) {
+            float sum = 0.0f;
+            for (int k = 0; k < count; ++k)
+                if (k != i && TabsShown(strip.Items[k]))
+                    sum += StripTabsHeight(strip.Items[k], level);
+            return sum;
+        };
         const auto fits = [&](int level) {
             const float rest = total(icon);
-            if (total(full) > length)
+            if (total(full) + shownBeside(-1, level) > length)
                 return false;
             for (int i = 0; i < count; ++i)
-                if (rest - icon[i] + full[i] + StripTabsHeight(strip.Items[i], level) > length)
+                if (rest - icon[i] + full[i] + StripTabsHeight(strip.Items[i], level) + shownBeside(i, level) > length)
                     return false;
             return true;
         };
         int level = 0;
         for (int i = 0; i < count; ++i)
-            if (total(full) + StripTabsHeight(strip.Items[i], 0) > length)
+            if (total(full) + StripTabsHeight(strip.Items[i], 0) + shownBeside(i, 0) > length)
                 level = 1;
         const bool names = fits(level);
         if (!names)
@@ -1193,7 +1304,7 @@ namespace
 
         if (expand)
             expand->Strip.Expanded = true;
-        const auto isOpen = [&](const PanelEntry* entry) { return HasStripTabs(entry) && (entry->Strip.Expanded || entry == _opened); };
+        const auto isOpen = [&](const PanelEntry* entry) { return HasStripTabs(entry) && (entry->Strip.Expanded || entry == _opened || TabsShown(entry)); };
         std::vector<char> open(count);
         for (int i = 0; i < count; ++i)
             open[i] = isOpen(strip.Items[i]);
@@ -1215,10 +1326,13 @@ namespace
             for (int i = 0; i < count; ++i)
                 if (strip.Items[i] != main)
                 {
-                    open[i] = false;
+                    open[i] = open[i] && TabsShown(strip.Items[i]);
                     strip.Items[i]->Strip.Expanded = false;
                 }
             few = few || need() > length;
+            for (int i = count - 1; i >= 0 && need() > length; --i)
+                if (strip.Items[i] != main)
+                    open[i] = false;
         }
         if (expand)
         {
@@ -1296,6 +1410,20 @@ namespace
         return pressed;
     }
 
+    // At the end of a panel tab: its vertical tabs always show, or only while the mouse is over the strip.
+    bool ChevronButton(PanelEntry* entry, const ImRect& rect, bool shown, bool& hovered)
+    {
+        ImGui::PushID(entry);
+        const ImGuiID id = ImGui::GetID("##chevron");
+        bool held = false, pressed = false;
+        if (ImGui::ItemAdd(rect, id, nullptr, ImGuiItemFlags_NoNav))
+            pressed = ImGui::ButtonBehavior(rect, id, &hovered, &held, ImGuiButtonFlags_PressedOnClick);
+        ImGui::PopID();
+        if (hovered && GImGui->HoveredIdTimer > 0.3f)
+            ImGui::SetTooltip(shown ? "Auto-hide these tabs" : "Always show these tabs");
+        return pressed;
+    }
+
     void DrawVerticalStrip(PanelStrip& strip, StripSide side)
     {
         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1315,13 +1443,24 @@ namespace
             const ImRect tab(ImVec2(strip.Rect.Min.x + 1.0f, ImFloor(y + tabs.Gap)), ImVec2(strip.Rect.Max.x - 1.0f, ImFloor(y + tabs.Size - StripTabGap)));
             const bool opened = entry == _opened;
             const bool own = HasStripTabs(entry);
+            const bool shown = own && TabsShown(entry);
+            const bool chevron = own && (strip.Level < 2 || shown);
+            bool chevronHovered = false;
+            if (chevron && ChevronButton(entry, ImRect(ImVec2(tab.Min.x, tab.Max.y - StripChevron - 5.0f), tab.Max), shown, chevronHovered))
+            {
+                ToggleTabsShown(entry);
+                strip.Pressed = shown ? nullptr : entry;
+                strip.Muted = shown ? entry : nullptr;
+                if (shown)
+                    tabs.Expanded = false;
+            }
             bool hovered = false;
             if (StripTabButton(entry, tab, tabs.Named, hovered))
             {
                 StripTabClicked(entry);
                 strip.Pressed = entry;
             }
-            if (hovered)
+            if (hovered || chevronHovered)
                 hover = entry;
             tabs.Top = start - strip.Rect.Min.y - 2.0f + strip.Scroll;
             const ImU32 fill = hovered ? ImGui::GetColorU32(ImGuiCol_TabHovered)
@@ -1336,12 +1475,13 @@ namespace
             DrawPanelIcon(dl, entry, ImVec2(cx, tab.Min.y + 7.0f + StripIconSize * 0.5f), imui::detail::IconColor);
             if (tabs.Named)
                 DrawRotatedText(dl, ImVec2(ImFloor(cx - lineHeight * 0.5f), tab.Min.y + 7.0f + StripIconSize + 6.0f), text, PanelLabel(entry).c_str(), left ? 1 : 3);
-            if (own && strip.Level < 2)
+            if (chevron)
             {
                 const float cy = tab.Max.y - 7.0f;
                 const float dir = tabs.BodyTo > 0.0f ? -1.5f : 1.5f;
                 const ImVec2 points[] = { ImVec2(cx - 3.0f, cy - dir), ImVec2(cx, cy + dir), ImVec2(cx + 3.0f, cy - dir) };
-                dl->AddPolyline(points, 3, imui::detail::TextDim, ImDrawFlags_None, 1.2f);
+                dl->AddPolyline(points, 3, chevronHovered ? ImGui::GetColorU32(ImGuiCol_Text) : shown ? imui::detail::Accent : imui::detail::TextDim,
+                    ImDrawFlags_None, shown || chevronHovered ? 1.8f : 1.2f);
             }
             dl->PopClipRect();
             tabs.BodyMin = ImVec2(strip.Rect.Min.x, ImFloor(y + tabs.Size - 1.0f));
@@ -1349,6 +1489,8 @@ namespace
         }
         strip.HoverTime = hover && hover == strip.Hover ? strip.HoverTime + ImGui::GetIO().DeltaTime : 0.0f;
         strip.Hover = hover;
+        if (hover != strip.Muted)
+            strip.Muted = nullptr;
     }
 
     void DrawHorizontalStrip(PanelStrip& strip, StripSide side)
@@ -1400,6 +1542,9 @@ namespace
             const ImGuiWindow* root = window->RootWindow;
             if (root == opened)
                 return true;
+            for (const PanelEntry* entry : _panels)
+                if (AnchorHost(entry) == opened && ImGui::FindWindowByName(entry->WindowName.c_str()) == root)
+                    return true;
             window = root->ParentWindowInBeginStack;
         }
         return false;
@@ -1438,12 +1583,12 @@ namespace
         }
         PanelEntry* expand = nullptr;
         const bool moved = io.MousePos.x != strip.SettledMouse.x || io.MousePos.y != strip.SettledMouse.y;
-        if (PanelLive(strip.Hover) && strip.HoverTime >= StripHoverDelay && moved && HasStripTabs(strip.Hover) && strip.Hover->Strip.BodyTo <= 0.0f)
+        if (PanelLive(strip.Hover) && strip.HoverTime >= StripHoverDelay && moved && strip.Hover != strip.Muted && HasStripTabs(strip.Hover) && strip.Hover->Strip.BodyTo <= 0.0f)
         {
             expand = strip.Hover;
             strip.SettledMouse = io.MousePos;
         }
-        if (PanelLive(strip.Pressed) && strip.Pressed == _opened && HasStripTabs(strip.Pressed))
+        if (PanelLive(strip.Pressed) && (strip.Pressed == _opened || TabsShown(strip.Pressed)) && HasStripTabs(strip.Pressed))
             expand = strip.Pressed;
         strip.Pressed = nullptr;
         ArrangeStrip(strip, length, expand, expand ? expand->Strip.Top : 0.0f);
@@ -2232,9 +2377,8 @@ namespace
         }
 
         const bool palette = HasFlag(entry->Flags, PanelFlags::Palette);
-        ImGuiWindow* attachTarget = nullptr;
         std::optional<ImVec2> attachPosition;
-        if (palette && entry->Attached && !UpdateAttach(entry, attachTarget, attachPosition))
+        if (palette && entry->Attached && !UpdateAttach(entry, attachPosition))
             return;
         if (entry->DockRequest && !palette && !_folded.empty())
             if (FoldedGroup* group = FindFolded(SlotDockId(entry->Slot)))
@@ -2307,7 +2451,11 @@ namespace
             entry->SizeRequest = Vec2();
         }
         if (attachPosition)
+        {
             ImGui::SetNextWindowPos(*attachPosition, ImGuiCond_Always);
+            if (const ImGuiWindow* target = ImGui::FindWindowByName(entry->AttachTarget->WindowName.c_str()); target && target->Viewport)
+                ImGui::SetNextWindowViewport(target->Viewport->ID);
+        }
         if (entry->HasSizeLimits)
             ImGui::SetNextWindowSizeConstraints(ImVec2(entry->MinSize.x, entry->MinSize.y),
                 ImVec2(entry->MaxSize.x > 0.0f ? entry->MaxSize.x : FLT_MAX, entry->MaxSize.y > 0.0f ? entry->MaxSize.y : FLT_MAX));
@@ -2346,13 +2494,6 @@ namespace
 
         if (visible)
         {
-            if (attachTarget)
-            {
-                ImGuiWindow* self = ImGui::GetCurrentWindow();
-                ImGuiWindow* under = attachTarget->RootWindowDockTree ? attachTarget->RootWindowDockTree : attachTarget;
-                if (ImGui::FindWindowDisplayIndex(self) < ImGui::FindWindowDisplayIndex(under))
-                    ImGui::BringWindowToDisplayFront(self);
-            }
             if (palette)
             {
                 const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -2507,6 +2648,7 @@ namespace xg::imui::detail
             if (!entry->Removed && entry->Open)
                 DrawPanel(entry);
         }
+        DrawPalettesInPanels();
         PruneExpand();
         ShowFocusedPanel();
         _drawing = false;
