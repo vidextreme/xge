@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace xg.editor
 {
-    // One group of the project's Dispatch Graph.
+    // One group of a Dispatch Graph.
     public sealed class DispatchProjectGroup
     {
         public string Name = string.Empty;
@@ -23,12 +23,13 @@ namespace xg.editor
         public bool IsDefault => Name == Dispatch.DefaultGroup;
     }
 
-    // The project's dispatch groups (ProjectSettings/Dispatch.json) and the order they run in. Default always exists, in
-    // the Before Physics flow. The Dispatch Graph panel edits it; a player build gets it in GameSettings.xgs (or a config's
-    // "DispatchSettings" table).
+    // The groups of a Dispatch Graph asset (DispatchGraphAsset) and the order they run in. Default always exists, in the
+    // Before Physics flow. The Dispatch Graph panel edits them. ProjectSettings/Dispatch.json names the project's default graph.
     public sealed class DispatchProjectSettings
     {
         public const string Id = "Dispatch";
+        // The key of the default graph's asset GUID in Dispatch.json.
+        public const string GraphKey = "graph";
         public const string BeforePhysicsKey = "BeforePhysics";
         public const string AfterPhysicsKey = "AfterPhysics";
         public const float FirstX = 30.0f;
@@ -37,9 +38,6 @@ namespace xg.editor
         public const float RowStep = 80.0f;
 
         public readonly List<DispatchProjectGroup> Groups = new() { new DispatchProjectGroup { Name = Dispatch.DefaultGroup } };
-
-        // The open project's saved settings (the editor's DispatchGraphDriver keeps it current).
-        public static DispatchProjectSettings Active { get; set; } = new();
 
         public static string PathIn(string projectRoot) => System.IO.Path.Combine(projectRoot, "ProjectSettings", Id + ".json");
 

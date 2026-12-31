@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "e0b7425cd1934f8ea65d3c7f98210ab4",
+    "tags": [
+      "dispatch"
+    ]
+  },
+  "BeforePhysics": [
+    {
+      "Name": "Default",
+      "At": [
+        30,
+        44
+      ]
+    },
+    {
+      "Name": "Gameplay",
+      "At": [
+        30,
+        134
+      ]
+    },
+    {
+      "Name": "AI",
+      "After": [
+        "Gameplay"
+      ],
+      "Parallel": true,
+      "Icon": "Actor",
+      "IconColor": "#7BD88F",
+      "At": [
+        290,
+        84
+      ]
+    },
+    {
+      "Name": "Wings",
+      "After": [
+        "Gameplay"
+      ],
+      "Parallel": true,
+      "Icon": "Wave",
+      "IconColor": "#8FB0DC",
+      "At": [
+        290,
+        184
+      ]
+    },
+    {
+      "Name": "Animation",
+      "After": [
+        "AI",
+        "Wings"
+      ],
+      "Icon": "Play",
+      "At": [
+        550,
+        134
+      ]
+    }
+  ],
+  "AfterPhysics": [
+    {
+      "Name": "Followers",
+      "Icon": "Camera",
+      "At": [
+        30,
+        44
+      ]
+    }
+  ]
+}

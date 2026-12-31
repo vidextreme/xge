@@ -20,6 +20,22 @@ namespace xg
     // Something Race Check found in a function of a parallel group.
     public readonly record struct DispatchRace(string Function, string Text);
 
+    // The Dispatch Graph a loaded scene asks for (xg::DispatchSceneGraph). Scene is its Moods.ReserveScene id. Retain: 1 for
+    // SceneBehavior.RetainCurrent.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DispatchSceneGraph
+    {
+        public ResourceGUID Graph;
+        public uint Scene;
+        public int Priority;
+        public uint Retain;
+        public uint Reserved;
+    }
+
+    // The graph that runs now: Graph zero and Name empty = none. Scene asked for it, 0 = the project's default. Switches
+    // counts the changes from one graph to another.
+    public readonly record struct DispatchGraphUse(ResourceGUID Graph, string Name, uint Scene, uint Switches);
+
     // The order of a frame's functions (xgBase/public/xgDispatch.h). A project's groups are set by the editor's Dispatch
     // Graph panel; code names them with [DispatchGroup]. Main thread only.
     public static unsafe partial class DispatchGraph
@@ -29,10 +45,85 @@ namespace xg
         private static DispatchStep?[] _steps = Array.Empty<DispatchStep?>();
         private static readonly Dictionary<nint, string> _names = new();
         private static int* _inFlight;
+        private static uint* _revision;
         private static bool _attached;
+        private static uint _labelRevision;
+        private static string _label = "the Dispatch Graph";
 
-        // Replaces every group. On false nothing changed and error says why.
-        public static bool SetGroups(IReadOnlyList<DispatchGroupSetting> groups, out string error)
+        // Replaces every group until another graph is chosen. On false nothing changed and error says why.
+        public static bool SetGroups(IReadOnlyList<DispatchGroupSetting> groups, out string error) => Send(groups, out error, false, default, null);
+
+        // The groups of a graph asset as they are in the editor, saved or not, in place of its built file. On false they
+        // can't be used, error says why, and the graph has only Default.
+        public static bool SetDraft(ResourceGUID graph, string name, IReadOnlyList<DispatchGroupSetting> groups, out string error) => Send(groups, out error, true, graph, name);
+
+        // Back to the built file.
+        public static void DropDraft(ResourceGUID graph)
+        {
+            if (ScriptRuntime.EnginePtr != 0)
+                Native.DropGraphDraft(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &graph);
+        }
+
+        // The graph used while no loaded scene asks for one (default: none).
+        public static void SetProjectGraph(ResourceGUID graph)
+        {
+            if (ScriptRuntime.EnginePtr != 0)
+                Native.SetProjectGraph(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &graph);
+        }
+
+        // The graphs of the scenes this module loaded; those without one don't count. One graph is in use at a time:
+        // Override beats Retain Current, then the higher Priority, then the scene requested last (Retain Current: first).
+        public static void SetScenes(ReadOnlySpan<DispatchSceneGraph> scenes)
+        {
+            if (ScriptRuntime.EnginePtr == 0)
+                return;
+            fixed (DispatchSceneGraph* data = scenes)
+                Native.SetSceneGraphs(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, ScriptRuntime.ModuleID, data, (uint)scenes.Length);
+        }
+
+        public static void AddScene(in DispatchSceneGraph scene)
+        {
+            DispatchSceneGraph asks = scene;
+            if (ScriptRuntime.EnginePtr != 0)
+                Native.AddSceneGraph(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, &asks);
+        }
+
+        public static void RemoveScene(uint scene)
+        {
+            if (ScriptRuntime.EnginePtr != 0)
+                Native.RemoveSceneGraph(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, scene);
+        }
+
+        // Drops the scenes of a module (when play mode stops or the module unloads).
+        public static void ClearScenes(uint moduleId)
+        {
+            if (ScriptRuntime.EnginePtr != 0)
+                Native.SetSceneGraphs(ScriptRuntime.EnginePtr, ScriptRuntime.ModuleID, moduleId, null, 0);
+        }
+
+        // Another graph takes over before the next frame, so this may lag a change by one.
+        public static DispatchGraphUse InUse
+        {
+            get
+            {
+                GraphUseAbi use;
+                nint engine = ScriptRuntime._enginePtr;
+                return engine != 0 && Native.GetGraphInUse(engine, ScriptRuntime.ModuleID, &use) ? new DispatchGraphUse(use.Graph, NameAt(use.Name), use.Scene, use.Switches) : new DispatchGraphUse(default, string.Empty, 0, 0);
+            }
+        }
+
+        // For messages.
+        internal static string Label
+        {
+            get
+            {
+                if (_labelRevision != Revision)
+                    (_labelRevision, _label) = (Revision, InUse.Name is { Length: > 0 } name ? name : "the Dispatch Graph");
+                return _label;
+            }
+        }
+
+        private static bool Send(IReadOnlyList<DispatchGroupSetting> groups, out string error, bool isDraft, ResourceGUID graph, string? graphName)
         {
             nint engine = ScriptRuntime.EnginePtr;
             error = string.Empty;
@@ -61,7 +152,8 @@ namespace xg
                 buffer[0] = 0;
                 bool ok;
                 fixed (GroupAbi* p = native)
-                    ok = Native.SetGroups(engine, ScriptRuntime.ModuleID, p, (uint)native.Length, buffer, 512);
+                    ok = isDraft ? Native.SetGraphDraft(engine, ScriptRuntime.ModuleID, &graph, graphName, p, (uint)native.Length, buffer, 512)
+                        : Native.SetGroups(engine, ScriptRuntime.ModuleID, p, (uint)native.Length, buffer, 512);
                 error = ok ? string.Empty : Marshal.PtrToStringUTF8((nint)buffer) ?? string.Empty;
                 return ok;
             }
@@ -129,6 +221,9 @@ namespace xg
         // text null: function was checked.
         internal static void AddRace(string function, string? text) => Native.AddRace(ScriptRuntime._enginePtr, ScriptRuntime.ModuleID, function, text);
 
+        // Changes when the groups do; 0 without a graph.
+        internal static uint Revision => _revision == null ? 0 : *_revision;
+
         internal static bool HasGroup(string name)
         {
             foreach (DispatchGroupInfo group in GetGroups())
@@ -162,6 +257,7 @@ namespace xg
                 return;
             }
             _inFlight = (int*)Native.GetInFlight(engine, moduleId);
+            _revision = (uint*)Native.GetRevision(engine, moduleId);
             foreach (DispatchStep? step in _steps)
                 if (step is not null)
                     AddNative(step);
@@ -176,6 +272,8 @@ namespace xg
             }
             _attached = false;
             _inFlight = null;
+            _revision = null;
+            _labelRevision = 0;
             foreach (DispatchStep? step in _steps)
                 step?.Reset();
             _steps = Array.Empty<DispatchStep?>();
@@ -312,6 +410,7 @@ namespace xg
             {
                 xg.RaceCheck.BeginFrame();
                 ActorRegistry.BeginFrame();
+                Dispatch.BeginFrame();
             }
             catch (Exception e)
             {
@@ -326,7 +425,6 @@ namespace xg
             {
                 foreach (DispatchStep? step in _steps)
                     step?.EndFrame();
-                Dispatch.EndFrame();
                 ActorRegistry.EndFrame(deltaTime);
             }
             catch (Exception e)
@@ -430,10 +528,19 @@ namespace xg
             public double AverageMs;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct GraphUseAbi
+        {
+            public ResourceGUID Graph;
+            public nint Name;
+            public uint Scene;
+            public uint Switches;
+        }
+
         // Throws when a struct here differs from the engine's.
         private static void CheckLayout()
         {
-            ReadOnlySpan<int> sizes = [sizeof(GroupAbi), sizeof(StepAbi), sizeof(ContextAbi), sizeof(ModuleAbi), sizeof(GroupInfoAbi), sizeof(StepInfoAbi)];
+            ReadOnlySpan<int> sizes = [sizeof(GroupAbi), sizeof(StepAbi), sizeof(ContextAbi), sizeof(ModuleAbi), sizeof(GroupInfoAbi), sizeof(StepInfoAbi), sizeof(DispatchSceneGraph), sizeof(GraphUseAbi)];
             for (int i = 0; i < sizes.Length; i++)
                 if (Native.SizeOf((uint)i) != sizes[i])
                     throw new InvalidOperationException($"The dispatch graph's struct {i} has {sizes[i]} bytes here and {Native.SizeOf((uint)i)} in the engine.");
@@ -462,6 +569,29 @@ namespace xg
             [return: MarshalAs(UnmanagedType.U1)]
             public static partial bool SetGroups(nint engine, uint moduleId, GroupAbi* groups, uint count, byte* error, uint errorSize);
 
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchSetGraphDraft", StringMarshalling = StringMarshalling.Utf8)]
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static partial bool SetGraphDraft(nint engine, uint moduleId, ResourceGUID* graph, string? name, GroupAbi* groups, uint count, byte* error, uint errorSize);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchDropGraphDraft")]
+            public static partial void DropGraphDraft(nint engine, uint moduleId, ResourceGUID* graph);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchSetProjectGraph")]
+            public static partial void SetProjectGraph(nint engine, uint moduleId, ResourceGUID* graph);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchSetSceneGraphs")]
+            public static partial void SetSceneGraphs(nint engine, uint moduleId, uint ownerModule, DispatchSceneGraph* scenes, uint count);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchAddSceneGraph")]
+            public static partial void AddSceneGraph(nint engine, uint moduleId, DispatchSceneGraph* scene);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchRemoveSceneGraph")]
+            public static partial void RemoveSceneGraph(nint engine, uint moduleId, uint scene);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchGetGraphInUse")]
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static partial bool GetGraphInUse(nint engine, uint moduleId, GraphUseAbi* use);
+
             [LibraryImport(NativeLib, EntryPoint = "XG_DispatchGetGroupCount")]
             public static partial uint GetGroupCount(nint engine, uint moduleId);
 
@@ -488,6 +618,9 @@ namespace xg
 
             [LibraryImport(NativeLib, EntryPoint = "XG_DispatchGetInFlight")]
             public static partial nint GetInFlight(nint engine, uint moduleId);
+
+            [LibraryImport(NativeLib, EntryPoint = "XG_DispatchGetRevision")]
+            public static partial nint GetRevision(nint engine, uint moduleId);
 
             [LibraryImport(NativeLib, EntryPoint = "XG_DispatchSync")]
             public static partial void Sync(nint engine, uint moduleId);

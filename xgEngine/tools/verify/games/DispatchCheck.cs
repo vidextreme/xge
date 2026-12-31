@@ -336,6 +336,16 @@ namespace DispatchCheck
         // Without the fixed updates, which run 0 to n times a frame.
         private static string Frame() => string.Join(" ", Log.Take().Split(' ').Where(l => !l.EndsWith(".Fixed")));
 
+        [DispatchGroup("Nowhere")]
+        private static void Echo(int times)
+        {
+            Log.Add($"Echo{times}");
+            if (times < 3)
+                Dispatch.Call(Echo, times + 1);
+        }
+
+        [DispatchGroup("Late")] private static void Later(int number) => Log.Add($"Later{number}");
+
         private static IEnumerator Run()
         {
             const DispatchGroupFlags parallel = DispatchGroupFlags.Parallel;
@@ -380,9 +390,9 @@ namespace DispatchCheck
             a.Calls = b.Calls = true;
             Log.Take();
             yield return null;
-            Same("calls to a later group run in this frame, in order", Frame(), "called called TwoA2 ThreeA3 Again1 TwoB2 ThreeB3 Again1");
+            Same("calls to a later group run in this frame, in order", Frame(), "Gone called Gone called TwoA2 ThreeA3 Again1 TwoB2 ThreeB3 Again1");
             yield return null;
-            Same("calls to a group that already ran, or to none, run in the next frame", Frame(), "None None Gone Gone Again2 Again2");
+            Same("calls to a group that already ran run in the next frame", Frame(), "None None Again2 Again2");
             yield return null;
             Same("a call from its own group waits a frame", Frame(), "Again3 Again3");
             Dispatch.Call(Say, a);
@@ -395,7 +405,25 @@ namespace DispatchCheck
             Log.Take();
             yield return null;
             yield return null;
-            Same("calls to a group that is off are dropped", Frame(), "called None Gone");
+            Same("calls to a group that is off are dropped", Frame(), "Gone called None");
+
+            Groups(order);
+            Dispatch.Call(Echo, 1);
+            Same("a call to a missing group runs at once", Frame(), "Echo1");
+            yield return null;
+            Same("a function that calls itself that way waits a frame", Frame(), "Echo2");
+            yield return null;
+            Same("and again", Frame(), "Echo3");
+            yield return null;
+            Same("until it stops", Frame(), "");
+            Dispatch.Call(Later, 1);
+            Dispatch.Call(Later, 2);
+            Same("a call to a group that exists waits", Frame(), "");
+            Groups(Group("Default", ""));
+            yield return null;
+            Same("calls whose group is gone run directly", Frame(), "Later1 Later2");
+            yield return null;
+            Same("once", Frame(), "");
             two.Destroy();
 
             DispatchGroupSetting[] split = [Group("Default", ""), Group("AI", "Default", parallel), Group("Mood", "Default", parallel), Group("Late", "AI Mood")];
@@ -442,6 +470,14 @@ namespace DispatchCheck
             Debug.Log($"[CHECK] result {results[1]}, at most {Thinker.MostRunning} at once");
             Same("workers give the main thread's result", results[1], results[0]);
             Same("again", results[2], results[1]);
+            foreach (DispatchGroupFlags flags in new[] { DispatchGroupFlags.None, parallel })
+            {
+                Groups(split.Where(g => g.Name != "Late").Select(g => g with { Flags = g.Flags & flags }).ToArray());
+                Restart();
+                for (int i = 0; i < 100; i++)
+                    yield return null;
+                Same($"calls to a missing group ({flags}) run on the main thread in the same frame, in the order of the instances", Result(), results[0]);
+            }
             True("a data update can't read data it doesn't declare", Swayer.Error.Contains("Swayer.OnDataUpdate") && Swayer.Error.Contains("Cold"), Swayer.Error);
 
             Thinker.Probe = true;

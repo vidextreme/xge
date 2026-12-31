@@ -17,7 +17,7 @@
 #include "xgGameSettings.h"
 #include "xgImage.h"
 #include "xgNavigation.h"
-#include "xgDispatch.h"
+#include "xgDispatchGroups.h"
 #include "xgPhysics.h"
 #include "xgPlatformServices.h"
 #include "xgSplash.h"
@@ -492,44 +492,21 @@ static int LoadScriptModules(xg::Engine& engine, const xg::JSON& json, const cha
     return loaded;
 }
 
-// The Dispatch Graph's groups (the editor writes them from ProjectSettings/Dispatch.json into GameSettings.xgs, or a
-// config's "DispatchSettings" table): "BeforePhysics" and "AfterPhysics", each a list of { "Name", "After", "Parallel", "Enabled" }.
+// The Dispatch Graph: { "graph": <guid> } names the project's default graph asset (the editor writes it into
+// GameSettings.xgs). A config's "DispatchSettings" table may set the groups themselves: "BeforePhysics" and "AfterPhysics",
+// each a list of { "Name", "After", "Parallel", "Enabled" }.
 static void ApplyDispatchTable(xg::Engine& engine, const xg::JSON& table, const char* source)
 {
-    struct GroupText
-    {
-        std::string Name;
-        std::vector<std::string> After;
-        std::vector<const char*> AfterNames;
-    };
-    std::vector<std::unique_ptr<GroupText>> texts;
-    std::vector<xg::DispatchGroupDesc> groups;
-    for (const xg::DispatchFlow flow : { xg::DispatchFlow::BeforePhysics, xg::DispatchFlow::AfterPhysics })
-    {
-        const char* key = flow == xg::DispatchFlow::BeforePhysics ? "BeforePhysics" : "AfterPhysics";
-        for (int i = 0; i < table.GetArraySize(key); ++i)
-        {
-            xg::JSON entry;
-            if (!table.GetArrayItem(key, i, entry))
-                continue;
-            auto text = std::make_unique<GroupText>();
-            text->Name = entry.GetString("Name", "");
-            for (int a = 0; a < entry.GetArraySize("After"); ++a)
-                if (const char* name = entry.GetArrayString("After", a, nullptr))
-                    text->After.emplace_back(name);
-            for (const std::string& name : text->After)
-                text->AfterNames.push_back(name.c_str());
-            xg::DispatchGroupDesc group = {};
-            group.Name = text->Name.c_str();
-            group.After = text->AfterNames.data();
-            group.AfterCount = static_cast<uint32_t>(text->AfterNames.size());
-            group.Flow = flow;
-            group.Flags = (entry.GetBool("Parallel") ? static_cast<uint32_t>(xg::DispatchGroupFlags::Parallel) : 0u)
-                | (entry.GetBool("Enabled", true) ? 0u : static_cast<uint32_t>(xg::DispatchGroupFlags::Off));
-            groups.push_back(group);
-            texts.push_back(std::move(text));
-        }
-    }
+    xg::ResourceID asset = {};
+    const char* wanted = table.GetString("graph", "");
+    const bool named = xg::ParseResourceID(wanted, &asset);
+    xg::DispatchGroupList list;
+    list.Read(table);
+    const std::vector<xg::DispatchGroupDesc>& groups = list.Descs();
+    if (*wanted && !named)
+        xg::Log(xg::MessageType::Warning, "%s: \"%s\" isn't a dispatch graph's id", source, wanted);
+    if (!named && groups.empty())
+        return;
     struct DispatchTargets
     {
         xg::Engine* Engine;
@@ -547,6 +524,10 @@ static void ApplyDispatchTable(xg::Engine& engine, const xg::JSON& table, const 
     char error[256] = {};
     for (xg::DispatchGraph* graph : targets.Graphs)
     {
+        if (named)
+            graph->SetProjectGraph(&asset.File);
+        if (groups.empty())
+            continue;
         if (graph->SetGroups(groups.data(), static_cast<uint32_t>(groups.size()), error, sizeof(error)))
             xg::Log(xg::MessageType::Info, "%s: dispatch graph: %u group(s)", source, graph->GetGroupCount());
         else

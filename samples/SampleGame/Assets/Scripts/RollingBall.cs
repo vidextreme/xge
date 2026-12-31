@@ -53,6 +53,9 @@ namespace SampleGame
 
         public float Radius => GetComponent<ColliderShape>()?.Radius ?? 0.5f;
 
+        // Whether the Move control is in use.
+        public bool IsSteered => _push.Length() > 0.01f;
+
         // The ball an actor id belongs to, or null: what the course's triggers ask about whoever entered them.
         public static RollingBall? Of(ActorID id) =>
             ActorRegistry.TryGet(id, out Actor? actor) ? actor.GetComponent<RollingBall>() : null;

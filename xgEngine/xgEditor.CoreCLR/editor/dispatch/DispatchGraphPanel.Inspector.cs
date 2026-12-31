@@ -167,7 +167,7 @@ namespace xgEditor.CoreCLR
                 if (hovered)
                     row.Draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, RowHeight), Style.Color(StyleColor.ButtonHover), 2.0f);
                 float right = width - 4.0f;
-                if (_timings && function.Kind is not null)
+                if (Timed && function.Kind is not null)
                 {
                     string time = function.Live ? function.Ms.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "-";
                     row.Draw.Text(new Vector2(right - Gui.MeasureText(time).x, TextY()), Style.Color(StyleColor.TextDim), time);
@@ -181,7 +181,7 @@ namespace xgEditor.CoreCLR
                 row.Draw.PopClip();
                 if (hovered)
                     Gui.Tooltip(function.Name + (function.Live ? $"\n{function.Count} last frame" : function.Kind is null ? "\nRuns when code calls it with Dispatch.Call" : "\nNo instance yet")
-                        + (function.Wanted != function.Group ? $"\nNames {function.Wanted}, which doesn't exist" : string.Empty));
+                        + (function.Wanted != function.Group ? $"\nNames {function.Wanted}, which this graph doesn't have" : string.Empty));
             }
         }
 
@@ -226,7 +226,7 @@ namespace xgEditor.CoreCLR
         // Hook: XG_UI_TEST_DISPATCH=<step>,... (one step every 20 frames from frame 90): select:<group>, add:<group>,
         // addafter:<group>=<new>, rename:<group>=<new>, remove:<group>, link:<first>=<then>, unlink:<first>=<then>,
         // parallel:<group>, enabled:<group>, flow:<group>, wire:<first>=<then>, stage:<start|fixed|render>, arrange, dialog,
-        // ask:<group> (Remove), tab:<n>, timings, timeline, live, play, next, back, whole, races, cpp, fit, undo, redo, save, revert, wait. Logs [DispatchGraph].
+        // new:<name>, open:<path>, openscene|addscene:<path>, inspectscene, usescene, default (toggle), picker, ask:<group> (Remove), tab:<n>, timings, timeline, live, play, next, back, whole, races, cpp, fit, undo, redo, save, revert, wait. Logs [DispatchGraph].
         // ------------------------------------------------------------
         public static void UpdateHook()
         {
@@ -242,7 +242,7 @@ namespace xgEditor.CoreCLR
             panel.RunStep(steps[step]);
             string groups = string.Join(" ", panel.Draft.InOrder().Select(g => $"{g.Name}{(g.Parallel ? "*" : string.Empty)}{(g.Enabled ? string.Empty : "!")}{(g.After.Count > 0 ? "<" + string.Join("+", g.After) : string.Empty)}{(g.Flow == DispatchFlow.AfterPhysics ? "@after" : string.Empty)}"));
             string engine = string.Join(" ", DispatchGraph.GetGroups().Select(g => $"{g.Name}:{g.StepCount}"));
-            Debug.Log($"[DispatchGraph] Hook {steps[step]}: {groups}; engine {engine}; unsaved {panel._driver.HasPendingChanges}; selected {panel.Selected?.Name}; {panel._functions.Count} functions; undo \"{(SceneUndo.System is { CanUndo: true } history ? history.Entries[history.Cursor - 1].Label : string.Empty)}\"; timeline {panel._bars.Count} bars, {panel._lanes.Count} threads, {Milliseconds(panel._rangeEnd - panel._rangeStart)} against {Milliseconds(panel._oneAfterAnother)}; {panel._raceChecked} checked, {panel._races.Count} races");
+            Debug.Log($"[DispatchGraph] Hook {steps[step]}: {groups}; engine {engine}; graph {panel._driver?.Path} in use {panel.InUse} by {DispatchGraphs.InUseBy}, engine '{DispatchGraph.InUse.Name}', used by {string.Join("+", UsersOf(panel._shown))}; unsaved {panel._driver?.HasPendingChanges}; selected {panel.Selected?.Name}; {panel._functions.Count} functions; undo \"{(SceneUndo.System is { CanUndo: true } history ? history.Entries[history.Cursor - 1].Label : string.Empty)}\"; timeline {panel._bars.Count} bars, {panel._lanes.Count} threads, {Milliseconds(panel._rangeEnd - panel._rangeStart)} against {Milliseconds(panel._oneAfterAnother)}; {panel._raceChecked} checked, {panel._races.Count} races");
         }
 
         private void RunStep(string step)
@@ -260,7 +260,7 @@ namespace xgEditor.CoreCLR
                 case "rename": Rename(pair[0], value); break;
                 case "remove": Remove(arg); break;
                 case "ask": ConfirmRemove(arg); break;
-                case "link": Try(Draft.Link(pair[0], value)); break;
+                case "link" when !Blocked(): Try(Draft.Link(pair[0], value)); break;
                 case "unlink": Unlink(pair[0], value); break;
                 case "parallel" when Draft.Find(arg) is { } group: Edit(() => group.Parallel = !group.Parallel); break;
                 case "enabled" when Draft.Find(arg) is { } group: Edit(() => group.Enabled = !group.Enabled); break;
@@ -285,7 +285,15 @@ namespace xgEditor.CoreCLR
                 case "undo": SceneUndo.System?.Undo(); break;
                 case "redo": SceneUndo.System?.Redo(); break;
                 case "save": Save(); break;
-                case "revert": _driver.Revert(); break;
+                case "revert": _driver?.Revert(); break;
+                case "new" when AssetTemplates.CreateDispatchGraph(NewFolder(), arg + DispatchGraphAsset.Extension) is { } made: AssetUndo.Created(made); OpenGraph(made); break;
+                case "open": OpenGraph(arg); break;
+                case "openscene": SceneManager.Open(arg); break;
+                case "addscene": SceneManager.LoadAdditive(arg); break;
+                case "inspectscene" when SceneManager.Active is { } shown: Selection.Set(SceneManager.RefOf(shown)); break;
+                case "usescene" when SceneManager.Active is { } scene: UseInScene(scene, scene.Settings.DispatchGraph == _shown ? string.Empty : _shown); break;
+                case "default": DispatchGraphs.SetDefault(DispatchGraphs.Default == _shown ? string.Empty : _shown); break;
+                case "picker": _pickerTest = true; break;
                 case "wait": break;
                 default: Debug.LogWarning($"[DispatchGraph] Hook {step}: unknown step"); break;
             }

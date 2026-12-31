@@ -6,6 +6,7 @@
 #include "xgSubsystem.h"
 #include "xgComponentData.h"
 #include "xgActorRegistry.h"
+#include "xgResources.h"
 
 namespace xg
 {
@@ -161,6 +162,28 @@ namespace xg
         double AverageMs;
     };
 
+    // The Dispatch Graph a loaded scene asks for (a .xgx asset). Scene is its id, which grows, so of equal scenes the one
+    // requested last wins. Retain: the scene keeps the graph of the ones already in use (SceneBehavior::RetainCurrent).
+    struct DispatchSceneGraph
+    {
+        ResourceGUID Graph;
+        uint32_t Scene;
+        int32_t Priority;
+        uint32_t Retain;
+        uint32_t Reserved;
+    };
+    static_assert(sizeof(DispatchSceneGraph) == 32, "DispatchSceneGraph is mirrored in managed code and in built scenes");
+
+    // The graph whose groups run now. Graph is zero and Name empty without one and after SetGroups. Scene is the one that
+    // asked for it, 0 = the project. Switches counts the changes from one graph to another.
+    struct DispatchGraphUse
+    {
+        ResourceGUID Graph;
+        const char* Name;
+        uint32_t Scene;
+        uint32_t Switches;
+    };
+
     // The order of a frame's functions: named groups, linked by what runs after what (docs/xge-dispatch-graph.md).
     // Without groups of its own a project has one, Default, and everything runs in it in the order it was added.
     // Main thread only, except Sync and InWorkerStep.
@@ -173,13 +196,13 @@ namespace xg
 
         virtual ~DispatchGraph() = default;
 
-        // Replaces every group. On false nothing changed and error says why.
+        // Replaces every group until another graph is chosen. On false nothing changed and error says why.
         virtual bool SetGroups(const DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize) = 0;
         // The groups in the order they run.
         virtual uint32_t GetGroupCount() = 0;
         virtual bool GetGroup(uint32_t index, DispatchGroupInfo* info) = 0;
 
-        // 0 when the description isn't valid. An unknown group logs an error and uses Default until there is one.
+        // 0 when the description isn't valid. An unknown group logs a warning and uses Default until there is one.
         virtual uint32_t AddStep(uint32_t moduleId, const DispatchStepDesc* desc) = 0;
         virtual void RemoveStep(uint32_t id) = 0;
         // Also called by the engine when the module unloads. Removes the module's SetModule callbacks too.
@@ -213,5 +236,22 @@ namespace xg
         virtual bool GetRace(uint32_t index, const char** function, const char** text) const = 0;
         // Functions checked at least once.
         virtual uint32_t GetRaceCheckedCount() const = 0;
+
+        // Goes up when SetGroups replaces the groups. Valid as long as the graph.
+        virtual const uint32_t* GetRevision() const = 0;
+
+        // One graph runs at a time: of the scenes that ask for one, Override beats Retain Current, then the higher Priority,
+        // then the one requested last (Retain Current: first). Without such a scene the project's runs (null or zero = none).
+        // Another graph takes over before the next frame. Its groups are read from <guid>.xdx.
+        virtual void SetProjectGraph(const ResourceGUID* graph) = 0;
+        // The scenes a module loaded. RemoveSteps drops them too.
+        virtual void SetSceneGraphs(uint32_t moduleId, const DispatchSceneGraph* scenes, uint32_t count) = 0;
+        virtual void AddSceneGraph(uint32_t moduleId, const DispatchSceneGraph* scene) = 0;
+        virtual void RemoveSceneGraph(uint32_t moduleId, uint32_t scene) = 0;
+        // Groups to use in place of the graph's file (unsaved edits). On false they can't be used, error says why, and the
+        // graph has only Default.
+        virtual bool SetGraphDraft(const ResourceGUID* graph, const char* name, const DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize) = 0;
+        virtual void DropGraphDraft(const ResourceGUID* graph) = 0;
+        virtual void GetGraphInUse(DispatchGraphUse* use) const = 0;
     };
 }

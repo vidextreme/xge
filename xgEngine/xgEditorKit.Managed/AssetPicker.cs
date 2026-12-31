@@ -119,6 +119,9 @@ namespace xg.editor
         // Offers the None row (clears the field). Off for pickers that add something, like Popup used to add clips.
         public bool AllowNone { get; set; } = true;
 
+        // What the empty field says, e.g. "None (Showcase)" when something else is used then.
+        public string NoneLabel { get; set; } = "None";
+
         // The field's thumbnail size for kinds with thumbnails.
         public float ThumbnailSize { get; set; } = FieldThumbnail;
 
@@ -171,7 +174,7 @@ namespace xg.editor
                 Color32 pendingColor = new(240, 196, 106, 255);
                 Color32 iconColor = pending ? pendingColor : browser?.IconColorOf(kind) ?? Style.Color(StyleColor.Icon);
                 Texture? thumbnail = empty || pending ? null : browser?.ThumbnailOf(guid);
-                string text = Mixed ? "Mixed" : pending ? guid[PendingPrefix.Length..] : AssetBrowser.NameOf(guid);
+                string text = Mixed ? "Mixed" : pending ? guid[PendingPrefix.Length..] : empty ? NoneLabel : AssetBrowser.NameOf(guid);
                 bool large = browser?.HasThumbnails(kind) ?? false;
                 string? path = empty || pending ? null : browser?.PathOf(guid) ?? EngineAssets.PathOf(guid);
                 bool editorOnly = AssetScope.IsEditorOnly(path);

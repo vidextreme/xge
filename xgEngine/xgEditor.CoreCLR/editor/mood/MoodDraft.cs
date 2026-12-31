@@ -228,14 +228,14 @@ namespace xgEditor.CoreCLR
                     AssetCreate.MoodFor("Assets", rest, mood.Draft, path => MoodCards.Assign(path, guid => SceneManager.EditSettings(scene, s => s.Mood = guid)));
                     CreateDialog.HookAnswer(true);
                     break;
-                case "users": Debug.Log($"[Moods] Test users: {string.Join(", ", MoodUsers.Of(mood.Guid))}"); break;
+                case "users": Debug.Log($"[Moods] Test users: {string.Join(", ", AssetUsers.Of(mood.Guid))}"); break;
             }
             Debug.Log($"[Moods] Test {step}: {mood.Draft.OverrideCount} override(s), visuals {mood.Draft.Visuals}, audio {mood.Draft.Audio} ({MoodCards.HeardNow()}), unapplied {mood.HasPendingChanges}, scene mood \"{SceneManager.Active?.Settings.Mood}\"");
         }
     }
 
     // The files that use a mood: scenes and prefabs as saved, and Project Settings.
-    internal static class MoodUsers
+    internal static class AssetUsers
     {
         private const long RefreshMilliseconds = 2000;
         private static readonly Dictionary<string, (DateTime Stamp, string Text)> _files = new(StringComparer.OrdinalIgnoreCase);

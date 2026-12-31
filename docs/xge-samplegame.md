@@ -49,6 +49,8 @@ In the Navigator, open `Assets/Scenes`, double-click a scene and press **Play**.
 | **LightsAndShadows** | A camera tour of a yard and a house: eight still and moving lights, all with shadows | [Light shadows](xge-rendergraph.md#light-shadows) |
 | **AudioRooms** | Echo, a door that lets sound through, and walls that muffle it | [Audio](xge-audio.md) |
 | **ChoreoGraph** | A short scene directed by a graph: lanterns, a gate and a performer | [Choreo Graph](xge-choreo-graph.md) |
+| **PigeonSquare** | A ball rolls through 15,000 pigeons that think on all processor cores | [Dispatch Graph](xge-dispatch-graph.md) |
+| **FishAndShark** | 9,000 fish part around a shark, with a Dispatch Graph of their own | [Dispatch Graph](xge-dispatch-graph.md) |
 | **PauseMenu** | A small pause menu that asks before it quits. P opens it | [Graphs for UI](xge-ui.md#graphs-for-ui) |
 | **WorldUI** | A panel standing in the world, and one on a round screen | [In the world and on textures](xge-ui.md#in-the-world-and-on-textures) |
 | **Languages** | Arabic, Hebrew, Thai and Hindi text, and a menu laid out from right to left | [Layout](xge-ui.md#layout) |

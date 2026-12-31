@@ -45,7 +45,7 @@ namespace xgEditor.CoreCLR
                 live.TryAdd(step.Name, step);
             foreach (DispatchFunction function in _scripts)
             {
-                DispatchFunction shown = function with { Group = GroupOf(groups, function.Wanted) };
+                DispatchFunction shown = function with { Group = GroupOf(groups, function.Wanted, function.Kind is null) };
                 if (live.Remove(function.Name, out DispatchStepInfo step))
                     shown = shown with { Live = true, OnWorkers = step.OnWorkers, Count = step.Count, Ms = step.AverageMs };
                 all.Add(shown);
@@ -54,14 +54,15 @@ namespace xgEditor.CoreCLR
                 if (live.Remove(step.Name))
                 {
                     string wanted = step.WantedGroup.Length > 0 ? step.WantedGroup : Dispatch.DefaultGroup;
-                    all.Add(new DispatchFunction(step.Name, wanted, step.Kind, false) { Live = true, OnWorkers = step.OnWorkers, Count = step.Count, Ms = step.AverageMs, Group = GroupOf(groups, wanted) });
+                    all.Add(new DispatchFunction(step.Name, wanted, step.Kind, false) { Live = true, OnWorkers = step.OnWorkers, Count = step.Count, Ms = step.AverageMs, Group = GroupOf(groups, wanted, false) });
                 }
             return _all = all;
         }
 
         public static void Refresh() => _readAt = Environment.TickCount64 - ReadMilliseconds;
 
-        private static string GroupOf(DispatchProjectSettings groups, string wanted) => groups.Find(wanted) is null ? Dispatch.DefaultGroup : wanted;
+        // Empty for a called function whose group is missing: it is called directly.
+        private static string GroupOf(DispatchProjectSettings groups, string wanted, bool called) => groups.Find(wanted) is not null ? wanted : called ? string.Empty : Dispatch.DefaultGroup;
 
         // Only the project's own assemblies, again after each reload.
         private static void Scan()

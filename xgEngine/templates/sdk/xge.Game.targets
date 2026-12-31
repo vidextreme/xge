@@ -31,7 +31,7 @@
   <!-- Warns about functions of Parallel dispatch groups that write static fields or other components. -->
   <ItemGroup Condition="Exists('$(XgeSdkDir)analyzers\xgScriptAnalyzer.dll')">
     <Analyzer Include="$(XgeSdkDir)analyzers\xgScriptAnalyzer.dll" />
-    <AdditionalFiles Include="ProjectSettings\Dispatch.json" Condition="Exists('$(MSBuildProjectDirectory)\ProjectSettings\Dispatch.json')" />
+    <AdditionalFiles Include="Assets\**\*.xgx" />
   </ItemGroup>
 
   <Target Name="XgeCheckSdk" BeforeTargets="ResolveAssemblyReferences">

@@ -1,0 +1,6256 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "5d0c1f7be4a84c0ea3b26f91d7c85e10",
+    "tags": [
+      "dispatch",
+      "gameplay"
+    ],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "b81f6a30c95d4e72a4e07c1d52f3986b"
+      }
+    ],
+    "names": {
+      "351eef0de6f0591bbd506760fb22ef19": "Assets/Materials/Toy Room/Night.xcm",
+      "3b8b0787c067553488a32a82299f6ebb": "Assets/Materials/Toy Room/Sky.xcm",
+      "48963df515185b2eb80f7854cc4aab6b": "Assets/Materials/Toy Room/Wood.xcm",
+      "4b7e02d9c1f34f0c9a5d38e6b27c1f04": "Assets/Materials/Toy Room/Pigeon Grey.xcm",
+      "5f01602b487f5c588f98a8fb9870da17": "Assets/Materials/Toy Room/Mint.xcm",
+      "639c22a7b69b47f9877370027fa658ab": "Assets/Controls/Ball.xck",
+      "6819e9cd7182585f8177c77206c61c4a": "Assets/Materials/Toy Room/Grape.xcm",
+      "6a3838e0c7ed5cb186e120ff82331fca": "Assets/Materials/Toy Room/Sunny.xcm",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcv",
+      "85ca7ec7f4f15eeaab18bf3d29d68b1e": "Assets/Materials/Toy Room/Tangerine.xcm",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcv",
+      "93402cdf4dbc5838b22bb94675a0b0c4": "Assets/Materials/Toy Room/Coral.xcm",
+      "97328d7ebc56521ea6429255b68d8416": "Assets/Materials/Toy Room/Charcoal.xcm",
+      "9f17106f433157b391f5d7a4fb60808a": "Assets/Sounds/Ball/Fall.wav",
+      "b8bcbcf1a87f538e8b9cdbcb2f5576ca": "Assets/Materials/Toy Room/White.xcm",
+      "c8315eb64e7d549e81044e3e48014ddd": "Assets/Materials/Toy Room/Cream.xcm",
+      "cc9b2012e7985af489e1ba4d4edd010c": "Assets/Materials/Toy Room/Frost.xcm",
+      "e0b7425cd1934f8ea65d3c7f98210ab4": "Assets/Dispatch/PigeonSquare.xgx",
+      "f411184dda8a4b5fb150e356aae5a9cd": "Assets/Moods/KatamariDemoSee.xcl",
+      "fbefc4742c32506babbeeec36537dc26": "Assets/Sounds/Ball/Roll.wav"
+    }
+  },
+  "groups": [
+    {
+      "id": "56dbbceb5989405095ab2e29b7910de5",
+      "name": "Square",
+      "parent": null
+    },
+    {
+      "id": "0981529bf7f84e30a64f59810be35a9f",
+      "name": "Fountain",
+      "parent": null
+    },
+    {
+      "id": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "name": "Houses",
+      "parent": null
+    },
+    {
+      "id": "a9ba28a58eaa4458931f88f5eb1ef86b",
+      "name": "Play",
+      "parent": null
+    }
+  ],
+  "settings": {
+    "mood": "f411184dda8a4b5fb150e356aae5a9cd",
+    "dispatchGraph": "e0b7425cd1934f8ea65d3c7f98210ab4"
+  },
+  "actors": [
+    {
+      "id": "afcd028536c84d70b54d8a320ad7f3ba",
+      "name": "Ground",
+      "parent": null,
+      "group": "56dbbceb5989405095ab2e29b7910de5",
+      "transform": {
+        "position": [
+          0,
+          -0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          84,
+          1,
+          84
+        ]
+      },
+      "components": [
+        {
+          "id": "297f7ec6cb504d8b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14425415218538304670,
+                    "Lo": 9296641560202530269
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "230f2c3cebac4eef",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "94db0bc0f97343e584a7a4f34213934b",
+      "name": "Wall 1",
+      "parent": null,
+      "group": "56dbbceb5989405095ab2e29b7910de5",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          38.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          77.6,
+          0.7,
+          0.6
+        ]
+      },
+      "components": [
+        {
+          "id": "74845e314d6d4ed4",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "6da57798f9714862",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 8,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 3.5,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "369c83a045fc47b1a0dc7ecc274d34c1",
+      "name": "Wall 2",
+      "parent": null,
+      "group": "56dbbceb5989405095ab2e29b7910de5",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          -38.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          77.6,
+          0.7,
+          0.6
+        ]
+      },
+      "components": [
+        {
+          "id": "b725db5fb1814d02",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "d6d25246a49945ac",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 8,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 3.5,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3b71d69f8a6a4ddcbd6b1b90ecca7c05",
+      "name": "Wall 3",
+      "parent": null,
+      "group": "56dbbceb5989405095ab2e29b7910de5",
+      "transform": {
+        "position": [
+          38.5,
+          0.35,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.6,
+          0.7,
+          77.6
+        ]
+      },
+      "components": [
+        {
+          "id": "00378137211a413f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "ada6e1669602482b",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 8,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 3.5,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a216f3b1e4e446f998fbbc367de07b30",
+      "name": "Wall 4",
+      "parent": null,
+      "group": "56dbbceb5989405095ab2e29b7910de5",
+      "transform": {
+        "position": [
+          -38.5,
+          0.35,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.6,
+          0.7,
+          77.6
+        ]
+      },
+      "components": [
+        {
+          "id": "8ea8c3316d2a46a4",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "a0711694f104425d",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 8,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 3.5,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bc9987ebdb9b432bb54699e6ec03c974",
+      "name": "Basin 1",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          5.4,
+          0.7,
+          5.4
+        ]
+      },
+      "components": [
+        {
+          "id": "9e57aa4d7932413b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14743413070694472436,
+                    "Lo": 9935427094154379532
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "97767cf669c14b10",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fdec9108a9bc48dc823f8e866b800ea5",
+      "name": "Water 1",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          0.4,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          4.6,
+          0.7,
+          4.6
+        ]
+      },
+      "components": [
+        {
+          "id": "98d2c98db2a44b62",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 4290531349630506292,
+                    "Lo": 9845759948894465723
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "62802d45c45d4ff3a9dab622e132df96",
+      "name": "Basin 2",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          0.35,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.382683,
+          -0.0,
+          0.92388
+        ],
+        "scale": [
+          5.4,
+          0.7,
+          5.4
+        ]
+      },
+      "components": [
+        {
+          "id": "f64fedde7daf450d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14743413070694472436,
+                    "Lo": 9935427094154379532
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "ed6eb17e03494f1a",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "880cc3504ef04c6d9ebe9f28f6c40def",
+      "name": "Water 2",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          0.4,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.382683,
+          -0.0,
+          0.92388
+        ],
+        "scale": [
+          4.6,
+          0.7,
+          4.6
+        ]
+      },
+      "components": [
+        {
+          "id": "06b135e48bd64d43",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 4290531349630506292,
+                    "Lo": 9845759948894465723
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "022f97ed6351449f86c753ae3cea2cbe",
+      "name": "Pillar",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          1.6,
+          0
+        ],
+        "rotation": [
+          0.0,
+          0.382683,
+          -0.0,
+          0.92388
+        ],
+        "scale": [
+          0.7,
+          2.4,
+          0.7
+        ]
+      },
+      "components": [
+        {
+          "id": "9e31edeaeb884628",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14743413070694472436,
+                    "Lo": 9935427094154379532
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "a7794c6127384aa6",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Box"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aba77e44945f4125861567132a5f6bae",
+      "name": "Bowl",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          2.7,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          2.4,
+          0.6,
+          2.4
+        ]
+      },
+      "components": [
+        {
+          "id": "154f144ac8e84156",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14743413070694472436,
+                    "Lo": 9935427094154379532
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9a9145a8e14d45f4bdf7df34c55de4de",
+      "name": "Top",
+      "parent": null,
+      "group": "0981529bf7f84e30a64f59810be35a9f",
+      "transform": {
+        "position": [
+          0,
+          3.2,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ]
+      },
+      "components": [
+        {
+          "id": "e9a7c0a5a1a14148",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 4290531349630506292,
+                    "Lo": 9845759948894465723
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "77c6231f95fd44389f9d3f20d7f8db78",
+      "name": "House 1",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -34.0,
+          1.9908,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8,
+          3.98,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "c1b9a81741244817",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4f11400e1b3f42aa9465e9e44e55cea0",
+      "name": "Roof 1",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -34.0,
+          3.9816,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "fbd8775b5e6045d0",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "312cc061709e4470b2a18b7cf45719de",
+      "name": "House 2",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -25.4,
+          1.7124,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8,
+          3.42,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "17c51a113aaf4ac6",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ed89ae8dd9e44ca785a3770764429132",
+      "name": "Roof 2",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -25.4,
+          3.4249,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "a887fce209204b5e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "87902778e82041d1adc7211bcd7cd45d",
+      "name": "House 3",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -15.8,
+          2.0322,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          4.06,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "6bdbf7ecb9a24f46",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9640657349613018858,
+                    "Lo": 12328814249342569246
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "df03b8190fe74bcc96e7bbae62c10e07",
+      "name": "Roof 3",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -15.8,
+          4.0643,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "18af701866ae4160",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9fdf1d2a62ae40eabc858845425bfd5a",
+      "name": "House 4",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -6.7,
+          2.007,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          7,
+          4.01,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "4701d966eca94de6",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "080988a1cde04de1ac8e7fb2bbafcc45",
+      "name": "Roof 4",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -6.7,
+          4.014,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "d1f257b74bb7470a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "22d43e0f342d41dfa6e24e054cf42d1e",
+      "name": "House 5",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          2.4,
+          1.5742,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          3.15,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "49b02fbf1bed450e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9baba5ae8ab04699b74c324a923a34fc",
+      "name": "Roof 5",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          2.4,
+          3.1484,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "fd6ad1a569db4f4c",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "93da5bdbed5144f4bb8f99a08d79ac7e",
+      "name": "House 6",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          12.0,
+          1.4897,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8,
+          2.98,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "1ad245e36fba42a3",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d3de0abe24404d0d8eb497eb35591ec0",
+      "name": "Roof 6",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          12.0,
+          2.9794,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "8367da9d52cd4ac9",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bc11d28847ba42219e8fac27791c077c",
+      "name": "House 7",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          21.6,
+          1.9262,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          3.85,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "4b053ef316a54951",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b5bfbf3738f84438814168fbabfb5a8f",
+      "name": "Roof 7",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          21.6,
+          3.8524,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "6fd43687c92e4fd4",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "04fff3b82dc84c4198788421ce7b8025",
+      "name": "House 8",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          32.2,
+          1.7464,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          3.49,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "e8592256e1cf4d14",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3650bb7750834a01a3f9a971e7341e9a",
+      "name": "Roof 8",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          32.2,
+          3.4928,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "d38660c055424605",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6f5085da0c69486dabc8bda7415c27d7",
+      "name": "House 9",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          41.8,
+          1.5399,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8,
+          3.08,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "162c8c2e9dce4f30",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9640657349613018858,
+                    "Lo": 12328814249342569246
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d98466ad71e540fe88aa4b3ea2b700af",
+      "name": "Roof 9",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          41.8,
+          3.0798,
+          44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "3346d788d0374257",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "81808fa114b04a4dae4f1d6e0daa8a24",
+      "name": "House 10",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          2.3351,
+          -34.0
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          8,
+          4.67,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "042c865f8ab24214",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ae54878548d743d08ed3dd05e07484e4",
+      "name": "Roof 10",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          4.6701,
+          -34.0
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "901df7204ada45d2",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "12748ce0421041c793397bbd6e9e17c7",
+      "name": "House 11",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          2.1766,
+          -24.4
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10,
+          4.35,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "de5b02f9ec644848",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e2400c448d7b42d1ae1f02a3901d1d7f",
+      "name": "Roof 11",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          4.3531,
+          -24.4
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "3b93606142534459",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a9283abb1d7d42ae821f28ed5cf25b53",
+      "name": "House 12",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          1.4492,
+          -15.3
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          2.9,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "3871fa339f664c1c",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "50585fe3ac48415aaa9bbef86b19833a",
+      "name": "Roof 12",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          2.8985,
+          -15.3
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "1ca2556df6364df9",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "56225a0376654ccfafb98ef2008bae6a",
+      "name": "House 13",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          1.6266,
+          -7.7
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          3.25,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "0b351a9eaf964905",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3a0956f09282488292fe4f36215f7c9f",
+      "name": "Roof 13",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          3.2532,
+          -7.7
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "835420a8b5b74b54",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f373d8ce626646bfa9ef728a358988a2",
+      "name": "House 14",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          2.2795,
+          -0.1
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          4.56,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "b403c0ed16ad4100",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aa80a3876ae64eca95528959b2f8e4d0",
+      "name": "Roof 14",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          4.5589,
+          -0.1
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "43ad5a5ecf78498a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "00d5301ac6a04d0e8f4e10141f6a6090",
+      "name": "House 15",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          1.8409,
+          8.5
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          9,
+          3.68,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "7a061d2085ff4953",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9640657349613018858,
+                    "Lo": 12328814249342569246
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c911d177b0f14ddea7f6ebdc58b811ce",
+      "name": "Roof 15",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          3.6819,
+          8.5
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          9.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "1d8135371c8b4d5a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ab58b99962454b64aafd6cecea36cd1d",
+      "name": "House 16",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          2.1427,
+          18.6
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10,
+          4.29,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "617f6ff6daa4402e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d082159d82e54d0f9107a5421ee8943b",
+      "name": "Roof 16",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          4.2853,
+          18.6
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "0bb562be65234b0b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "56a213e2e0bf47b8bf045dd66fd85189",
+      "name": "House 17",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          1.7437,
+          29.2
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10,
+          3.49,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "52009bd9957d490d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "158263225f134a4bbdc7a8c7fc83b072",
+      "name": "Roof 17",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          3.4874,
+          29.2
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "df30fb297c6e4d9b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9de11a57c40a4ce0a82bead11b6c3306",
+      "name": "House 18",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          2.4551,
+          39.8
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10,
+          4.91,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "90adb124ccda46b1",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0ee43e24d63c49a3848e307f8c117849",
+      "name": "Roof 18",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          44,
+          4.9102,
+          39.8
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "5028e3f0786445cc",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "513ad6d202334276acc29d19b19be3f8",
+      "name": "House 19",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -34.0,
+          2.3486,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8,
+          4.7,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "61374da7f0584270",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d098116fa71643828dcb4e93c04de7e6",
+      "name": "Roof 19",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -34.0,
+          4.6972,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "d6bdab6427f848f5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a6313c39d84148be84b409a25bcf307d",
+      "name": "House 20",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -25.9,
+          1.2949,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          7,
+          2.59,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "d73506d5af7844c2",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dcc970a3eb3e498189d77e1ef8439a43",
+      "name": "Roof 20",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -25.9,
+          2.5897,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "d57a161ee2034864",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4ffea874336747748d3b9454eb19a6d0",
+      "name": "House 21",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -16.8,
+          1.5212,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          3.04,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "5c7d31fe7ea14d2b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9640657349613018858,
+                    "Lo": 12328814249342569246
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1328ea1472d54d72aaa8e3c69a4aeb81",
+      "name": "Roof 21",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -16.8,
+          3.0425,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "d18588ef2c5a40f5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ec545c08c28b4abc87aaea320e7b2ad2",
+      "name": "House 22",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -6.2,
+          2.2237,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          4.45,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "d33a8388bb0a4d26",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f9c6bd45fd774adfbc7d53344a3918a1",
+      "name": "Roof 22",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -6.2,
+          4.4474,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "2f5f43115ca74080",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "063d38610c6648269bebcfc1dc4a06dd",
+      "name": "House 23",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          3.9,
+          1.7764,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          9,
+          3.55,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "0c09c2c4604c4e65",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ba46e5841cbb4c4ca3663ea94d453df4",
+      "name": "Roof 23",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          3.9,
+          3.5529,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          9.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "40af410d19794c6e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b5be6a9ae6714f5cb004513ebaaf5d81",
+      "name": "House 24",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          14.0,
+          1.9675,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          3.94,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "8bc0337731ce4baa",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8b2e8ea692ab452c9907373e9e96b688",
+      "name": "Roof 24",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          14.0,
+          3.9351,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "7d518eff2b7e4e56",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7c6cc47431124f8191bad7ca6fe7c3fc",
+      "name": "House 25",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          24.6,
+          1.9803,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10,
+          3.96,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "7eabe61ae6e649c2",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3a167d0b0625432fa506eab87313feb7",
+      "name": "Roof 25",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          24.6,
+          3.9606,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "8427f30450e644d2",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7c058cd17d44443a88c726c9bd8e7fdc",
+      "name": "House 26",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          34.7,
+          2.1025,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          9,
+          4.2,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "64e64bb44f0b42ad",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e11a82df4fad498a88faac8b169cc039",
+      "name": "Roof 26",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          34.7,
+          4.205,
+          -44
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          -0.0,
+          1.0
+        ],
+        "scale": [
+          9.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "830b85cdd0864982",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c923a347680d4e29bc71f249ef6006a8",
+      "name": "House 27",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          2.3205,
+          -34.5
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          4.64,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "0a50236a2b034b82",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9640657349613018858,
+                    "Lo": 12328814249342569246
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6c7ec60ec4e34e9da063d928f531f3b2",
+      "name": "Roof 27",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          4.641,
+          -34.5
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "f77fdd247d1947dc",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "29300406e2e44320b772c0f107c3561f",
+      "name": "House 28",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          2.1233,
+          -26.4
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          8,
+          4.25,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "2b0cfe9edde148db",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a1f30c02531b4244a417f500c2205bd0",
+      "name": "Roof 28",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          4.2465,
+          -26.4
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "39a202e52bb34580",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e10f0222c17348a2b9ba8dd6792c16b9",
+      "name": "House 29",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          2.4558,
+          -17.3
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          9,
+          4.91,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "f480231c6fcc479d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "815b00b2c00c4ea79f82575a1c9ec757",
+      "name": "Roof 29",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          4.9116,
+          -17.3
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          9.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "363328bfbcf34be5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c4586fc8fa7f4bfb919f042aba83e61a",
+      "name": "House 30",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          2.1423,
+          -8.7
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          4.28,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "281c943e4204442e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ce133b1e06a64759b4321f4931f10ff9",
+      "name": "Roof 30",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          4.2845,
+          -8.7
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "95f92cc936a74e54",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ef2363ee39d34195885f133cfba7e5a8",
+      "name": "House 31",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          2.0412,
+          -0.6
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          8,
+          4.08,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "3d73d4becb9740fb",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7653930104794209457,
+                    "Lo": 9719085752615378890
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7187dc600965434dba6a5b7998c1d067",
+      "name": "Roof 31",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          4.0824,
+          -0.6
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          8.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "3fe92379f4c94159",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5a964a37e2b348dbb5d297ca7514deaf",
+      "name": "House 32",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          1.6062,
+          8.5
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          9,
+          3.21,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "247253a882ba4bc5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d9d748593bbe4c1cab574f735fc62479",
+      "name": "Roof 32",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          3.2124,
+          8.5
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          9.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "c949476b31984255",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d6f43b11433f4c3484c42f279bdca230",
+      "name": "House 33",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          1.8525,
+          17.1
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          3.71,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "3e987549e1744911",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 9640657349613018858,
+                    "Lo": 12328814249342569246
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "62a24a49020241e3893e055fecaba421",
+      "name": "Roof 33",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          3.705,
+          17.1
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "45201b9ab86146ab",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7f6d4e5fcab64f7f8c54f518a40d0c63",
+      "name": "House 34",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          1.3606,
+          26.2
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10,
+          2.72,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "2690693fd24a4e96",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b52c187827324b0db4cd8f8568580ed9",
+      "name": "Roof 34",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          2.7213,
+          26.2
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          10.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "b73cdf2e09814074",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5230436140067609390,
+                    "Lo": 13262951733229431659
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cb69c6b26acd4f168fad570b749aae8f",
+      "name": "House 35",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          1.7631,
+          35.3
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7,
+          3.53,
+          7
+        ]
+      },
+      "components": [
+        {
+          "id": "4274d62bd79b4e30",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2bfa550427c481db3c831082837cda1",
+      "name": "Roof 35",
+      "parent": null,
+      "group": "ebd5fb0d7d4b4e2baac27168bec45c43",
+      "transform": {
+        "position": [
+          -44,
+          3.5262,
+          35.3
+        ],
+        "rotation": [
+          0.0,
+          0.707107,
+          -0.0,
+          0.707107
+        ],
+        "scale": [
+          7.5,
+          0.8,
+          7.6
+        ]
+      },
+      "components": [
+        {
+          "id": "2248a2b89e4e4306",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 3827759576299624731,
+                    "Lo": 13641516937533124377
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5b6ca8c0b117456999a2fac2dba98aa3",
+      "name": "Sunlight",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          30,
+          0
+        ],
+        "rotation": [
+          0.418082,
+          -0.270273,
+          0.131821,
+          0.857195
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "7a15797aec684728",
+          "type": "xg.Light, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Type": {
+                "type": "xg.LightType",
+                "value": "Directional"
+              },
+              "Flags": {
+                "type": "xg.LightFlags",
+                "value": "CastShadows"
+              },
+              "Intensity": {
+                "type": "System.Single",
+                "value": 1.15
+              },
+              "Range": {
+                "type": "System.Single",
+                "value": 10
+              },
+              "Color": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 1,
+                  "g": 0.94,
+                  "b": 0.82,
+                  "a": 1
+                }
+              },
+              "SpotAngle": {
+                "type": "System.Single",
+                "value": 45
+              },
+              "InnerSpotAngle": {
+                "type": "System.Single",
+                "value": 30
+              },
+              "ShadowProjection": {
+                "type": "xg.ShadowProjection",
+                "value": "CubeMap"
+              },
+              "SourceAngle": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "SourceRadius": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "ShadowDistance": {
+                "type": "System.Single",
+                "value": 70
+              },
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "ShadowCascades": {
+                "type": "System.UInt32",
+                "value": 4
+              },
+              "ShadowCascadeSplits": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0.1297287,
+                  "y": 0.27236068,
+                  "z": 0.48073712
+                }
+              },
+              "ShadowBias": {
+                "type": "System.Single",
+                "value": 0.0005
+              },
+              "ShadowNormalBias": {
+                "type": "System.Single",
+                "value": 0.02
+              }
+            }
+          ]
+        }
+      ],
+      "group": "a9ba28a58eaa4458931f88f5eb1ef86b"
+    },
+    {
+      "id": "bb1065d8f0404d859f02fc49ebcf6dd3",
+      "name": "Ball",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          0.8,
+          -20
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1.6,
+          1.6,
+          1.6
+        ]
+      },
+      "components": [
+        {
+          "id": "3d7c18b244584e10",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "9e91a914f73f461e",
+          "type": "xg.ColliderShape, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Shape": {
+                "type": "xg.ColliderPrimitive",
+                "value": "Sphere"
+              },
+              "Size": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 1,
+                  "y": 1,
+                  "z": 1
+                }
+              },
+              "Radius": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "Height": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "Center": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Rotation": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              },
+              "Layer": {
+                "type": "System.UInt32",
+                "value": 1
+              },
+              "Flags": {
+                "type": "xg.ColliderFlags",
+                "value": "None"
+              }
+            }
+          ]
+        },
+        {
+          "id": "9605eec45b814eea",
+          "type": "xg.RigidBody, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "MotionType": {
+                "type": "xg.PhysicsMotionType",
+                "value": "Dynamic"
+              },
+              "Flags": {
+                "type": "xg.RigidBodyFlags",
+                "value": "None"
+              },
+              "Mass": {
+                "type": "System.Single",
+                "value": 2
+              },
+              "LinearDamping": {
+                "type": "System.Single",
+                "value": 0.05
+              },
+              "AngularDamping": {
+                "type": "System.Single",
+                "value": 0.4
+              },
+              "GravityFactor": {
+                "type": "System.Single",
+                "value": 1
+              }
+            }
+          ]
+        },
+        {
+          "id": "d564d64eafcc42f4",
+          "type": "xg.AudioSource, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Event": {
+                "type": "xg.AudioEvent",
+                "value": {
+                  "Guid": {
+                    "Hi": 18153944626190504043,
+                    "Lo": 12375591349044894758
+                  }
+                }
+              },
+              "Volume": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Pitch": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "SpatialBlend": {
+                "type": "System.Single",
+                "value": 0.3
+              },
+              "Priority": {
+                "type": "System.UInt32",
+                "value": 128
+              },
+              "MinDistance": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "MaxDistance": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "SourceRadius": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "Flags": {
+                "type": "xg.AudioSourceFlags",
+                "value": "PlayOnStart"
+              },
+              "ConeInnerAngle": {
+                "type": "System.Single",
+                "value": 360
+              },
+              "ConeOuterAngle": {
+                "type": "System.Single",
+                "value": 360
+              },
+              "ConeOuterVolume": {
+                "type": "System.Single",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "908f433cd3bf4e78",
+          "type": "SampleGame.RollingBall, SampleGame.CoreCLR",
+          "fields": {
+            "Controls": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 7177650009840240633,
+                  "Lo": 9760267973475850411
+                }
+              }
+            },
+            "Acceleration": {
+              "type": "System.Single",
+              "value": 7
+            },
+            "AirAcceleration": {
+              "type": "System.Single",
+              "value": 2.5
+            },
+            "MaxSpeed": {
+              "type": "System.Single",
+              "value": 8
+            },
+            "RespawnSound": {
+              "type": "xg.AudioEvent",
+              "value": {
+                "Guid": {
+                  "Hi": 11463649446549608371,
+                  "Lo": 10517549608385675402
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "3adaa35af04d4369",
+          "type": "SampleGame.IdleRoll, SampleGame.CoreCLR",
+          "fields": {
+            "Wait": {
+              "type": "System.Single",
+              "value": 3
+            },
+            "Range": {
+              "type": "System.Single",
+              "value": 29
+            },
+            "Speed": {
+              "type": "System.Single",
+              "value": 6
+            }
+          }
+        }
+      ],
+      "group": "a9ba28a58eaa4458931f88f5eb1ef86b"
+    },
+    {
+      "id": "70aca680928d4da98d0fb7a15525d411",
+      "name": "Main Camera",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          6,
+          -29
+        ],
+        "rotation": [
+          0.207912,
+          0,
+          0,
+          0.978148
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "db0ab44fbe2e4cd6",
+          "type": "xg.Camera, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "Main, ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Perspective"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 5
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.5,
+                  "g": 0.7,
+                  "b": 0.92,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "GameView"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "47a9f72b442f4a67",
+          "type": "xg.AudioListener, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "fb40a47cc2514961",
+          "type": "SampleGame.BallCamera, SampleGame.CoreCLR",
+          "fields": {
+            "Target": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "bb1065d8f0404d859f02fc49ebcf6dd3"
+              }
+            },
+            "Controls": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 7177650009840240633,
+                  "Lo": 9760267973475850411
+                }
+              }
+            },
+            "Distance": {
+              "type": "System.Single",
+              "value": 6
+            },
+            "DistancePerRadius": {
+              "type": "System.Single",
+              "value": 3
+            },
+            "Pitch": {
+              "type": "System.Single",
+              "value": 26
+            },
+            "Yaw": {
+              "type": "System.Single",
+              "value": 0
+            },
+            "TurnSpeed": {
+              "type": "System.Single",
+              "value": 130
+            },
+            "MouseSpeed": {
+              "type": "System.Single",
+              "value": 0.2
+            },
+            "FollowSpeed": {
+              "type": "System.Single",
+              "value": 70
+            }
+          }
+        }
+      ],
+      "group": "a9ba28a58eaa4458931f88f5eb1ef86b"
+    },
+    {
+      "id": "a857b9d16ef041d086805c77f2aa71d4",
+      "name": "Flock",
+      "parent": null,
+      "group": "a9ba28a58eaa4458931f88f5eb1ef86b",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "baf610413023421b",
+          "type": "SampleGame.Flock, SampleGame.CoreCLR",
+          "fields": {
+            "Ball": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "bb1065d8f0404d859f02fc49ebcf6dd3"
+              }
+            },
+            "Count": {
+              "type": "System.Int32",
+              "value": 15000
+            },
+            "HalfSize": {
+              "type": "System.Single",
+              "value": 36
+            },
+            "FountainRadius": {
+              "type": "System.Single",
+              "value": 4.2
+            },
+            "ScareDistance": {
+              "type": "System.Single",
+              "value": 5
+            },
+            "Mesh": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 7984207658456467442,
+                  "Lo": 12726835115690630591
+                }
+              }
+            },
+            "Dark": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 5439788534195244812,
+                  "Lo": 11123109218163105540
+                }
+              }
+            },
+            "Light": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 13311722344700400526,
+                  "Lo": 10060157333357819594
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "aa19c333d65e407cbc0e169a6ff8fb3b",
+      "name": "Scare Ring",
+      "parent": null,
+      "group": "a9ba28a58eaa4458931f88f5eb1ef86b",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -20
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "205c6301f43747ce",
+          "type": "SampleGame.ScareRing, SampleGame.CoreCLR",
+          "fields": {
+            "Ball": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "bb1065d8f0404d859f02fc49ebcf6dd3"
+              }
+            },
+            "Flock": {
+              "type": "xg.ComponentRef`1[[SampleGame.Flock, SampleGame.CoreCLR, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "a857b9d16ef041d086805c77f2aa71d4"
+              }
+            },
+            "Blocks": {
+              "type": "System.Int32",
+              "value": 40
+            },
+            "Mesh": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 10403458081711736067,
+                  "Lo": 10748694332823362468
+                }
+              }
+            },
+            "Material": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 9640657349613018858,
+                  "Lo": 12328814249342569246
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

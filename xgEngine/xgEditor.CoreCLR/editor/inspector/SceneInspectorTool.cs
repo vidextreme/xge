@@ -15,11 +15,12 @@ namespace xgEditor.CoreCLR
         public MoodCardsState Cards { get; } = new();
         public AssetPicker Pipeline { get; } = new();
         public AssetPicker Mood { get; } = new();
+        public AssetPicker Graph { get; } = new();
     }
 
-    // The scene selected in the Hierarchy: its Scene Settings (pipeline and mood) and the mood itself, in the same vertical
+    // The scene selected in the Hierarchy: its Scene Settings (pipeline, mood and Dispatch Graph) and the mood itself, in the same vertical
     // tabs as a mood asset. A locked scene's settings are read-only; the mood is a file of its own and stays editable.
-    [InspectorTool("Scene", Icon = "Scene", Priority = 985, Tooltip = "The pipeline and mood of the selected scene")]
+    [InspectorTool("Scene", Icon = "Scene", Priority = 985, Tooltip = "The pipeline, mood and Dispatch Graph of the selected scene")]
     public sealed class SceneInspectorTool : IInspectorTool
     {
         public ToolUsability OnSelectItems(object[] selection) =>
@@ -64,6 +65,8 @@ namespace xgEditor.CoreCLR
             {
                 DrawRendering(view, scene, readOnly);
                 Gui.Space(2.0f);
+                DrawDispatch(view, scene, readOnly);
+                Gui.Space(2.0f);
                 DrawWhenAdded(scene, readOnly);
                 Gui.Space(2.0f);
             }
@@ -77,6 +80,8 @@ namespace xgEditor.CoreCLR
             using var card = Gui.Card("##scene_rendering", "Rendering", Icon.Effects, null, AssetIndex.PipelineColor);
             using (Gui.Disabled(readOnly))
             {
+                view.Pipeline.NoneLabel = PipelineRuntime.ProjectGamePipeline is { Length: > 0 } projectPipeline ? $"None ({AssetBrowser.NameOf(projectPipeline)})" : "None";
+                view.Mood.NoneLabel = PipelineRuntime.ProjectMood is { Length: > 0 } projectMood ? $"None ({AssetBrowser.NameOf(projectMood)})" : "None";
                 string pipeline = scene.Settings.Pipeline;
                 if (view.Pipeline.Field("scene_pipeline", "Pipeline", "pipeline", ref pipeline))
                     SceneManager.EditSettings(scene, s => s.Pipeline = pipeline);
@@ -90,6 +95,31 @@ namespace xgEditor.CoreCLR
                 Gui.Label("Stop play mode to change these.");
         }
 
+        private static void DrawDispatch(SceneSettingsViewState view, EditorScene scene, bool readOnly)
+        {
+            using var card = Gui.Card("##scene_dispatch", "Dispatch Graph", Icon.Graph, null, AssetIndex.DispatchGraphColor);
+            string graph = scene.Settings.DispatchGraph;
+            using (Gui.Disabled(readOnly))
+            {
+                view.Graph.NoneLabel = DispatchGraphs.NoneLabel;
+                if (view.Graph.Field("scene_graph", "Dispatch Graph", "dispatchgraph", ref graph))
+                    SceneManager.EditSettings(scene, s => s.DispatchGraph = graph);
+                Gui.Tooltip("The order functions run in while this scene is in use. It replaces the project's graph (none = the project's)");
+            }
+            string shown = graph.Length > 0 ? graph : DispatchGraphs.Default;
+            float width = MathF.Max(Gui.AvailableSize.x, 120.0f), half = width * 0.5f;
+            using (var row = Gui.Canvas("##scene_graph_buttons", new Vector2(width, 24.0f)))
+            {
+                if (ToggleButton.Draw(row.Draw, "##open", Rect.FromXYWH(1.0f, 0.0f, half - 2.0f, 22.0f), Icon.Graph, null, "Open", null, "Show it in the Dispatch Graph panel", false, shown.Length > 0, ToggleDot.None).Clicked())
+                    DispatchGraphPanel.OpenGuid(shown);
+                if (ToggleButton.Draw(row.Draw, "##new", Rect.FromXYWH(half + 1.0f, 0.0f, half - 2.0f, 22.0f), Icon.Plus, null, "New...", null, "Make a graph and use it in this scene", false, !readOnly, ToggleDot.None).Clicked())
+                    AssetCreate.DispatchGraphFor(DispatchGraphPanel.FolderFor(scene), scene.Name, path => DispatchGraphPanel.UseNew(scene, path));
+            }
+            string used = DispatchGraphs.InUse is { Length: > 0 } inUse ? AssetBrowser.NameOf(inUse) : "none, everything runs in Default";
+            string? waiting = DispatchGraphs.WaitingReason(scene);
+            KitGui.WrappedLabel($"Dispatch Graph in use: {used}{(waiting is null ? string.Empty : $" ({waiting})")}");
+        }
+
         // How the scene competes with others that are loaded with it.
         private static void DrawWhenAdded(EditorScene scene, bool readOnly)
         {
@@ -98,8 +128,8 @@ namespace xgEditor.CoreCLR
             {
                 bool retain = scene.Settings.Behavior == SceneBehavior.RetainCurrent;
                 if (KitGui.ChoiceRow("scene_behavior", "Behavior", KitGui.LabelWidth(Gui.AvailableSize.x), ref retain,
-                        ("Override", "Its pipeline and mood take over when it loads next to other scenes", true),
-                        ("Retain Current", "The scene in use stays; this one is used only while no Override scene is loaded", true)))
+                        ("Override", "Its pipeline, mood and Dispatch Graph take over when it loads next to other scenes", true),
+                        ("Retain Current", "What is in use stays; this scene counts only while no Override scene is loaded", true)))
                     SceneManager.EditSettings(scene, s => s.Behavior = retain ? SceneBehavior.RetainCurrent : SceneBehavior.Override);
                 int priority = scene.Settings.Priority;
                 if (Gui.Field("Priority", ref priority))

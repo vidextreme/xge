@@ -80,6 +80,12 @@ XG_MODULE_EXPORT const int32_t* XG_DispatchGetInFlight(xg::ScriptEngine* engine,
     return graph ? graph->GetInFlight() : nullptr;
 }
 
+XG_MODULE_EXPORT const uint32_t* XG_DispatchGetRevision(xg::ScriptEngine* engine, uint32_t moduleId)
+{
+    const xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph ? graph->GetRevision() : nullptr;
+}
+
 XG_MODULE_EXPORT void XG_DispatchSync(xg::ScriptEngine* engine, uint32_t moduleId)
 {
     if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
@@ -124,10 +130,56 @@ XG_MODULE_EXPORT bool XG_DispatchGetRace(xg::ScriptEngine* engine, uint32_t modu
     return graph && graph->GetRace(index, function, text);
 }
 
-// sizeof of the structs that cross to C#: group, step, context, module, group info, step info.
+XG_MODULE_EXPORT void XG_DispatchSetProjectGraph(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* asset)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->SetProjectGraph(asset);
+}
+
+XG_MODULE_EXPORT void XG_DispatchSetSceneGraphs(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t ownerModule, const xg::DispatchSceneGraph* scenes, uint32_t count)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->SetSceneGraphs(ownerModule, scenes, count);
+}
+
+XG_MODULE_EXPORT void XG_DispatchAddSceneGraph(xg::ScriptEngine* engine, uint32_t moduleId, const xg::DispatchSceneGraph* scene)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->AddSceneGraph(moduleId, scene);
+}
+
+XG_MODULE_EXPORT void XG_DispatchRemoveSceneGraph(xg::ScriptEngine* engine, uint32_t moduleId, uint32_t scene)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->RemoveSceneGraph(moduleId, scene);
+}
+
+XG_MODULE_EXPORT bool XG_DispatchSetGraphDraft(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* asset, const char* name, const xg::DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize)
+{
+    xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    return graph && graph->SetGraphDraft(asset, name, groups, count, error, errorSize);
+}
+
+XG_MODULE_EXPORT void XG_DispatchDropGraphDraft(xg::ScriptEngine* engine, uint32_t moduleId, const xg::ResourceGUID* asset)
+{
+    if (xg::DispatchGraph* graph = GraphOf(engine, moduleId))
+        graph->DropGraphDraft(asset);
+}
+
+XG_MODULE_EXPORT bool XG_DispatchGetGraphInUse(xg::ScriptEngine* engine, uint32_t moduleId, xg::DispatchGraphUse* use)
+{
+    const xg::DispatchGraph* graph = GraphOf(engine, moduleId);
+    if (!graph || !use)
+        return false;
+    graph->GetGraphInUse(use);
+    return true;
+}
+
+// sizeof of the structs that cross to C#: group, step, context, module, group info, step info, scene graph, graph in use.
 XG_MODULE_EXPORT uint32_t XG_DispatchSizeOf(uint32_t which)
 {
     static constexpr uint32_t _sizes[] = { sizeof(xg::DispatchGroupDesc), sizeof(xg::DispatchStepDesc), sizeof(xg::DispatchContext),
-        sizeof(xg::DispatchModuleDesc), sizeof(xg::DispatchGroupInfo), sizeof(xg::DispatchStepInfo) };
+        sizeof(xg::DispatchModuleDesc), sizeof(xg::DispatchGroupInfo), sizeof(xg::DispatchStepInfo), sizeof(xg::DispatchSceneGraph),
+        sizeof(xg::DispatchGraphUse) };
     return which < sizeof(_sizes) / sizeof(_sizes[0]) ? _sizes[which] : 0;
 }

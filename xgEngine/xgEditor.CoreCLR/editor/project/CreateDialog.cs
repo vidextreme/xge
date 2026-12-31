@@ -134,6 +134,15 @@ namespace xgEditor.CoreCLR
             Prompt(AssetKind.Mood, source is null ? "Create Mood" : "Duplicate Mood", folder, name, xg.editor.MoodAsset.Extension,
                 (target, file) => AssetTemplates.CreateMood(target, file, source), created, select: false);
 
+        public static void DispatchGraph(string folder) =>
+            Prompt(AssetKind.DispatchGraph, "Create Dispatch Graph", folder, "New Dispatch Graph", xg.editor.DispatchGraphAsset.Extension,
+                (target, file) => AssetTemplates.CreateDispatchGraph(target, file), path => DispatchGraphPanel.OpenGraph(path));
+
+        // A graph for a scene. created gets its path; the selection stays.
+        public static void DispatchGraphFor(string folder, string name, Action<string> created) =>
+            Prompt(AssetKind.DispatchGraph, "Create Dispatch Graph", folder, name, xg.editor.DispatchGraphAsset.Extension,
+                (target, file) => AssetTemplates.CreateDispatchGraph(target, file), created, select: false);
+
         public static void PhysicsMaterial(string folder) =>
             Prompt(AssetKind.PhysicsMaterial, "Create Physics Material", folder, "New Physics Material", xg.editor.PhysicsMaterialAsset.Extension,
                 AssetTemplates.CreatePhysicsMaterial, path => xg.editor.Selection.Set(new xg.editor.AssetRef(path)));
@@ -197,7 +206,7 @@ namespace xgEditor.CoreCLR
             });
         }
 
-        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|mood|physicsmaterial|controls[=<enum>]|choreograph|scene|folder|model=<path>|group:<name>
+        // Test hook (XG_UI_TEST_CREATE=material|shader|archetype|pipeline|rendertexture|mood|dispatchgraph|physicsmaterial|controls[=<enum>]|choreograph|scene|folder|model=<path>|group:<name>
         // |script[=<option>+<option>...][:<name>[:ok|:cancel]]): opens the prompt at frame 60, types the name at 90, logs at 120 and answers at 150
         // (no answer = stays open). Script options are [ScriptBase] labels or type names ("Component+IDrawGizmos+OnAttached").
         public static void Hook(string spec, int frame)
@@ -214,6 +223,7 @@ namespace xgEditor.CoreCLR
                     case "pipeline": Pipeline(folder); break;
                     case "rendertexture": RenderTexture(folder); break;
                     case "mood": Mood(folder); break;
+                    case "dispatchgraph": DispatchGraph(folder); break;
                     case "physicsmaterial": PhysicsMaterial(folder); break;
                     case "scene": Scene(folder); break;
                     case "choreograph": ChoreoGraph(folder); break;

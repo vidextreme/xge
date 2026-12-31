@@ -94,6 +94,12 @@ namespace xgEditor.CoreCLR
             Validate = nameof(HasProject), Tooltip = "Create a mood (.xcl) that mood zones blend over render feature settings, in the Navigator's folder")]
         public static void CreateMood() => AssetCreate.Mood(NavigatorFolder);
 
+        [ToolButton("Create Dispatch Graph", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Graph), Priority = 43,
+            Validate = nameof(HasProject), Tooltip = "Create a Dispatch Graph (.xgx): the order functions run in, for the project or one scene, in the Navigator's folder")]
+        [ContextMenuButton("Create Dispatch Graph", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Graph), Priority = 43,
+            Validate = nameof(HasProject), Tooltip = "Create a Dispatch Graph (.xgx): the order functions run in, for the project or one scene, in the Navigator's folder")]
+        public static void CreateDispatchGraph() => AssetCreate.DispatchGraph(NavigatorFolder);
+
         [ToolButton("Create Physics Material", OpensUI = true, Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,
             Validate = nameof(HasProject), Tooltip = "Create a physics material (.xcy): friction, bounce and density for colliders, in the Navigator's folder")]
         [ContextMenuButton("Create Physics Material", Sources = "navigator", Category = "Scene", Group = "Assets", Icon = nameof(Icon.Physics), Priority = 40,

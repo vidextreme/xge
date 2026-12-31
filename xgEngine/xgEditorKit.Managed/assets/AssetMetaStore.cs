@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace xg.editor
 {
     // Where an asset's meta lives. Imported sources (".png", ".fbx", ".hlsl") keep it in the ".xmd" next to them;
-    // compositions the editor authors (".xc*" except the binary ".xcn", ".xgp", ".xgg", ".xgo", ".xui" and ".xuw" JSON files) embed it as their top-level "meta" object (guid, tags,
+    // compositions the editor authors (".xc*" except the binary ".xcn", ".xgp", ".xgg", ".xgo", ".xgx", ".xui" and ".xuw" JSON files) embed it as their top-level "meta" object (guid, tags,
     // optional items, names and any other keys), so they're a single file.
     public static class AssetMetaStore
     {
@@ -15,7 +15,7 @@ namespace xg.editor
 
         public static bool IsEmbedded(string path) => Path.GetExtension(path).ToLowerInvariant() is var extension
             && (extension.Length > 3 && extension.StartsWith(".xc", StringComparison.Ordinal) && extension != ".xcn"
-                || extension is ".xgp" or ".xgg" or ".xgo" or ".xui" or ".xuw");
+                || extension is ".xgp" or ".xgg" or ".xgo" or ".xgx" or ".xui" or ".xuw");
 
         // The asset's meta (full path of the asset file). Throws IOException/JsonException when it can't be read.
         public static AssetMeta Read(string assetFull)

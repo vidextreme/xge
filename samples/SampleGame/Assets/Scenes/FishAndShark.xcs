@@ -1,0 +1,6808 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "e92b4d6f17c84b3ca05f86d3c7e1492a",
+    "tags": [
+      "dispatch"
+    ],
+    "items": [
+      {
+        "kind": "scene",
+        "path": "",
+        "guid": "3fa7c0581d9e4b62b7c84e2f95d0a613"
+      }
+    ],
+    "names": {
+      "3b8b0787c067553488a32a82299f6ebb": "Assets/Materials/Toy Room/Sky.xcm",
+      "4b7e02d9c1f34f0c9a5d38e6b27c1f04": "Assets/Materials/Toy Room/Pigeon Grey.xcm",
+      "5f01602b487f5c588f98a8fb9870da17": "Assets/Materials/Toy Room/Mint.xcm",
+      "6819e9cd7182585f8177c77206c61c4a": "Assets/Materials/Toy Room/Grape.xcm",
+      "6a3838e0c7ed5cb186e120ff82331fca": "Assets/Materials/Toy Room/Sunny.xcm",
+      "6ecd9a902f4047f2b09ecd1ba9b51dbf": "engine/meshes/sphere.xcv",
+      "85ca7ec7f4f15eeaab18bf3d29d68b1e": "Assets/Materials/Toy Room/Tangerine.xcm",
+      "8e51b7c40d3a4e6fb2c97f1a60de3852": "Assets/Materials/Toy Room/Shark Grey.xcm",
+      "9060820164184503952b088bf330dba4": "engine/meshes/cube.xcv",
+      "93402cdf4dbc5838b22bb94675a0b0c4": "Assets/Materials/Toy Room/Coral.xcm",
+      "96f1ad3b70e54c28b24ed58c1f6e0793": "Assets/Dispatch/FishAndShark.xgx",
+      "97328d7ebc56521ea6429255b68d8416": "Assets/Materials/Toy Room/Charcoal.xcm",
+      "b8bcbcf1a87f538e8b9cdbcb2f5576ca": "Assets/Materials/Toy Room/White.xcm",
+      "c37f0a91be5d4826a4d1509e6b8f27d3": "Assets/Moods/FishAndShark.xcl",
+      "c8315eb64e7d549e81044e3e48014ddd": "Assets/Materials/Toy Room/Cream.xcm"
+    }
+  },
+  "groups": [
+    {
+      "id": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "name": "Reef",
+      "parent": null
+    },
+    {
+      "id": "3a4e96ab630340489131d28bdc4dba8e",
+      "name": "Shark",
+      "parent": null
+    },
+    {
+      "id": "d78e2aa909a942beb7bee729ab44a99d",
+      "name": "Play",
+      "parent": null
+    }
+  ],
+  "settings": {
+    "mood": "c37f0a91be5d4826a4d1509e6b8f27d3",
+    "dispatchGraph": "96f1ad3b70e54c28b24ed58c1f6e0793"
+  },
+  "actors": [
+    {
+      "id": "b0613fcb5baf43dd9873d195b6245487",
+      "name": "Sand",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          0,
+          -0.5,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          500,
+          1,
+          500
+        ]
+      },
+      "components": [
+        {
+          "id": "9df0da7aab2c49a3",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 14425415218538304670,
+                    "Lo": 9296641560202530269
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b497c1869cef4821b71cc32b18940a55",
+      "name": "Rock 1",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -17.5614,
+          0.5378,
+          -17.1004
+        ],
+        "rotation": [
+          -0.0,
+          0.729187,
+          -0.0,
+          -0.684315
+        ],
+        "scale": [
+          4.56,
+          2.87,
+          3.59
+        ]
+      },
+      "components": [
+        {
+          "id": "56025baa153d4441",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6081d6d16fb64c27a9fb740337a9f0b3",
+      "name": "Rock 2",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          3.3924,
+          0.3895,
+          -1.8017
+        ],
+        "rotation": [
+          -0.0,
+          0.892464,
+          -0.0,
+          -0.451118
+        ],
+        "scale": [
+          3.3,
+          2.08,
+          2.6
+        ]
+      },
+      "components": [
+        {
+          "id": "fc423ce08ffb45da",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f7d949e2805f4a178484b6416a5fb43c",
+      "name": "Rock 3",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          5.1032,
+          0.3911,
+          -3.6651
+        ],
+        "rotation": [
+          -0.0,
+          0.990565,
+          -0.0,
+          -0.137046
+        ],
+        "scale": [
+          2.41,
+          2.09,
+          2.61
+        ]
+      },
+      "components": [
+        {
+          "id": "87b91a2350cb4b6f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a1a2fd40da6d451c87c619fe6bcc754c",
+      "name": "Rock 4",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -3.0222,
+          0.2775,
+          -1.5142
+        ],
+        "rotation": [
+          -0.0,
+          0.259794,
+          -0.0,
+          -0.965664
+        ],
+        "scale": [
+          1.74,
+          1.48,
+          1.85
+        ]
+      },
+      "components": [
+        {
+          "id": "5e408019b0a54c7f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "951e32e08c74451d8edc672e336271e0",
+      "name": "Rock 5",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          0.7514,
+          0.5387,
+          -7.5914
+        ],
+        "rotation": [
+          -0.0,
+          0.932693,
+          -0.0,
+          -0.360672
+        ],
+        "scale": [
+          3.12,
+          2.87,
+          3.59
+        ]
+      },
+      "components": [
+        {
+          "id": "4ef342a8f636429c",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aebcb4c57680473794e66f3ecc029f6a",
+      "name": "Rock 6",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          2.1346,
+          0.5721,
+          2.1806
+        ],
+        "rotation": [
+          0.0,
+          0.626422,
+          -0.0,
+          0.779484
+        ],
+        "scale": [
+          3.45,
+          3.05,
+          3.81
+        ]
+      },
+      "components": [
+        {
+          "id": "15fbe43746134914",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "427f35ec9bea48ceb2a838048010b02a",
+      "name": "Rock 7",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          28.1268,
+          0.3102,
+          -3.1245
+        ],
+        "rotation": [
+          -0.0,
+          0.992418,
+          -0.0,
+          -0.122913
+        ],
+        "scale": [
+          2.65,
+          1.65,
+          2.07
+        ]
+      },
+      "components": [
+        {
+          "id": "2bc6cd34a7664fe1",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5e29e70752c74c88acbecc24600808a7",
+      "name": "Rock 8",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -3.9168,
+          0.6034,
+          -8.0348
+        ],
+        "rotation": [
+          -0.0,
+          0.104848,
+          -0.0,
+          -0.994488
+        ],
+        "scale": [
+          4.61,
+          3.22,
+          4.02
+        ]
+      },
+      "components": [
+        {
+          "id": "5878590c65e14654",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "676fafe119c7434789b1da74c5c07922",
+      "name": "Rock 9",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          9.1591,
+          0.3425,
+          -7.2237
+        ],
+        "rotation": [
+          0.0,
+          0.441918,
+          -0.0,
+          0.897055
+        ],
+        "scale": [
+          2.02,
+          1.83,
+          2.28
+        ]
+      },
+      "components": [
+        {
+          "id": "e70c708df8704cb1",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7cac4949ea7441939bdddf3d39318f2f",
+      "name": "Rock 10",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          10.7699,
+          0.4514,
+          4.6716
+        ],
+        "rotation": [
+          -0.0,
+          0.847788,
+          -0.0,
+          -0.530336
+        ],
+        "scale": [
+          2.41,
+          2.41,
+          3.01
+        ]
+      },
+      "components": [
+        {
+          "id": "db1e6e943cca44c5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9ffaaaa539954f7ba41346520b419b1a",
+      "name": "Rock 11",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -6.289,
+          0.5483,
+          10.2069
+        ],
+        "rotation": [
+          0.0,
+          0.837173,
+          -0.0,
+          0.546939
+        ],
+        "scale": [
+          3.8,
+          2.92,
+          3.66
+        ]
+      },
+      "components": [
+        {
+          "id": "80ed2958543949bb",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6729822e38074a148b389360d343a5ed",
+      "name": "Rock 12",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -23.2722,
+          0.2057,
+          2.7612
+        ],
+        "rotation": [
+          0.0,
+          0.071773,
+          -0.0,
+          0.997421
+        ],
+        "scale": [
+          1.77,
+          1.1,
+          1.37
+        ]
+      },
+      "components": [
+        {
+          "id": "d5144e60803e4e5f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "64fc175f6133477a8d6381686950163f",
+      "name": "Rock 13",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -0.0392,
+          0.1881,
+          -27.5015
+        ],
+        "rotation": [
+          0.0,
+          0.912928,
+          -0.0,
+          0.40812
+        ],
+        "scale": [
+          1.5,
+          1.0,
+          1.25
+        ]
+      },
+      "components": [
+        {
+          "id": "dc7503d5b18c429b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fe98fdb4446f4334a265d02fa697b1c7",
+      "name": "Rock 14",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -2.8743,
+          0.201,
+          -1.5451
+        ],
+        "rotation": [
+          -0.0,
+          0.140342,
+          -0.0,
+          -0.990103
+        ],
+        "scale": [
+          1.19,
+          1.07,
+          1.34
+        ]
+      },
+      "components": [
+        {
+          "id": "94c2f03f58804198",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "daf10c9602254981b291b20f3e4e265f",
+      "name": "Rock 15",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          8.2164,
+          0.5983,
+          23.5226
+        ],
+        "rotation": [
+          0.0,
+          0.882855,
+          -0.0,
+          0.469645
+        ],
+        "scale": [
+          5.07,
+          3.19,
+          3.99
+        ]
+      },
+      "components": [
+        {
+          "id": "e84e83f9712d4322",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8448f502fb36461fbfac2b4d6e541fd6",
+      "name": "Rock 16",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.1453,
+          0.529,
+          14.409
+        ],
+        "rotation": [
+          -0.0,
+          0.710656,
+          -0.0,
+          -0.703539
+        ],
+        "scale": [
+          3.01,
+          2.82,
+          3.53
+        ]
+      },
+      "components": [
+        {
+          "id": "617822a987004dff",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "28fc411946804210820a904a74ceb010",
+      "name": "Rock 17",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          8.1631,
+          0.1965,
+          -26.7117
+        ],
+        "rotation": [
+          0.0,
+          0.282549,
+          -0.0,
+          0.959253
+        ],
+        "scale": [
+          1.67,
+          1.05,
+          1.31
+        ]
+      },
+      "components": [
+        {
+          "id": "912a1a86c0e14ab5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "92874c9d41da46e7b2740da92724765c",
+      "name": "Rock 18",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.1793,
+          0.5931,
+          17.4383
+        ],
+        "rotation": [
+          -0.0,
+          0.235896,
+          -0.0,
+          -0.971778
+        ],
+        "scale": [
+          3.84,
+          3.16,
+          3.95
+        ]
+      },
+      "components": [
+        {
+          "id": "0c7a5bebe6714f17",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2860369a2994e0d95a58084a4218593",
+      "name": "Rock 19",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.5795,
+          0.3226,
+          -3.3742
+        ],
+        "rotation": [
+          0.0,
+          0.243197,
+          -0.0,
+          0.969977
+        ],
+        "scale": [
+          1.91,
+          1.72,
+          2.15
+        ]
+      },
+      "components": [
+        {
+          "id": "7692c786c30542b0",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8b27a0e15e634f5a8004355aef78bb71",
+      "name": "Rock 20",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          13.6433,
+          0.6285,
+          18.4992
+        ],
+        "rotation": [
+          0.0,
+          0.15194,
+          -0.0,
+          0.98839
+        ],
+        "scale": [
+          3.69,
+          3.35,
+          4.19
+        ]
+      },
+      "components": [
+        {
+          "id": "a3908552d9514e7d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8e99bccd58ef49399641d6e071e95595",
+      "name": "Rock 21",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          18.4076,
+          0.3626,
+          -1.5453
+        ],
+        "rotation": [
+          -0.0,
+          0.956748,
+          -0.0,
+          -0.290917
+        ],
+        "scale": [
+          2.22,
+          1.93,
+          2.42
+        ]
+      },
+      "components": [
+        {
+          "id": "fbfc34d244d04b41",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1038ffde49ab40d3b02171b054cc0531",
+      "name": "Rock 22",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          7.4763,
+          0.3698,
+          -14.3878
+        ],
+        "rotation": [
+          -0.0,
+          0.260631,
+          -0.0,
+          -0.965438
+        ],
+        "scale": [
+          2.04,
+          1.97,
+          2.47
+        ]
+      },
+      "components": [
+        {
+          "id": "6d336da1c8d0453b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "77059d1b3c8e409b95a6505cc794b329",
+      "name": "Rock 23",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          16.9488,
+          0.5573,
+          3.5344
+        ],
+        "rotation": [
+          -0.0,
+          0.746643,
+          -0.0,
+          -0.665225
+        ],
+        "scale": [
+          3.21,
+          2.97,
+          3.72
+        ]
+      },
+      "components": [
+        {
+          "id": "b5576a26dd554246",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7759e759f648470b95475ed008e915d0",
+      "name": "Rock 24",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          20.2305,
+          0.5346,
+          -6.6055
+        ],
+        "rotation": [
+          0.0,
+          0.978938,
+          -0.0,
+          0.204155
+        ],
+        "scale": [
+          3.04,
+          2.85,
+          3.56
+        ]
+      },
+      "components": [
+        {
+          "id": "0e85f28a72ed405b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e360c18043f64a0bbb5dc243fb540413",
+      "name": "Rock 25",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          16.2684,
+          0.3127,
+          22.1684
+        ],
+        "rotation": [
+          -0.0,
+          0.002199,
+          -0.0,
+          -0.999998
+        ],
+        "scale": [
+          2.14,
+          1.67,
+          2.08
+        ]
+      },
+      "components": [
+        {
+          "id": "d91856111aeb41f3",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dacf42dad3124f53aceb96c182cbba87",
+      "name": "Rock 26",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          18.7528,
+          0.3841,
+          -25.0656
+        ],
+        "rotation": [
+          -0.0,
+          0.751139,
+          -0.0,
+          -0.660145
+        ],
+        "scale": [
+          2.67,
+          2.05,
+          2.56
+        ]
+      },
+      "components": [
+        {
+          "id": "9c59fcd95c264f0b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "188fcb10612e4d0392e4ba08c3068d8e",
+      "name": "Rock 27",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.3405,
+          0.3617,
+          1.503
+        ],
+        "rotation": [
+          0.0,
+          0.926267,
+          -0.0,
+          0.376869
+        ],
+        "scale": [
+          2.11,
+          1.93,
+          2.41
+        ]
+      },
+      "components": [
+        {
+          "id": "ca4183bbb0fd442a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "51d1d91066fb47c7af17a9cc42cda602",
+      "name": "Rock 28",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          30.7522,
+          0.4621,
+          -2.2534
+        ],
+        "rotation": [
+          0.0,
+          0.873994,
+          -0.0,
+          0.485936
+        ],
+        "scale": [
+          3.23,
+          2.46,
+          3.08
+        ]
+      },
+      "components": [
+        {
+          "id": "59341fbe605747ff",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "db0349d44db345029b4933f8ca6dd824",
+      "name": "Rock 29",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          9.2322,
+          0.5319,
+          5.7888
+        ],
+        "rotation": [
+          0.0,
+          0.906593,
+          -0.0,
+          0.422006
+        ],
+        "scale": [
+          4.37,
+          2.84,
+          3.55
+        ]
+      },
+      "components": [
+        {
+          "id": "a3d0f5dcb2ba4e5a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0a3b3155fb854adba68cadb8a662432c",
+      "name": "Rock 30",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          5.7125,
+          0.4926,
+          -24.8232
+        ],
+        "rotation": [
+          -0.0,
+          0.685374,
+          -0.0,
+          -0.728191
+        ],
+        "scale": [
+          3.72,
+          2.63,
+          3.28
+        ]
+      },
+      "components": [
+        {
+          "id": "9685fc3af4e647e5",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ca684f3b3bc1418ebe2c335cba9ac19d",
+      "name": "Rock 31",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -15.3192,
+          0.3064,
+          17.7277
+        ],
+        "rotation": [
+          -0.0,
+          0.661907,
+          -0.0,
+          -0.749586
+        ],
+        "scale": [
+          2.13,
+          1.63,
+          2.04
+        ]
+      },
+      "components": [
+        {
+          "id": "ce8cbb501ec34db7",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1278a606ec0480581c0837fbc67f20f",
+      "name": "Rock 32",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -4.1833,
+          0.6055,
+          -10.7354
+        ],
+        "rotation": [
+          -0.0,
+          0.968065,
+          -0.0,
+          -0.2507
+        ],
+        "scale": [
+          4.54,
+          3.23,
+          4.04
+        ]
+      },
+      "components": [
+        {
+          "id": "f4469cd3275f4a4c",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "731dd378293e40448a3c203d8c6ff37d",
+      "name": "Rock 33",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          18.8128,
+          0.2928,
+          1.3713
+        ],
+        "rotation": [
+          0.0,
+          0.99323,
+          -0.0,
+          0.116168
+        ],
+        "scale": [
+          2.22,
+          1.56,
+          1.95
+        ]
+      },
+      "components": [
+        {
+          "id": "89bb1a0177524014",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10894926024027820574,
+                    "Lo": 11980298855591543830
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "88ff067df21340c7bdb84e2c8a59084b",
+      "name": "Rock 34",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          8.8556,
+          0.5389,
+          -19.8937
+        ],
+        "rotation": [
+          -0.0,
+          0.899319,
+          -0.0,
+          -0.437294
+        ],
+        "scale": [
+          3.5,
+          2.87,
+          3.59
+        ]
+      },
+      "components": [
+        {
+          "id": "6fafd8b534ad4e86",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7501283722944206943,
+                    "Lo": 9329144445675117642
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f1ada1312dd24946b16e6a856da7ad95",
+      "name": "Rock 35",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -2.068,
+          0.3375,
+          -26.9382
+        ],
+        "rotation": [
+          -0.0,
+          0.397404,
+          -0.0,
+          -0.917644
+        ],
+        "scale": [
+          2.75,
+          1.8,
+          2.25
+        ]
+      },
+      "components": [
+        {
+          "id": "0b953730daf04602",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 5439788534195244812,
+                    "Lo": 11123109218163105540
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "c6bd91f0952a445695657bc7d3a1dc77",
+      "name": "Rock 36",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.8323,
+          0.6104,
+          -28.9855
+        ],
+        "rotation": [
+          -0.0,
+          0.995755,
+          -0.0,
+          -0.092044
+        ],
+        "scale": [
+          4.31,
+          3.26,
+          4.07
+        ]
+      },
+      "components": [
+        {
+          "id": "42ee1301fc9c4e29",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10610530059678406712,
+                    "Lo": 12838558875022045380
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "76270c0378ff49478869e6ca909c3a5b",
+      "name": "Seaweed 1",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          12.7817,
+          1.9405,
+          21.9791
+        ],
+        "rotation": [
+          0.0,
+          0.997445,
+          -0.0,
+          0.071445
+        ],
+        "scale": [
+          0.22,
+          4.31,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "cda9185f64ac4f1e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a20574c552c04bb6a949e70161a081b1",
+      "name": "Seaweed 2",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -7.9723,
+          1.661,
+          -20.6669
+        ],
+        "rotation": [
+          0.0,
+          0.513973,
+          -0.0,
+          0.857807
+        ],
+        "scale": [
+          0.22,
+          3.69,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "09e175db636a4305",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3be110dcccb34127baaeb9b9cef52747",
+      "name": "Seaweed 3",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          3.4616,
+          1.5735,
+          -17.9326
+        ],
+        "rotation": [
+          0.0,
+          0.969199,
+          -0.0,
+          0.246279
+        ],
+        "scale": [
+          0.22,
+          3.5,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "b14c6da664c84794",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "83ed1069cab448d0bbc98172708cdcc6",
+      "name": "Seaweed 4",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -16.8869,
+          1.5348,
+          -16.6172
+        ],
+        "rotation": [
+          -0.0,
+          0.769683,
+          -0.0,
+          -0.638427
+        ],
+        "scale": [
+          0.22,
+          3.41,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "7ec86218b22c41cf",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f168cf1c91774502ab7b4fe62def46d1",
+      "name": "Seaweed 5",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          6.3833,
+          1.2704,
+          1.1191
+        ],
+        "rotation": [
+          -0.0,
+          0.89084,
+          -0.0,
+          -0.454318
+        ],
+        "scale": [
+          0.22,
+          2.82,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "ca88f1851dce4c3d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7a08540f344240d6beb17212bdf0e122",
+      "name": "Seaweed 6",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          4.1004,
+          1.5267,
+          20.8066
+        ],
+        "rotation": [
+          0.0,
+          0.131134,
+          -0.0,
+          0.991365
+        ],
+        "scale": [
+          0.22,
+          3.39,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "4acf1cfa62ee4d1f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "07e74be0438b4c4e976b031de977c922",
+      "name": "Seaweed 7",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -8.2022,
+          0.7481,
+          1.4809
+        ],
+        "rotation": [
+          0.0,
+          0.407292,
+          -0.0,
+          0.913298
+        ],
+        "scale": [
+          0.22,
+          1.66,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "edf61728834e4f9d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1192cbe1348540ca8e8c3d5410461704",
+      "name": "Seaweed 8",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -2.9085,
+          0.936,
+          6.4587
+        ],
+        "rotation": [
+          0.0,
+          0.111787,
+          -0.0,
+          0.993732
+        ],
+        "scale": [
+          0.22,
+          2.08,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "39a52b8bf13d4891",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6ae9442209c246a897b62463ac13109d",
+      "name": "Seaweed 9",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -12.3492,
+          1.5009,
+          2.7346
+        ],
+        "rotation": [
+          -0.0,
+          0.960149,
+          -0.0,
+          -0.279487
+        ],
+        "scale": [
+          0.22,
+          3.34,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "46b149da4a314fe7",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "85e84337a9484e2d9843bf74f0938b7e",
+      "name": "Seaweed 10",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          2.0831,
+          0.6759,
+          27.2095
+        ],
+        "rotation": [
+          0.0,
+          0.956139,
+          -0.0,
+          0.292912
+        ],
+        "scale": [
+          0.22,
+          1.5,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "47169eda530b48e7",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3a2280fb4f3c4dfaa7fbe55a532ed5c4",
+      "name": "Seaweed 11",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -2.4029,
+          0.8304,
+          13.2653
+        ],
+        "rotation": [
+          -0.0,
+          0.505332,
+          -0.0,
+          -0.862925
+        ],
+        "scale": [
+          0.22,
+          1.85,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "5095ead556b14c01",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3aa71190941c4362838e5a34945a7e03",
+      "name": "Seaweed 12",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -2.113,
+          1.5033,
+          2.1433
+        ],
+        "rotation": [
+          0.0,
+          0.293505,
+          -0.0,
+          0.955958
+        ],
+        "scale": [
+          0.22,
+          3.34,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "53a5d569a76f4074",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "76b1c3bb60a64af4bd4b2fb74d17fe95",
+      "name": "Seaweed 13",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.0416,
+          1.4592,
+          -3.2233
+        ],
+        "rotation": [
+          -0.0,
+          0.130628,
+          -0.0,
+          -0.991431
+        ],
+        "scale": [
+          0.22,
+          3.24,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "dbdd7a5445e343ea",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a12f909278444f049146f25c150e1e06",
+      "name": "Seaweed 14",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          5.7305,
+          1.7725,
+          -12.4823
+        ],
+        "rotation": [
+          -0.0,
+          0.901732,
+          -0.0,
+          -0.432296
+        ],
+        "scale": [
+          0.22,
+          3.94,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "51c69f216ab04baa",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "35a89184dad44440b0d99545d8081726",
+      "name": "Seaweed 15",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -4.0774,
+          1.4795,
+          4.3732
+        ],
+        "rotation": [
+          -0.0,
+          0.979943,
+          -0.0,
+          -0.199276
+        ],
+        "scale": [
+          0.22,
+          3.29,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "ef8efc948dde4c5e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b0d653c6f03f43e1bd411501bc81cfa2",
+      "name": "Seaweed 16",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          28.0571,
+          1.4966,
+          -7.7354
+        ],
+        "rotation": [
+          0.0,
+          0.892593,
+          -0.0,
+          0.450864
+        ],
+        "scale": [
+          0.22,
+          3.33,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "da855c0f87504a80",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "519c186ab5a240049be6e4b70e076381",
+      "name": "Seaweed 17",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          1.589,
+          0.8207,
+          -1.2577
+        ],
+        "rotation": [
+          -0.0,
+          0.978702,
+          -0.0,
+          -0.205285
+        ],
+        "scale": [
+          0.22,
+          1.82,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "d896db1ded02449e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4f7d51e3003d43558a39a9f14049233b",
+      "name": "Seaweed 18",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -4.4517,
+          1.5248,
+          -3.9321
+        ],
+        "rotation": [
+          -0.0,
+          0.334946,
+          -0.0,
+          -0.942237
+        ],
+        "scale": [
+          0.22,
+          3.39,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "96e8fdd688054028",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8ae39d79913b4b6a86a97c8e20cfb434",
+      "name": "Seaweed 19",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -10.0134,
+          0.9806,
+          9.9086
+        ],
+        "rotation": [
+          0.0,
+          0.793024,
+          -0.0,
+          0.60919
+        ],
+        "scale": [
+          0.22,
+          2.18,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "3fd30c8bd24644ee",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "697ae4c667204bdb880eade38b01f88b",
+      "name": "Seaweed 20",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          12.4447,
+          1.9725,
+          -2.1779
+        ],
+        "rotation": [
+          -0.0,
+          0.267667,
+          -0.0,
+          -0.963511
+        ],
+        "scale": [
+          0.22,
+          4.38,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "07836c2a266f4c83",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e138f8e536584305bf96ad48d86a60a5",
+      "name": "Seaweed 21",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -7.6452,
+          1.9993,
+          -5.2515
+        ],
+        "rotation": [
+          0.0,
+          0.999933,
+          -0.0,
+          0.011606
+        ],
+        "scale": [
+          0.22,
+          4.44,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "0c8f0a3377af44c0",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "82520bbc25c1407987df13a4dce551e8",
+      "name": "Seaweed 22",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -9.43,
+          2.0038,
+          5.5386
+        ],
+        "rotation": [
+          0.0,
+          0.999665,
+          -0.0,
+          0.0259
+        ],
+        "scale": [
+          0.22,
+          4.45,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "7ab8ee358ca74f9a",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "41f83ddc560c4cfe981c09849d58189a",
+      "name": "Seaweed 23",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -3.4801,
+          0.8395,
+          14.9546
+        ],
+        "rotation": [
+          -0.0,
+          0.927813,
+          -0.0,
+          -0.373046
+        ],
+        "scale": [
+          0.22,
+          1.87,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "5bc78f66cdc04d34",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cbc346e9495242d19d8d966de0607bc4",
+      "name": "Seaweed 24",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -9.5694,
+          1.7303,
+          3.5505
+        ],
+        "rotation": [
+          -0.0,
+          0.517654,
+          -0.0,
+          -0.85559
+        ],
+        "scale": [
+          0.22,
+          3.85,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "5d63c9f01eb04e2e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "580611fb1c41483bbc9e1d1b6b2cdcff",
+      "name": "Seaweed 25",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          16.8537,
+          1.0446,
+          1.4013
+        ],
+        "rotation": [
+          -0.0,
+          0.202009,
+          -0.0,
+          -0.979384
+        ],
+        "scale": [
+          0.22,
+          2.32,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "1b3c201636ca4502",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e064aba861464c58a1fe0151caa86655",
+      "name": "Seaweed 26",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          1.7668,
+          1.0364,
+          -8.7009
+        ],
+        "rotation": [
+          0.0,
+          0.467279,
+          -0.0,
+          0.88411
+        ],
+        "scale": [
+          0.22,
+          2.3,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "a85eece96c8a4ea0",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "090afe8329df4e16bdfbb504b22befea",
+      "name": "Seaweed 27",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          10.184,
+          1.4959,
+          -0.7181
+        ],
+        "rotation": [
+          0.0,
+          0.996826,
+          -0.0,
+          0.079613
+        ],
+        "scale": [
+          0.22,
+          3.32,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "53e1ebf46e50452d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8090a9cb1d534d57a07dd2908e08b01f",
+      "name": "Seaweed 28",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.6021,
+          1.6787,
+          -14.9298
+        ],
+        "rotation": [
+          0.0,
+          0.362799,
+          -0.0,
+          0.931867
+        ],
+        "scale": [
+          0.22,
+          3.73,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "dac8d9800cf74dea",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5e0a3bedd1cc4cfa92765eb09e50c0b4",
+      "name": "Seaweed 29",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          0.6788,
+          1.3952,
+          -10.3972
+        ],
+        "rotation": [
+          0.0,
+          0.870372,
+          -0.0,
+          0.492395
+        ],
+        "scale": [
+          0.22,
+          3.1,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "6b91d57b361644c2",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "923a7b9457ed4205b53cc0b18a13db38",
+      "name": "Seaweed 30",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -4.8811,
+          1.3019,
+          16.1132
+        ],
+        "rotation": [
+          0.0,
+          0.906213,
+          -0.0,
+          0.422822
+        ],
+        "scale": [
+          0.22,
+          2.89,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "557f5df3b42f4ddd",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a09a3cf7d85c43deac3bd51a0cb24120",
+      "name": "Seaweed 31",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -0.583,
+          0.7242,
+          -18.5334
+        ],
+        "rotation": [
+          0.0,
+          0.712469,
+          -0.0,
+          0.701704
+        ],
+        "scale": [
+          0.22,
+          1.61,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "9032f1ea0f1f47a4",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d183c3c4ac5d4e45a6c56104eb1c7a54",
+      "name": "Seaweed 32",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -26.5945,
+          1.8737,
+          7.6178
+        ],
+        "rotation": [
+          -0.0,
+          0.98976,
+          -0.0,
+          -0.142743
+        ],
+        "scale": [
+          0.22,
+          4.16,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "1cb078e07f1840d0",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e88cd6dcf22a49708befe2e6461f70e4",
+      "name": "Seaweed 33",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          23.6952,
+          1.2524,
+          2.1738
+        ],
+        "rotation": [
+          -0.0,
+          0.971897,
+          -0.0,
+          -0.235405
+        ],
+        "scale": [
+          0.22,
+          2.78,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "d6b1c640fcff4c0b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f0492960175c4f4fbaa65c48cbd59a69",
+      "name": "Seaweed 34",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -5.1201,
+          1.3255,
+          -19.0257
+        ],
+        "rotation": [
+          -0.0,
+          0.273812,
+          -0.0,
+          -0.961783
+        ],
+        "scale": [
+          0.22,
+          2.95,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "ff263ebdf7df443f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3478763ff98d42408901387736aec2cb",
+      "name": "Seaweed 35",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -9.7555,
+          1.8251,
+          8.5504
+        ],
+        "rotation": [
+          0.0,
+          0.578773,
+          -0.0,
+          0.815489
+        ],
+        "scale": [
+          0.22,
+          4.06,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "9586401af7bd44cc",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2890307dd09e4e419ad7e9ae91efef80",
+      "name": "Seaweed 36",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -7.2609,
+          0.7642,
+          24.1737
+        ],
+        "rotation": [
+          -0.0,
+          0.491965,
+          -0.0,
+          -0.870615
+        ],
+        "scale": [
+          0.22,
+          1.7,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "3332a185dd2342fc",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2d951f54e7d54434becfdc911f8823a9",
+      "name": "Seaweed 37",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -4.8159,
+          1.0616,
+          -13.2722
+        ],
+        "rotation": [
+          -0.0,
+          0.635657,
+          -0.0,
+          -0.771971
+        ],
+        "scale": [
+          0.22,
+          2.36,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "f3c679803fe34a09",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1e5e149ac4924dcc9925f93cad72c9c4",
+      "name": "Seaweed 38",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          5.0749,
+          1.3209,
+          -3.1917
+        ],
+        "rotation": [
+          -0.0,
+          0.988129,
+          -0.0,
+          -0.153627
+        ],
+        "scale": [
+          0.22,
+          2.94,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "ce74530a56804a4d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e455d6ce26474c319c3ac9d72e3736d4",
+      "name": "Seaweed 39",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -11.2594,
+          0.8823,
+          0.165
+        ],
+        "rotation": [
+          -0.0,
+          0.963847,
+          -0.0,
+          -0.266455
+        ],
+        "scale": [
+          0.22,
+          1.96,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "3f75073fc43142b6",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "028f57d879b94521947279f0f06a4615",
+      "name": "Seaweed 40",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          1.4825,
+          0.9855,
+          -3.6242
+        ],
+        "rotation": [
+          -0.0,
+          0.536904,
+          -0.0,
+          -0.843643
+        ],
+        "scale": [
+          0.22,
+          2.19,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "e8fd6285e7f34ece",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a833dae40ad2460080481c5b728118cc",
+      "name": "Seaweed 41",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          5.3343,
+          0.7095,
+          -19.8775
+        ],
+        "rotation": [
+          -0.0,
+          0.765284,
+          -0.0,
+          -0.643693
+        ],
+        "scale": [
+          0.22,
+          1.58,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "33bfc27dbc9a4141",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3fd73dbee8c7479a83696bb51ea58e6f",
+      "name": "Seaweed 42",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          29.6844,
+          1.6217,
+          -4.0048
+        ],
+        "rotation": [
+          0.0,
+          0.152998,
+          -0.0,
+          0.988226
+        ],
+        "scale": [
+          0.22,
+          3.6,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "621298e8ed6d4f31",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d04919eba564494cbdd7d27ab897b0b9",
+      "name": "Seaweed 43",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          4.4484,
+          1.5467,
+          -6.8152
+        ],
+        "rotation": [
+          -0.0,
+          0.149465,
+          -0.0,
+          -0.988767
+        ],
+        "scale": [
+          0.22,
+          3.44,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "a7ae6eea2b8e41d4",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "638217eafcd04458888efd9aec091e6b",
+      "name": "Seaweed 44",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -1.3496,
+          1.0699,
+          -5.6095
+        ],
+        "rotation": [
+          -0.0,
+          0.254777,
+          -0.0,
+          -0.967
+        ],
+        "scale": [
+          0.22,
+          2.38,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "a95b35fbf08e4276",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f657e0d2c243499d9ecf0bfb86460e7c",
+      "name": "Seaweed 45",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          11.2516,
+          1.2338,
+          15.4305
+        ],
+        "rotation": [
+          0.0,
+          0.484999,
+          -0.0,
+          0.874515
+        ],
+        "scale": [
+          0.22,
+          2.74,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "5d52d48b2ba94d0d",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9b74ba5085084e398e7031b429d574aa",
+      "name": "Seaweed 46",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -2.3138,
+          0.8211,
+          -2.239
+        ],
+        "rotation": [
+          0.0,
+          0.928847,
+          -0.0,
+          0.370463
+        ],
+        "scale": [
+          0.22,
+          1.82,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "3e727706d83b4b30",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "534fe46cea17451f83e0d996981c2106",
+      "name": "Seaweed 47",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          3.2484,
+          1.4516,
+          1.5788
+        ],
+        "rotation": [
+          -0.0,
+          0.723922,
+          -0.0,
+          -0.689882
+        ],
+        "scale": [
+          0.22,
+          3.23,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "554345f6c5c04097",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "6d857fdc6ddf4ad2a5584509b86985f7",
+      "name": "Seaweed 48",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          4.1607,
+          1.2578,
+          -3.9851
+        ],
+        "rotation": [
+          0.0,
+          0.835064,
+          -0.0,
+          0.550152
+        ],
+        "scale": [
+          0.22,
+          2.8,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "630f40f6d3b64534",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "395ec1b087644b35b86d8b0dc702975d",
+      "name": "Seaweed 49",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -12.6966,
+          1.942,
+          -9.249
+        ],
+        "rotation": [
+          0.0,
+          0.922913,
+          -0.0,
+          0.385009
+        ],
+        "scale": [
+          0.22,
+          4.32,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "70e382d5c6274d78",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "5b116aa12fca4ebcbc171783a14168cd",
+      "name": "Seaweed 50",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          20.2172,
+          0.879,
+          7.3864
+        ],
+        "rotation": [
+          -0.0,
+          0.916067,
+          -0.0,
+          -0.401025
+        ],
+        "scale": [
+          0.22,
+          1.95,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "bf9199ea372d45b2",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3a06a183f8f64e669c65b7852c57002f",
+      "name": "Seaweed 51",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -27.4734,
+          1.4241,
+          -1.0067
+        ],
+        "rotation": [
+          -0.0,
+          0.928758,
+          -0.0,
+          -0.370687
+        ],
+        "scale": [
+          0.22,
+          3.16,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "d1425c3ec9c54ef3",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "baa6b0ebe89d442981b328612acc13e3",
+      "name": "Seaweed 52",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -1.4496,
+          1.0182,
+          17.3866
+        ],
+        "rotation": [
+          -0.0,
+          0.70582,
+          -0.0,
+          -0.708391
+        ],
+        "scale": [
+          0.22,
+          2.26,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "d77c2911e09a4fa4",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "daa2850fa83c4a93affa903bd5b45023",
+      "name": "Seaweed 53",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -5.7132,
+          0.9915,
+          -0.6119
+        ],
+        "rotation": [
+          0.0,
+          0.919263,
+          -0.0,
+          0.393644
+        ],
+        "scale": [
+          0.22,
+          2.2,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "2f02543a675a4227",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b38daf06f57243668f78ae8b28d0c545",
+      "name": "Seaweed 54",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -0.5847,
+          1.638,
+          -6.9966
+        ],
+        "rotation": [
+          -0.0,
+          0.883745,
+          -0.0,
+          -0.467968
+        ],
+        "scale": [
+          0.22,
+          3.64,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "a377431f6b264b39",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a78a4351a14c4dbc80729eabc74d8a4e",
+      "name": "Seaweed 55",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          17.8037,
+          0.7981,
+          10.5655
+        ],
+        "rotation": [
+          0.0,
+          0.382079,
+          -0.0,
+          0.92413
+        ],
+        "scale": [
+          0.22,
+          1.77,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "e70a36c87cd34218",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "941065f210424053bd5ba33be1601b90",
+      "name": "Seaweed 56",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -7.2112,
+          1.8589,
+          -4.8319
+        ],
+        "rotation": [
+          0.0,
+          0.998118,
+          -0.0,
+          0.061323
+        ],
+        "scale": [
+          0.22,
+          4.13,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "bbb9e43220cf4649",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "78f5b3b4b50b44f5be5f94d2fc41f610",
+      "name": "Seaweed 57",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          -10.7973,
+          0.7148,
+          21.7705
+        ],
+        "rotation": [
+          -0.0,
+          0.760392,
+          -0.0,
+          -0.649464
+        ],
+        "scale": [
+          0.22,
+          1.59,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "05a290a2f9a749b8",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "008142fd7c8540e09792362f9c6d2217",
+      "name": "Seaweed 58",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          5.8721,
+          1.9603,
+          2.0583
+        ],
+        "rotation": [
+          -0.0,
+          0.84245,
+          -0.0,
+          -0.538775
+        ],
+        "scale": [
+          0.22,
+          4.36,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "974bb83d99dd4a00",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9f10ed34ec0c4db984a3266f33caf81f",
+      "name": "Seaweed 59",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          0.8838,
+          1.9881,
+          5.1753
+        ],
+        "rotation": [
+          -0.0,
+          0.868534,
+          -0.0,
+          -0.49563
+        ],
+        "scale": [
+          0.22,
+          4.42,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "0fa4edce14e7413b",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4ff777cf7f124d71bc9335cbeed92386",
+      "name": "Seaweed 60",
+      "parent": null,
+      "group": "9dada6bdb5924574bbc9cba6e37d25a7",
+      "transform": {
+        "position": [
+          2.537,
+          1.5185,
+          -5.3415
+        ],
+        "rotation": [
+          0.0,
+          0.897056,
+          -0.0,
+          0.441918
+        ],
+        "scale": [
+          0.22,
+          3.37,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "b8b12667a44c4100",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 6845858647596031064,
+                    "Lo": 10347205942431504919
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e5b7c412efdf4d3e98de9f8b72b5a3ec",
+      "name": "Sunlight",
+      "parent": null,
+      "transform": {
+        "position": [
+          0,
+          30,
+          0
+        ],
+        "rotation": [
+          0.578855,
+          0.140484,
+          -0.102068,
+          0.796726
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "393881ecd09a48ee",
+          "type": "xg.Light, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Type": {
+                "type": "xg.LightType",
+                "value": "Directional"
+              },
+              "Flags": {
+                "type": "xg.LightFlags",
+                "value": "CastShadows"
+              },
+              "Intensity": {
+                "type": "System.Single",
+                "value": 1.5
+              },
+              "Range": {
+                "type": "System.Single",
+                "value": 10
+              },
+              "Color": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.7,
+                  "g": 0.92,
+                  "b": 1,
+                  "a": 1
+                }
+              },
+              "SpotAngle": {
+                "type": "System.Single",
+                "value": 45
+              },
+              "InnerSpotAngle": {
+                "type": "System.Single",
+                "value": 30
+              },
+              "ShadowProjection": {
+                "type": "xg.ShadowProjection",
+                "value": "CubeMap"
+              },
+              "SourceAngle": {
+                "type": "System.Single",
+                "value": 0.5
+              },
+              "SourceRadius": {
+                "type": "System.Single",
+                "value": 0
+              },
+              "ShadowDistance": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "ShadowStrength": {
+                "type": "System.Single",
+                "value": 1
+              },
+              "ShadowCascades": {
+                "type": "System.UInt32",
+                "value": 4
+              },
+              "ShadowCascadeSplits": {
+                "type": "xg.math.Vector3",
+                "value": {
+                  "x": 0.1297287,
+                  "y": 0.27236068,
+                  "z": 0.48073712
+                }
+              },
+              "ShadowBias": {
+                "type": "System.Single",
+                "value": 0.0005
+              },
+              "ShadowNormalBias": {
+                "type": "System.Single",
+                "value": 0.02
+              }
+            }
+          ]
+        }
+      ],
+      "group": "d78e2aa909a942beb7bee729ab44a99d"
+    },
+    {
+      "id": "719c903c09f943ca87ec0ccbf6739e39",
+      "name": "Shark",
+      "parent": null,
+      "group": "3a4e96ab630340489131d28bdc4dba8e",
+      "transform": {
+        "position": [
+          0,
+          8,
+          -16
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ]
+      },
+      "components": [
+        {
+          "id": "ace374bf62f84e05",
+          "type": "SampleGame.Shark, SampleGame.CoreCLR",
+          "fields": {
+            "Prey": {
+              "type": "xg.ComponentRef`1[[SampleGame.School, SampleGame.CoreCLR, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "e33c7b5086274f0892dfad4712784796"
+              }
+            },
+            "Speed": {
+              "type": "System.Single",
+              "value": 5
+            },
+            "TurnSpeed": {
+              "type": "System.Single",
+              "value": 55
+            },
+            "HuntTime": {
+              "type": "System.Single",
+              "value": 9
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "b6e8637121164c36a49faa05b4feb6e2",
+      "name": "Body",
+      "parent": "719c903c09f943ca87ec0ccbf6739e39",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.95,
+          1.05,
+          4.2
+        ]
+      },
+      "components": [
+        {
+          "id": "8538fb4c9ec8469f",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10255179879162728047,
+                    "Lo": 12882967960341067858
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a060b26eec84465e93df1dfbf567cb95",
+      "name": "Belly",
+      "parent": "719c903c09f943ca87ec0ccbf6739e39",
+      "transform": {
+        "position": [
+          0,
+          -0.16,
+          0.15
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          0.82,
+          0.85,
+          3.7
+        ]
+      },
+      "components": [
+        {
+          "id": "c563b3aa76064462",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 7984207658456467442,
+                    "Lo": 12726835115690630591
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 13311722344700400526,
+                    "Lo": 10060157333357819594
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ebb4f0c69bb94e61a3d73d5a23011f7d",
+      "name": "Back Fin",
+      "parent": "719c903c09f943ca87ec0ccbf6739e39",
+      "transform": {
+        "position": [
+          0,
+          0.55,
+          -0.1
+        ],
+        "rotation": [
+          -0.300706,
+          0.0,
+          0.0,
+          0.953717
+        ],
+        "scale": [
+          0.08,
+          0.75,
+          0.75
+        ]
+      },
+      "components": [
+        {
+          "id": "e0e52a95f7f9470c",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10255179879162728047,
+                    "Lo": 12882967960341067858
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4da0ee97769a43a4ab2ca76dfabc2355",
+      "name": "Left Fin",
+      "parent": "719c903c09f943ca87ec0ccbf6739e39",
+      "transform": {
+        "position": [
+          -0.7,
+          -0.15,
+          0.5
+        ],
+        "rotation": [
+          0.0,
+          0.300706,
+          -0.0,
+          0.953717
+        ],
+        "scale": [
+          1.1,
+          0.07,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "bbe688e6ffb64d21",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10255179879162728047,
+                    "Lo": 12882967960341067858
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3e870095057346159cfa319ba9ad0fe5",
+      "name": "Right Fin",
+      "parent": "719c903c09f943ca87ec0ccbf6739e39",
+      "transform": {
+        "position": [
+          0.7,
+          -0.15,
+          0.5
+        ],
+        "rotation": [
+          0.0,
+          -0.300706,
+          0.0,
+          0.953717
+        ],
+        "scale": [
+          1.1,
+          0.07,
+          0.5
+        ]
+      },
+      "components": [
+        {
+          "id": "0d0b7caadd914c0e",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10255179879162728047,
+                    "Lo": 12882967960341067858
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b445bb15cb0049cb809d4a1827896677",
+      "name": "Tail",
+      "parent": "719c903c09f943ca87ec0ccbf6739e39",
+      "transform": {
+        "position": [
+          0,
+          0,
+          -1.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": []
+    },
+    {
+      "id": "f5f128403df147c9a99fff9c8ee34735",
+      "name": "Upper Fin",
+      "parent": "b445bb15cb0049cb809d4a1827896677",
+      "transform": {
+        "position": [
+          0,
+          0.32,
+          -0.3
+        ],
+        "rotation": [
+          -0.275637,
+          0.0,
+          0.0,
+          0.961262
+        ],
+        "scale": [
+          0.07,
+          0.95,
+          0.4
+        ]
+      },
+      "components": [
+        {
+          "id": "9ce4add3c3494235",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10255179879162728047,
+                    "Lo": 12882967960341067858
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1ed2a6d8879740a7b809e598e9d2811a",
+      "name": "Lower Fin",
+      "parent": "b445bb15cb0049cb809d4a1827896677",
+      "transform": {
+        "position": [
+          0,
+          -0.2,
+          -0.25
+        ],
+        "rotation": [
+          0.300706,
+          0.0,
+          -0.0,
+          0.953717
+        ],
+        "scale": [
+          0.07,
+          0.65,
+          0.34
+        ]
+      },
+      "components": [
+        {
+          "id": "b4a2008347324006",
+          "type": "xg.MeshRenderer, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Model": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10403458081711736067,
+                    "Lo": 10748694332823362468
+                  }
+                }
+              },
+              "Material": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 10255179879162728047,
+                    "Lo": 12882967960341067858
+                  }
+                }
+              },
+              "Flags": {
+                "type": "xg.MeshRendererFlags",
+                "value": "None"
+              },
+              "SubmeshCount": {
+                "type": "System.UInt32",
+                "value": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "e33c7b5086274f0892dfad4712784796",
+      "name": "School",
+      "parent": null,
+      "group": "d78e2aa909a942beb7bee729ab44a99d",
+      "transform": {
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "4624d46f89ca4d84",
+          "type": "SampleGame.School, SampleGame.CoreCLR",
+          "fields": {
+            "Shark": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "719c903c09f943ca87ec0ccbf6739e39"
+              }
+            },
+            "Count": {
+              "type": "System.Int32",
+              "value": 9000
+            },
+            "HalfSize": {
+              "type": "System.Single",
+              "value": 20
+            },
+            "Depth": {
+              "type": "System.Single",
+              "value": 17
+            },
+            "ScareDistance": {
+              "type": "System.Single",
+              "value": 6
+            },
+            "Mesh": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 7984207658456467442,
+                  "Lo": 12726835115690630591
+                }
+              }
+            },
+            "First": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 7653930104794209457,
+                  "Lo": 9719085752615378890
+                }
+              }
+            },
+            "Second": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 9640657349613018858,
+                  "Lo": 12328814249342569246
+                }
+              }
+            },
+            "Third": {
+              "type": "xg.AssetReference",
+              "value": {
+                "Guid": {
+                  "Hi": 4290531349630506292,
+                  "Lo": 9845759948894465723
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "0d92377e4b2945978c15d82146b23933",
+      "name": "Main Camera",
+      "parent": null,
+      "transform": {
+        "position": [
+          -9.2345,
+          7,
+          -25.3717
+        ],
+        "rotation": [
+          0.0,
+          0.173648,
+          -0.0,
+          0.984808
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": [
+        {
+          "id": "8032d04bfebb4380",
+          "type": "xg.Camera, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Flags": {
+                "type": "xg.CameraFlags",
+                "value": "Main, ShowFrustum"
+              },
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              },
+              "Projection": {
+                "type": "xg.CameraProjection",
+                "value": "Perspective"
+              },
+              "FieldOfView": {
+                "type": "System.Single",
+                "value": 60
+              },
+              "FovAxis": {
+                "type": "xg.CameraFovAxis",
+                "value": "Vertical"
+              },
+              "OrthographicSize": {
+                "type": "System.Single",
+                "value": 5
+              },
+              "Near": {
+                "type": "System.Single",
+                "value": 0.1
+              },
+              "Far": {
+                "type": "System.Single",
+                "value": 1000
+              },
+              "Clear": {
+                "type": "xg.CameraClear",
+                "value": "Color"
+              },
+              "Background": {
+                "type": "xg.math.Color",
+                "value": {
+                  "r": 0.03,
+                  "g": 0.24,
+                  "b": 0.42,
+                  "a": 1
+                }
+              },
+              "Viewport": {
+                "type": "xg.math.Vector4",
+                "value": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 1,
+                  "w": 1
+                }
+              },
+              "Target": {
+                "type": "xg.CameraTarget",
+                "value": "GameView"
+              },
+              "TargetTexture": {
+                "type": "xg.AssetReference",
+                "value": {
+                  "Guid": {
+                    "Hi": 0,
+                    "Lo": 0
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "4db6ed38bfb44c37",
+          "type": "xg.AudioListener, xgSharedKit.Managed",
+          "fields": {},
+          "data": [
+            {
+              "Priority": {
+                "type": "System.Int32",
+                "value": 0
+              }
+            }
+          ]
+        },
+        {
+          "id": "e6de820b456143d6",
+          "type": "SampleGame.Orbiter, SampleGame.CoreCLR",
+          "fields": {
+            "Radius": {
+              "type": "System.Single",
+              "value": 27
+            },
+            "Height": {
+              "type": "System.Single",
+              "value": 7
+            },
+            "Speed": {
+              "type": "System.Single",
+              "value": 4
+            },
+            "Phase": {
+              "type": "System.Single",
+              "value": 250
+            },
+            "Face": {
+              "type": "xg.ComponentRef`1[[xg.Transform, xgSharedKit.Managed, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null]]",
+              "value": {
+                "$actorRef": "e33c7b5086274f0892dfad4712784796"
+              }
+            }
+          }
+        }
+      ],
+      "group": "d78e2aa909a942beb7bee729ab44a99d"
+    }
+  ]
+}

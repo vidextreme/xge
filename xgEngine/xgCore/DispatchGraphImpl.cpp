@@ -6,6 +6,8 @@
 #include <cstring>
 #include <unordered_set>
 #include "DispatchGuard.h"
+#include "xgChunkFile.h"
+#include "xgStream.h"
 #include "ScriptTree.h"
 #include "xgFrameTimings.h"
 #include "xgScriptEngine.h"
@@ -16,6 +18,7 @@ namespace xg
     namespace
     {
         constexpr uint32_t NoGroup = ~0u;
+        constexpr uint32_t TagGroups = MakeChunkTag('D', 'G', 'G', 'R');
         constexpr size_t OutboxBudget = 16u * 1024u * 1024u;
 
         thread_local bool _inBatch = false;
@@ -47,6 +50,29 @@ namespace xg
                 if (id != 0 && std::find(b.begin(), b.end(), id) != b.end())
                     return true;
             return false;
+        }
+
+        bool Same(const ResourceGUID& a, const ResourceGUID& b)
+        {
+            return a.Hi == b.Hi && a.Lo == b.Lo;
+        }
+
+        bool Wins(const DispatchSceneGraph& a, const DispatchSceneGraph& b)
+        {
+            if ((a.Retain != 0) != (b.Retain != 0))
+                return a.Retain == 0;
+            if (a.Priority != b.Priority)
+                return a.Priority > b.Priority;
+            return a.Retain != 0 ? a.Scene < b.Scene : a.Scene > b.Scene;
+        }
+
+        void WriteError(const std::string& text, char* error, uint32_t errorSize)
+        {
+            if (!error || errorSize == 0)
+                return;
+            const size_t length = (std::min)(text.size(), static_cast<size_t>(errorSize - 1));
+            std::memcpy(error, text.data(), length);
+            error[length] = '\0';
         }
 
         class Preparing
@@ -105,18 +131,28 @@ namespace xg
     // ------------------------------------------------------------
     bool DispatchGraphImpl::SetGroups(const DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize)
     {
+        std::vector<Group> sorted;
+        std::string problem;
+        if (_running)
+            problem = "The groups can't change while the frame's functions run";
+        const bool ok = !_running && Sort(groups, count, sorted, problem);
+        WriteError(problem, error, errorSize);
+        if (!ok)
+            return false;
+        _use.Graph = {};
+        _use.Scene = 0;
+        _useName.clear();
+        UseGroups(std::move(sorted));
+        return true;
+    }
+
+    bool DispatchGraphImpl::Sort(const DispatchGroupDesc* groups, uint32_t count, std::vector<Group>& sorted, std::string& error)
+    {
         const auto fail = [&](const std::string& text)
             {
-                if (error && errorSize > 0)
-                {
-                    const size_t length = (std::min)(text.size(), static_cast<size_t>(errorSize - 1));
-                    std::memcpy(error, text.data(), length);
-                    error[length] = '\0';
-                }
+                error = text;
                 return false;
             };
-        if (_running)
-            return fail("The groups can't change while the frame's functions run");
 
         std::vector<Group> next;
         for (uint32_t i = 0; i < count && groups; ++i)
@@ -198,7 +234,7 @@ namespace xg
             return fail("The links go in a circle: " + circle);
         }
 
-        std::vector<Group> sorted;
+        sorted.clear();
         std::vector<size_t> position(total);
         for (size_t i = 0; i < total; ++i)
             position[order[i]] = i;
@@ -215,8 +251,12 @@ namespace xg
             }
             sorted.push_back(std::move(group));
         }
+        return true;
+    }
 
-        std::vector<std::vector<Message>> inbox(total);
+    void DispatchGraphImpl::UseGroups(std::vector<Group> sorted)
+    {
+        std::vector<std::vector<Message>> inbox(sorted.size());
         for (size_t g = 0; g < _inbox.size(); ++g)
         {
             const auto found = std::find_if(sorted.begin(), sorted.end(), [&](const Group& s) { return s.Name == _groups[g].Name; });
@@ -231,10 +271,184 @@ namespace xg
         _inbox = std::move(inbox);
         _groups = std::move(sorted);
         _currentGroup = GroupOf(DefaultGroup);
+        ++_revision;
         _dirty = true;
-        if (error && errorSize > 0)
-            error[0] = '\0';
-        return true;
+    }
+
+    // ------------------------------------------------------------
+    // Graph assets
+    // ------------------------------------------------------------
+    void DispatchGraphImpl::SetProjectGraph(const ResourceGUID* graph)
+    {
+        _projectGraph = graph ? *graph : ResourceGUID{};
+        _choose = true;
+    }
+
+    void DispatchGraphImpl::SetSceneGraphs(uint32_t moduleId, const DispatchSceneGraph* scenes, uint32_t count)
+    {
+        std::erase_if(_sceneGraphs, [&](const SceneGraph& s) { return s.ModuleId == moduleId; });
+        for (uint32_t i = 0; i < count && scenes; ++i)
+            AddSceneGraph(moduleId, &scenes[i]);
+        _choose = true;
+    }
+
+    void DispatchGraphImpl::AddSceneGraph(uint32_t moduleId, const DispatchSceneGraph* scene)
+    {
+        if (!scene || IsZero(scene->Graph))
+            return;
+        _sceneGraphs.push_back({ moduleId, *scene });
+        _choose = true;
+    }
+
+    void DispatchGraphImpl::RemoveSceneGraph(uint32_t moduleId, uint32_t scene)
+    {
+        if (std::erase_if(_sceneGraphs, [&](const SceneGraph& s) { return s.ModuleId == moduleId && s.Asks.Scene == scene; }) > 0)
+            _choose = true;
+    }
+
+    bool DispatchGraphImpl::SetGraphDraft(const ResourceGUID* graph, const char* name, const DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize)
+    {
+        if (!graph || IsZero(*graph))
+        {
+            WriteError("There is no graph", error, errorSize);
+            return false;
+        }
+        std::vector<Group> sorted;
+        std::string problem;
+        const bool ok = Sort(groups, count, sorted, problem);
+        WriteError(problem, error, errorSize);
+        GraphDraft draft;
+        draft.Graph = *graph;
+        draft.Name = name ? name : "";
+        for (uint32_t i = 0; ok && i < count && groups; ++i)
+            draft.Groups.Add(groups[i]);
+        std::erase_if(_drafts, [&](const GraphDraft& d) { return Same(d.Graph, *graph); });
+        _drafts.push_back(std::move(draft));
+        if (Same(_chosen, *graph))
+            _choose = _readAgain = true;
+        return ok;
+    }
+
+    void DispatchGraphImpl::DropGraphDraft(const ResourceGUID* graph)
+    {
+        if (graph && std::erase_if(_drafts, [&](const GraphDraft& d) { return Same(d.Graph, *graph); }) > 0 && Same(_chosen, *graph))
+            _choose = _readAgain = true;
+    }
+
+    void DispatchGraphImpl::GetGraphInUse(DispatchGraphUse* use) const
+    {
+        if (!use)
+            return;
+        *use = _use;
+        use->Name = Intern(_useName);
+    }
+
+    std::string DispatchGraphImpl::GraphLabel() const
+    {
+        return _useName.empty() ? "the Dispatch Graph" : _useName;
+    }
+
+    bool DispatchGraphImpl::ReadGraph(const ResourceGUID& graph, std::string& name, DispatchGroupList& groups) const
+    {
+        ResourceSystem* resources = _engine ? _engine->GetSubsystem<ResourceSystem>() : nullptr;
+        ResourceBlob blob = {};
+        if (!resources || !resources->ReadFile(&graph, "xdx", &blob))
+            return false;
+        const auto* data = static_cast<const uint8_t*>(blob.Data);
+        bool found = false;
+        uint64_t cursor = sizeof(ChunkFileHeader);
+        while (ValidateChunkFile(data, blob.Size) == ChunkFileStatus::Valid && !found && cursor < blob.Size)
+        {
+            ChunkView item;
+            if (!chunkfile::ReadChunk(data, blob.Size, cursor, item))
+                break;
+            uint64_t inner = item.Offset + sizeof(ResourceGUID);
+            while (item.Type == ChunkTagItem && !found && inner < item.Offset + item.Size)
+            {
+                ChunkView chunk;
+                if (!chunkfile::ReadChunk(data, item.Offset + item.Size, inner, chunk))
+                    break;
+                if (chunk.Type != TagGroups)
+                    continue;
+                std::string text(reinterpret_cast<const char*>(data + chunk.Offset), static_cast<size_t>(chunk.Size));
+                MemoryStreamUnique stream = CreateMemoryStream(text.data(), text.size());
+                JSON table;
+                if (!stream || !table.Load(*stream))
+                    break;
+                name = table.GetString("Name", "");
+                groups.Read(table);
+                found = true;
+            }
+        }
+        resources->FreeBlob(&blob);
+        return found;
+    }
+
+    void DispatchGraphImpl::ChooseGraph()
+    {
+        if (!_choose)
+            return;
+        _choose = false;
+        const DispatchSceneGraph* scene = nullptr;
+        for (const SceneGraph& entry : _sceneGraphs)
+            if (!scene || Wins(entry.Asks, *scene))
+                scene = &entry.Asks;
+        const ResourceGUID graph = scene ? scene->Graph : _projectGraph;
+        const bool switched = !Same(graph, _chosen);
+        if (!switched && !_readAgain)
+        {
+            if (Same(_use.Graph, graph))
+                _use.Scene = scene ? scene->Scene : 0;
+            return;
+        }
+        _readAgain = false;
+        _chosen = graph;
+        _useName.clear();
+        std::vector<Group> sorted;
+        std::string error;
+        DispatchGroupList file;
+        DispatchGroupList* groups = nullptr;
+        if (!IsZero(graph))
+        {
+            const auto draft = std::find_if(_drafts.begin(), _drafts.end(), [&](const GraphDraft& d) { return Same(d.Graph, graph); });
+            if (draft != _drafts.end())
+            {
+                _useName = draft->Name;
+                groups = &draft->Groups;
+            }
+            else if (ReadGraph(graph, _useName, file))
+                groups = &file;
+            else
+                error = "there is no built data for it";
+        }
+        if (groups)
+        {
+            const std::vector<DispatchGroupDesc>& descs = groups->Descs();
+            Sort(descs.data(), static_cast<uint32_t>(descs.size()), sorted, error);
+        }
+        if (!error.empty())
+        {
+            char text[ResourceIDTextCapacity] = {};
+            const ResourceID id = { graph, {} };
+            FormatResourceID(&id, text, ResourceIDTextCapacity);
+            xg::Log(MessageType::Error, "[Dispatch] The graph %s can't be used, so every function runs in Default: %s", _useName.empty() ? text : _useName.c_str(), error.c_str());
+        }
+        if (!groups || !error.empty())
+            Sort(nullptr, 0, sorted, error);
+        _use.Graph = graph;
+        _use.Scene = scene ? scene->Scene : 0;
+        UseGroups(std::move(sorted));
+        if (!switched)
+            return;
+        ++_use.Switches;
+        _races.clear();
+        _raceChecked.clear();
+        for (const std::unique_ptr<Step>& step : _steps)
+            step->FrameMs = step->LastMs = step->AverageMs = 0.0;
+        if (IsZero(graph))
+            xg::Log(MessageType::Info, "[Dispatch] No graph in use: every function runs in Default");
+        else
+            xg::Log(MessageType::Info, "[Dispatch] Graph in use: %s, %u group(s) (%s)", GraphLabel().c_str(), GetGroupCount(), scene ? "from a scene" : "project default");
     }
 
     uint32_t DispatchGraphImpl::GroupOf(const std::string& name) const
@@ -322,6 +536,7 @@ namespace xg
 
     void DispatchGraphImpl::RemoveSteps(uint32_t moduleId)
     {
+        SetSceneGraphs(moduleId, nullptr, 0);
         const auto isOf = [moduleId](const Race& race) { return race.ModuleId == moduleId; };
         std::erase_if(_races, isOf);
         std::erase_if(_raceChecked, isOf);
@@ -392,11 +607,11 @@ namespace xg
             const uint32_t group = GroupOf(step->Wanted);
             step->GroupMissing = group == NoGroup;
             step->Group = group == NoGroup ? standard : group;
-            const std::string report = step->Name + "|" + step->Wanted;
+            const std::string report = step->Name + "|" + step->Wanted + "|" + GraphLabel();
             if (!step->GroupMissing)
                 _reported.erase(report);
             else if (_reported.emplace(report, true).second)
-                xg::Log(MessageType::Error, "[Dispatch] %s asks for the group %s, which doesn't exist: it runs in Default", step->Name.c_str(), step->Wanted.c_str());
+                xg::Log(MessageType::Warning, "[Dispatch] %s asks for the group %s, which %s doesn't have: it runs in Default", step->Name.c_str(), step->Wanted.c_str(), GraphLabel().c_str());
             step->OnWorkers = step->Desc.Thread == DispatchThread::Worker
                 || ((step->Desc.Flags & static_cast<uint32_t>(DispatchStepFlags::Splits)) != 0 && (_groups[step->Group].Flags & static_cast<uint32_t>(DispatchGroupFlags::Parallel)) != 0);
         }
@@ -580,6 +795,8 @@ namespace xg
 
         if (_running)
             return;
+        if (flow == DispatchFlow::BeforePhysics)
+            ChooseGraph();
         if (_dirty)
             Rebuild();
         _mainThread = std::this_thread::get_id();

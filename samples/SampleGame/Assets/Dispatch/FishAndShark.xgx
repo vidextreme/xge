@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "meta": {
+    "guid": "96f1ad3b70e54c28b24ed58c1f6e0793",
+    "tags": [
+      "dispatch"
+    ]
+  },
+  "BeforePhysics": [
+    {
+      "Name": "Default",
+      "At": [
+        30,
+        44
+      ]
+    },
+    {
+      "Name": "Hunt",
+      "At": [
+        30,
+        134
+      ]
+    },
+    {
+      "Name": "AI",
+      "After": [
+        "Hunt"
+      ],
+      "Parallel": true,
+      "Icon": "Actor",
+      "IconColor": "#7BD88F",
+      "At": [
+        290,
+        84
+      ]
+    },
+    {
+      "Name": "Tails",
+      "After": [
+        "Hunt"
+      ],
+      "Parallel": true,
+      "Icon": "Wave",
+      "IconColor": "#8FB0DC",
+      "At": [
+        290,
+        184
+      ]
+    },
+    {
+      "Name": "Animation",
+      "After": [
+        "AI",
+        "Tails"
+      ],
+      "Icon": "Play",
+      "At": [
+        550,
+        134
+      ]
+    }
+  ],
+  "AfterPhysics": []
+}

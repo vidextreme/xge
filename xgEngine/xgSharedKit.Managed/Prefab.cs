@@ -27,6 +27,7 @@ namespace xg
         private static readonly uint _header = Tag("SCHD");
         private static readonly uint _actors = Tag("SCAC");
         private static readonly uint _settings = Tag("SCST");
+        private static readonly uint _dispatch = Tag("SCDG");
 
         private sealed class Node
         {
@@ -536,6 +537,12 @@ namespace xg
             TryFirstItem(bytes, out ResourceGUID item) && Resources.FindChunk(bytes, item, _settings, out ulong offset, out ulong size)
                 && size >= (ulong)System.Runtime.CompilerServices.Unsafe.SizeOf<SceneRenderSettings>()
                 ? System.Runtime.InteropServices.MemoryMarshal.Read<SceneRenderSettings>(bytes.AsSpan((int)offset, (int)size)) : default;
+
+        // The Dispatch Graph a built scene asks for; empty when it has none.
+        internal static DispatchSceneGraph ReadSceneGraph(byte[] bytes) =>
+            TryFirstItem(bytes, out ResourceGUID item) && Resources.FindChunk(bytes, item, _dispatch, out ulong offset, out ulong size)
+                && size >= (ulong)System.Runtime.CompilerServices.Unsafe.SizeOf<DispatchSceneGraph>()
+                ? System.Runtime.InteropServices.MemoryMarshal.Read<DispatchSceneGraph>(bytes.AsSpan((int)offset, (int)size)) : default;
 
         private static string NameOf(JsonArray actors) =>
             actors.FirstOrDefault() is JsonObject first && first["name"] is JsonValue value && value.TryGetValue(out string? name) ? name : "Prefab";

@@ -113,6 +113,7 @@ namespace xg
             foreach (Action shutdown in IsUnloading ? _unload : _shutdown)
                 Invoke(shutdown);
             Moods.Clear(ScriptRuntime.ModuleID);
+            DispatchGraph.ClearScenes(ScriptRuntime.ModuleID);
             _init.Clear();
             _update.Clear();
             _shutdown.Clear();

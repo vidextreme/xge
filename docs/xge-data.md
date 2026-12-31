@@ -63,6 +63,7 @@ The second letter says what a file is for, and the third what kind of asset it i
 | UI Document | `.xui` | `.xri` | `.xdi` |
 | UI Theme | `.xuw` | `.xrw` | `.xdw` |
 | Choreo Graph | `.xgg` | `.xrg` | `.xdg` |
+| Dispatch Graph | `.xgx` | `.xrx` | `.xdx` |
 | Step | `.xgo` | `.xrj` | `.xdj` |
 | Render Pipeline | `.xgp` | `.xrp` | `.xdp` |
 | Audio Event | `.xge` | - | `.xde`, one table for all events |
@@ -83,7 +84,7 @@ Rules for a new file type:
 4. **A file that builds to another kind's data uses that kind's letter.** A primitive mesh is `.xcv` because it builds to `.xdv`.
 5. **Imported files keep their own extension,** with an `.xmd` next to them.
 6. **Authored assets are JSON with their meta inside,** so they need no `.xmd`. The navmesh is binary and has one.
-7. **Take a free letter and add it to the table first.** A, D and Q are free. X is kept for the Dispatch Graph (`.xgx`, `.xdx`). Never give an old extension to a new authored file.
+7. **Take a free letter and add it to the table first.** A, D and Q are free. Never give an old extension to a new authored file.
 
 Outside the families: `.xmd` (meta of an imported file), `.xgproject` (project) and `.xpc` (the renderer's pipeline cache).
 

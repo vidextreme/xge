@@ -59,7 +59,7 @@ namespace xgEditor.CoreCLR
             _graph.Nodes.Clear();
             _graph.Wires.Clear();
             _graph.Areas.Clear();
-            double most = _timings ? Draft.Groups.Where(g => g.Enabled).Select(g => TimeOf(g.Name)).DefaultIfEmpty(0.0).Max() : 0.0;
+            double most = Timed ? Draft.Groups.Where(g => g.Enabled).Select(g => TimeOf(g.Name)).DefaultIfEmpty(0.0).Max() : 0.0;
             _graph.Nodes.Add(new GraphNode { Id = StartNode, Position = new Vector2(EngineX, 0.0f), Shape = GraphNodeShape.Start, Title = "Frame Start", Icon = Icon.Play, Tile = EngineTile, HasInput = false, CanBreak = false });
             float y = 56.0f;
             foreach (DispatchFlow flow in _flows)
@@ -96,14 +96,14 @@ namespace xgEditor.CoreCLR
             Locked = true,
             CanBreak = false,
             HasNext = id != RenderNode,
-            Detail = _timings ? Milliseconds(StageTime(stage)) : string.Empty,
+            Detail = Timed ? Milliseconds(StageTime(stage)) : string.Empty,
         };
 
         private GraphNode Look(DispatchProjectGroup group, float top, double most)
         {
             int count = FunctionsOf(group.Name).Count();
             double ms = TimeOf(group.Name);
-            bool timed = _timings && group.Enabled && count > 0;
+            bool timed = Timed && group.Enabled && count > 0;
             ComponentIcon icon = IconOf(group);
             return new GraphNode
             {
@@ -196,11 +196,11 @@ namespace xgEditor.CoreCLR
         private sealed class Host(DispatchGraphPanel panel) : INodeGraphHost
         {
             public string? CanLink(string from, string pin, string to) =>
-                NameOf(from) is { } first && NameOf(to) is { } then ? panel.Draft.LinkProblem(first, then) : "Engine stages can't be linked";
+                panel._driver is not { CanEdit: true } ? "This graph can't be changed" : NameOf(from) is { } first && NameOf(to) is { } then ? panel.Draft.LinkProblem(first, then) : "Engine stages can't be linked";
 
             public void Link(string from, string pin, string to)
             {
-                if (NameOf(from) is { } first && NameOf(to) is { } then)
+                if (NameOf(from) is { } first && NameOf(to) is { } then && !panel.Blocked())
                     panel.Try(panel.Draft.Link(first, then));
             }
 
@@ -212,7 +212,7 @@ namespace xgEditor.CoreCLR
                         Link(implied.From, implied.Pin, to);
                     return;
                 }
-                if (NameOf(to) is not { } then || panel.Draft.LinkProblem(link.First, then) is not null)
+                if (NameOf(to) is not { } then || panel.Draft.LinkProblem(link.First, then) is not null || panel.Blocked())
                     return;
                 panel.Draft.Unlink(link.First, link.Then);
                 panel.Try(panel.Draft.Link(link.First, then));
@@ -229,10 +229,10 @@ namespace xgEditor.CoreCLR
 
             public void MoveNode(string node, Vector2 position)
             {
-                if (panel.GroupOf(node) is not { } group)
+                if (panel.GroupOf(node) is not { } group || panel._driver is not { CanEdit: true } driver)
                     return;
                 (group.X, group.Y) = (position.x, MathF.Max(position.y - panel._areas[group.Flow].min.y, 40.0f));
-                panel._driver.Changed();
+                driver.Changed();
                 if (panel._graph.Nodes.Find(n => n.Id == node) is { } look)
                     look.Position = new Vector2(group.X, panel._areas[group.Flow].min.y + group.Y);
             }

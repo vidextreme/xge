@@ -63,6 +63,7 @@
     <Compile Include="assets\PipelineAssets.cs" />
     <Compile Include="assets\RenderTextureAssets.cs" />
     <Compile Include="assets\MoodAssets.cs" />
+    <Compile Include="assets\DispatchGraphAssets.cs" />
     <Compile Include="assets\ColorDecision.cs" />
     <Compile Include="assets\ActorClip.cs" />
     <Compile Include="assets\SceneAssets.cs" />

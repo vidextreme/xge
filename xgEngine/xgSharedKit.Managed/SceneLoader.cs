@@ -27,7 +27,7 @@ namespace xg
     // ones already loaded: creates their actors with their parents, transforms and components, and applies the saved field
     // and data values. The game module opens the Start Scene this way when the player starts (GameScriptHost.Init). A built
     // scene is a Prefab with several roots, spawned through the same path. The pipeline and mood of its Scene Settings
-    // compete with those of the other scenes (Moods.SetScenes). Composition overrides aren't applied yet.
+    // compete with those of the other scenes (Moods.SetScenes), and so does its Dispatch Graph (DispatchGraph.SetScenes). Composition overrides aren't applied yet.
     //
     // Unload takes a scene's actors away again. It knows only scenes this module loaded: in play mode the scenes open in
     // the editor aren't among them.
@@ -64,7 +64,7 @@ namespace xg
             Actor[] made = Array.Empty<Actor>();
             if (prefab.ActorCount > 0)
                 prefab.SpawnAll(null, out made);
-            Finish(loaded, made, Prefab.ReadSceneSettings(bytes));
+            Finish(loaded, made, Prefab.ReadSceneSettings(bytes), Prefab.ReadSceneGraph(bytes));
             Debug.Log($"[Scenes] Loaded {scene}: {prefab.ActorCount} actor(s), {components} component(s)");
             if (prefab.MissingCount > 0)
                 Debug.LogError($"[Scenes] Scene {scene}: {prefab.MissingCount} component(s) or field(s) couldn't be restored; see the messages above");
@@ -81,6 +81,7 @@ namespace xg
             ScriptThread.CheckMain("SceneLoader.LoadAsync");
             Operation<Prefab> read = new();
             SceneRenderSettings settings = default;
+            DispatchSceneGraph graph = default;
             LoadedScene loaded = new(scene, Moods.ReserveScene());
             _scenes.Add(loaded);
             Jobs.Schedule(() =>
@@ -96,6 +97,7 @@ namespace xg
                     {
                         prefab = Prefab.FromJSON(actors!, $"Scene {scene}");
                         settings = Prefab.ReadSceneSettings(bytes);
+                        graph = Prefab.ReadSceneGraph(bytes);
                     }
                 }
                 catch (Exception e)
@@ -113,7 +115,7 @@ namespace xg
                     read.Fail(error!);
                 }, JobQueue.Main);
             });
-            Operation<List<Actor>> operation = Prefab.Chain(read, prefab => prefab.SpawnAllAsync(null, made => Finish(loaded, made, settings)));
+            Operation<List<Actor>> operation = Prefab.Chain(read, prefab => prefab.SpawnAllAsync(null, made => Finish(loaded, made, settings, graph)));
             loaded.Loading = operation;
             operation.Completed += done =>
             {
@@ -148,6 +150,7 @@ namespace xg
                 return true;
             }
             Moods.RemoveScene(scene.Id);
+            DispatchGraph.RemoveScene(scene.Id);
             int destroyed = 0;
             foreach (Actor actor in scene.Actors)
                 if (actor.IsValid)
@@ -161,12 +164,13 @@ namespace xg
             return true;
         }
 
-        private static void Finish(LoadedScene scene, Actor[] actors, SceneRenderSettings settings)
+        private static void Finish(LoadedScene scene, Actor[] actors, SceneRenderSettings settings, DispatchSceneGraph graph)
         {
             scene.Actors = actors;
             scene.IsLoaded = true;
-            settings.Id = scene.Id;
+            settings.Id = graph.Scene = scene.Id;
             Moods.AddScene(settings);
+            DispatchGraph.AddScene(graph);
         }
     }
 }

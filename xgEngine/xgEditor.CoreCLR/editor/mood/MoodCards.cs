@@ -91,7 +91,7 @@ namespace xgEditor.CoreCLR
             }
             if (draft is null)
                 return;
-            IReadOnlyList<string> users = MoodUsers.Of(draft.Guid);
+            IReadOnlyList<string> users = AssetUsers.Of(draft.Guid);
             List<string> others = users.Where(u => u != owner).ToList();
             Gui.PropertyLabel("Used by", (others.Count + (owner.Length > 0 ? 1 : 0)).ToString());
             if (others.Count > 0)

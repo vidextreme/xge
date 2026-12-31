@@ -32,6 +32,7 @@ namespace xg
         private static DispatchStep? _turn;
         private static int _next;
         private static int _frame;
+        private static uint _switches;
         private static bool _on;
         private static bool _trial;
 
@@ -41,9 +42,10 @@ namespace xg
         internal static void BeginFrame()
         {
             bool on = RuntimeFeature.IsDynamicCodeSupported && DispatchGraph.RaceCheck;
-            if (on && !_on)
+            uint switches = on ? DispatchGraph.InUse.Switches : _switches;
+            if (on && (!_on || switches != _switches))
                 _told.Clear();
-            _on = on;
+            (_on, _switches) = (on, switches);
             _turn = null;
             if (!on)
             {

@@ -128,7 +128,7 @@ namespace xgEditor.CoreCLR
 
         private static readonly AssetKind[] _filterKinds =
         {
-            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Mood, AssetKind.PhysicsMaterial, AssetKind.Navmesh, AssetKind.ControlProfile, AssetKind.ChoreoGraph, AssetKind.Step, AssetKind.UIDocument, AssetKind.UITheme, AssetKind.Font, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
+            AssetKind.Script, AssetKind.Image, AssetKind.Material, AssetKind.Shader, AssetKind.Mesh, AssetKind.Archetype, AssetKind.Prefab, AssetKind.Pipeline, AssetKind.RenderTexture, AssetKind.Mood, AssetKind.PhysicsMaterial, AssetKind.Navmesh, AssetKind.ControlProfile, AssetKind.ChoreoGraph, AssetKind.DispatchGraph, AssetKind.Step, AssetKind.UIDocument, AssetKind.UITheme, AssetKind.Font, AssetKind.Audio, AssetKind.Scene, AssetKind.Text, AssetKind.Document, AssetKind.KitAssembly, AssetKind.Other,
         };
 
         private readonly NavigatorHistory _history = new();
@@ -779,6 +779,7 @@ namespace xgEditor.CoreCLR
                 case "uitheme": case "uithemes": case "xuw": kind = AssetKind.UITheme; return true;
                 case "font": case "fonts": case "ttf": kind = AssetKind.Font; return true;
                 case "choreo": case "choreographs": case "graph": case "graphs": case "xgg": kind = AssetKind.ChoreoGraph; return true;
+                case "dispatch": case "dispatchgraphs": case "xgx": kind = AssetKind.DispatchGraph; return true;
                 case "steps": case "xgo": kind = AssetKind.Step; return true;
                 case "shaders": case "hlsl": kind = AssetKind.Shader; return true;
                 case "sound": case "sounds": kind = AssetKind.Audio; return true;
@@ -1892,6 +1893,8 @@ namespace xgEditor.CoreCLR
                     ControlProfileEditorPanel.Open(entry.RelPath);
                 else if (xg.editor.ChoreoGraphAsset.IsChoreoGraph(entry.RelPath))
                     ChoreoGraphEditorPanel.Open(entry.RelPath);
+                else if (xg.editor.DispatchGraphAsset.IsDispatchGraph(entry.RelPath))
+                    DispatchGraphPanel.OpenGraph(entry.RelPath);
                 else if (entry.Kind is AssetKind.UIDocument or AssetKind.UITheme)
                     UICommands.Open(entry.RelPath);
                 else if (ModelEditorPanel.IsModel(entry.RelPath))

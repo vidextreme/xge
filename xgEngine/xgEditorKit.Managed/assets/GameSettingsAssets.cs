@@ -50,7 +50,7 @@ namespace xg.editor
     //   GSPH  the physics settings table (JSON text)
     //   GSAU  the audio settings table (JSON text; optional)
     //   GSNV  the navigation settings table (JSON text; optional)
-    //   GSDP  the dispatch groups table (JSON text; optional)
+    //   GSDP  the default Dispatch Graph: { "graph": GUID } (JSON text; optional)
     //   GSUI  the UI settings: theme, reference size, fallback fonts (JSON text; optional)
     //   GSPL  how the window starts, the version, the build number, the light shadow atlas, the shadow
     //         resolution, the soft shadows, the anti-aliasing and the default mood (JSON text; optional)

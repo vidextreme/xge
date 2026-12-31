@@ -1,8 +1,8 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
-// What the script build warns about (tools/xgScriptAnalyzer). Copy it into a project whose Dispatch.json has the groups
-// AI (Parallel) and Gameplay, and build the scripts: a warning is due on every line that ends with its ID, on no other.
+// What the script build warns about (tools/xgScriptAnalyzer). Copy it into a project with a Dispatch Graph that has the
+// groups AI (Parallel) and Gameplay, and build the scripts: a warning is due on every line that ends with its ID, on no other.
 
 using xg;
 

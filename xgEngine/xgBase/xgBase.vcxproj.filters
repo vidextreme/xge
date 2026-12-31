@@ -302,6 +302,9 @@
     <ClInclude Include="public\xgDispatch.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgDispatchGroups.h">
+      <Filter>public</Filter>
+    </ClInclude>
     <ClInclude Include="public\xgFrameEvents.h">
       <Filter>public</Filter>
     </ClInclude>

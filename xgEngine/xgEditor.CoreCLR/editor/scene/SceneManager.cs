@@ -122,7 +122,7 @@ namespace xgEditor.CoreCLR
         public static string? WaitingReason(EditorScene scene)
         {
             if (!scene.Settings.IsUsed)
-                return "This scene sets no pipeline or mood, so it changes nothing.";
+                return scene.Settings.DispatchGraph.Length > 0 ? null : "This scene sets no pipeline, mood or Dispatch Graph, so it changes nothing.";
             if (SettingsInUse is not { } used)
                 return Moods.SceneInUse != 0 ? "Waiting: a scene loaded by a game script is in use." : null;
             if (used == scene)
@@ -155,6 +155,7 @@ namespace xgEditor.CoreCLR
                 _sentSettings = settings;
                 Moods.SetScenes(settings);
             }
+            DispatchGraphs.SendScenes(_scenes);
             PipelineRuntime.OpenScenePipeline = SettingsInUse?.Settings.Pipeline ?? string.Empty;
         }
 

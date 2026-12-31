@@ -73,6 +73,38 @@ Open [Scenes/ChoreoGraph](Scenes/ChoreoGraph.xcs), double-click [GateShow](Chore
 - **Walk Through** shows its Halfway signal, which starts Lower the Lantern.
 - Press **Preview** in the panel to try it without Play. Move By really runs there, Open Gate is acted out.
 
+## Dispatch Graph
+
+Two scenes with a big crowd show what a [Dispatch Graph](../../../docs/xge-dispatch-graph.md) is for: it sets the order of update functions, and lets groups of them run on all cores. Each scene has its own graph, set in its Scene Settings. Debug builds of the engine are slow with this many actors.
+
+- [Scenes/PigeonSquare](Scenes/PigeonSquare.xcs), graph [PigeonSquare](Dispatch/PigeonSquare.xgx): 15,000 pigeons that fly up when the ball comes close. Roll it with the controls of the ball game, or wait and it rolls by itself.
+- [Scenes/FishAndShark](Scenes/FishAndShark.xcs), graph [FishAndShark](Dispatch/FishAndShark.xgx): 9,000 fish in three schools that part around a shark. Nothing to steer.
+
+![Pigeon Square](../../../docs/images/sample-pigeon-square.png)
+
+![Fish and Shark](../../../docs/images/sample-fish-and-shark.png)
+
+Pigeon Square in the Dispatch Graph panel:
+
+![Pigeon Square in the Dispatch Graph panel](../../../docs/images/dispatch-pigeon-square.png)
+
+Things to try in Pigeon Square:
+
+1. Press **Play**, open Window > General > Dispatch Graph and open **Frame Timeline**. `Pigeon.Think` and `PigeonWings.Flap` are spread over the workers.
+2. Select the group **AI** and turn **Parallel** off. `Pigeon.Think` now takes the main thread about ten times as long. Turn it on again. No code changes, and the pigeons do exactly the same either way.
+3. Press **Play Frame** in the Frame Timeline to see the order of one frame in slow motion.
+4. Move the group **Followers** to Before Physics. The ring around the ball now trails behind, because it is placed before physics moves the ball.
+5. Make a mistake: add `public int Thoughts;` to `Flock` and `_flock.Thoughts++;` to `Pigeon.Think`. Many pigeons would change the same number at once. The build warns about it, and **Race Check** finds it in play mode. `Flock.TakeOff` shows how to do it right, with `Dispatch.Call`.
+
+In both scenes the crowd is thought out on all cores but moved on the main thread, because transforms belong to it. Main thread time of the update functions in milliseconds (Release build, 16 threads):
+
+| | Parallel off | Parallel on |
+|---|---|---|
+| Pigeon Square: thinking | 14.2 | 1.4 |
+| Pigeon Square: all updates | 22.1 | 8.8 |
+| Fish and Shark: thinking | 10.2 | 1.0 |
+| Fish and Shark: all updates | 14.5 | 4.8 |
+
 ## Texture density
 
 Open [Scenes/DensityTest](Scenes/DensityTest.xcs) and turn on **Density Analysis** in the view popup of the Scene or Game panel. It works in every view mode, and without Play.
@@ -114,6 +146,10 @@ Runtime scripts are everything under Assets except Editor folders. Gameplay scri
   - [BallHUD.cs](Scripts/UI/BallHUD.cs) and [MainMenu.cs](Scripts/UI/MainMenu.cs): the values the UI Documents show.
   - [BallMenus.cs](Scripts/UI/BallMenus.cs): the Steps and signals of their Choreo Graphs.
   - [NearestLights.cs](Scripts/Rendering/NearestLights.cs): keeps only the lights near the ball on, because a view uses at most 8 lights besides ambient ones.
+- The Dispatch Graph scenes (see Dispatch Graph), in `Scripts/Dispatch`:
+  - [Flock.cs](Scripts/Dispatch/Flock.cs), [Pigeon.cs](Scripts/Dispatch/Pigeon.cs) and [PigeonWings.cs](Scripts/Dispatch/PigeonWings.cs): a crowd that reads a copy of itself, so every pigeon can think on any thread. `Flock.TakeOff` is called from many threads with `Dispatch.Call`.
+  - [School.cs](Scripts/Dispatch/School.cs), [Fish.cs](Scripts/Dispatch/Fish.cs) and [FishTail.cs](Scripts/Dispatch/FishTail.cs): the same with height, for fish. [Shark.cs](Scripts/Dispatch/Shark.cs) hunts them.
+  - [ScareRing.cs](Scripts/Dispatch/ScareRing.cs): runs after physics. [IdleRoll.cs](Scripts/Dispatch/IdleRoll.cs): rolls the ball while nobody steers.
 - [PlayerMover.cs](Scripts/PlayerMover.cs): game input. A `[Controls]` enum with `[Bind]` defaults and a component that reads [Controls/Player](Controls/Player.xck) through `ControlProfile<T>` (polling plus a Jump callback). In play, WASD, the left stick or the D-pad move Player, Space or South jumps, Shift or Right Trigger sprints. Double-click the profile to open the Control Profile Editor. For local multiplayer, load the profile once per player and set `Gamepad` (0-3) on each, with `UseKeyboardMouse = false` for players without the keyboard; `Input.JoinPressed()` finds the pad that pressed a button.
 - [AngleAttribute.cs](Scripts/Common/AngleAttribute.cs): a `PropertyAttribute`; its drawer is [Editor/AngleDrawer.cs](Editor/AngleDrawer.cs).
 - [Wave.cs](Scripts/Motion/Wave.cs): a struct with its own drawer, [Editor/WaveDrawer.cs](Editor/WaveDrawer.cs).

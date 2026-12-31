@@ -45,7 +45,7 @@ namespace xgEditor.CoreCLR
         private double _oneAfterAnother;
 
         private float TimelineNeeds(float height) =>
-            !_timelineOpen ? TimelineHeader : MathF.Min(TimelineChrome + (_lanes.Count + 1) * LaneHeight + AxisHeight + 4.0f, MathF.Max(height * 0.45f, 150.0f));
+            !_timelineOpen ? TimelineHeader : !InUse ? 110.0f : MathF.Min(TimelineChrome + (_lanes.Count + 1) * LaneHeight + AxisHeight + 4.0f, MathF.Max(height * 0.45f, 150.0f));
 
         private void DrawTimeline(float height)
         {
@@ -53,6 +53,12 @@ namespace xgEditor.CoreCLR
             if (!card.IsOpen)
             {
                 _timelinePlaying = false;
+                return;
+            }
+            if (!InUse)
+            {
+                _timelinePlaying = false;
+                DrawOpenInUse();
                 return;
             }
             FrameTimesView.KeepOn(true);
@@ -289,7 +295,7 @@ namespace xgEditor.CoreCLR
         // Which groups run or are done at the playhead of a held frame.
         private void ShowPlayhead()
         {
-            if (!_timelineOpen || _timelineLive || _playhead <= _rangeStart)
+            if (!_timelineOpen || !InUse || _timelineLive || _playhead <= _rangeStart)
                 return;
             foreach (GraphNode node in _graph.Nodes)
             {
@@ -313,7 +319,7 @@ namespace xgEditor.CoreCLR
 
         private void DrawRaces()
         {
-            if (!DispatchGraph.RaceCheck)
+            if (!DispatchGraph.RaceCheck || !InUse)
                 return;
             if (Environment.TickCount64 - _racesAt >= 200)
             {

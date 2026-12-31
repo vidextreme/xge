@@ -108,6 +108,16 @@ namespace xgEditor.CoreCLR
             return assets.CreateAsset(folder, name, mood.ToJSON());
         }
 
+        // source: the graph to copy; null makes one with only Default.
+        public static string? CreateDispatchGraph(string folder, string name = "New Dispatch Graph.xgx", DispatchGraphAsset? source = null)
+        {
+            if (ProjectService.Assets is not { } assets)
+                return null;
+            DispatchGraphAsset graph = source?.Clone() ?? new DispatchGraphAsset();
+            graph.Meta = NewMeta();
+            return assets.CreateAsset(folder, name, graph.ToJSON());
+        }
+
         public static string? CreatePhysicsMaterial(string folder, string name = "New Physics Material.xcy")
         {
             if (ProjectService.Assets is not { } assets)

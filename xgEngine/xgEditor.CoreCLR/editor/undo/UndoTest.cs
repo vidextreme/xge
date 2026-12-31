@@ -130,6 +130,8 @@ namespace xgEditor.CoreCLR
                         PrefabEditorPanel.Open(rest);
                     else if (ChoreoGraphAsset.IsChoreoGraph(rest))
                         ChoreoGraphEditorPanel.Open(rest);
+                    else if (DispatchGraphAsset.IsDispatchGraph(rest))
+                        DispatchGraphPanel.OpenGraph(rest);
                     else if (UIAssetFiles.IsTheme(rest))
                         UIThemeEditorPanel.Open(rest);
                     else

@@ -104,19 +104,19 @@ On load, the overrides wait until the driver's object has loaded and its Composi
 
 ## Scene Settings
 
-Click a scene's row in the Hierarchy to set its **Pipeline** and **Mood** in the Inspector. None keeps the project's. The assigned mood can be edited right there (see [Moods and Mood Zones](xge-rendergraph.md#moods-and-mood-zones)). Changes are undoable and saved with the scene:
+Click a scene's row in the Hierarchy to set its **Pipeline**, **Mood** and [**Dispatch Graph**](xge-dispatch-graph.md#one-graph-per-scene) in the Inspector. None keeps the project's, which is shown in brackets. The assigned mood can be edited right there (see [Moods and Mood Zones](xge-rendergraph.md#moods-and-mood-zones)). Changes are undoable and saved with the scene:
 
 ```json
-"settings": { "pipeline": "<.xgp guid>", "mood": "<.xcl guid>", "behavior": "retainCurrent", "priority": 1, "blendDuration": 2 }
+"settings": { "pipeline": "<.xgp guid>", "mood": "<.xcl guid>", "dispatchGraph": "<.xgx guid>", "behavior": "retainCurrent", "priority": 1, "blendDuration": 2 }
 ```
 
-Only values that differ from the defaults are written (`behavior` "override", `priority` 0, `blendDuration` 1 second). **When Added** says what happens next to other loaded scenes. Only one scene's pipeline and mood are in use at a time, and only scenes that set one of them count:
+Only values that differ from the defaults are written (`behavior` "override", `priority` 0, `blendDuration` 1 second). **When Added** says what happens next to other loaded scenes. Only one scene's pipeline and mood are in use at a time, and only scenes that set one of them count. The Dispatch Graph follows the same rules on its own, among the scenes that have one:
 
 1. **Behavior:** Override beats Retain Current, which is used only while no Override scene is loaded.
 2. **Priority:** then the higher one.
 3. Then the scene loaded last (between two Retain Current scenes, the first).
 
-The Hierarchy marks the scenes In Use or Waiting, and the Inspector says why a scene waits. When loading or unloading a scene changes which one is in use, its look fades in over its **Blend Duration** (after unloading the one in use, over that scene's). The pipeline switches at once. There is no fade for the first scene, when Open or New replaces every scene, or when you edit the settings.
+The Hierarchy marks the scenes In Use or Waiting, and the Inspector says why a scene waits. When loading or unloading a scene changes which one is in use, its look fades in over its **Blend Duration** (after unloading the one in use, over that scene's). The pipeline switches at once, the Dispatch Graph between two frames. There is no fade for the first scene, when Open or New replaces every scene, or when you edit the settings.
 
 ## Groups, order and selection
 
@@ -214,9 +214,9 @@ Actors and Hierarchy groups can show a custom icon instead of the defaults: an o
 
 ## Runtime loading
 
-Each scene builds to `Library/Data/Scenes/<guid>.xds`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline and mood are built with it and come into use when it loads (`Moods.AddScene`).
+Each scene builds to `Library/Data/Scenes/<guid>.xds`: its actors with their parents, transforms and components, and the saved field and data values, without editor-only data. Prefab instances are expanded into plain actors by the build. `xg.SceneLoader.Load(guid)` creates them in the calling module; `SceneLoader.LoadAsync(guid)` reads the file on a worker and spawns the actors over several frames, with the roots inactive until everything exists (see [Prefabs](xge-prefabs.md#async-operation)). A scene's pipeline, mood and Dispatch Graph are built with it and come into use when it loads.
 
-`SceneLoader.Unload(guid)` destroys a loaded scene's actors and takes its pipeline and mood away; for a scene that is still loading it cancels the load. `SceneLoader.Scenes` lists what is loaded and `IsLoaded(guid)` asks for one. This covers the scenes the module loaded itself: in a built game that includes the start scene, in play mode not the scenes open in the editor.
+`SceneLoader.Unload(guid)` destroys a loaded scene's actors and takes its pipeline, mood and Dispatch Graph away; for a scene that is still loading it cancels the load. `SceneLoader.Scenes` lists what is loaded and `IsLoaded(guid)` asks for one. This covers the scenes the module loaded itself: in a built game that includes the start scene, in play mode not the scenes open in the editor.
 
 The start scene (Project Settings > Game) goes into `GameSettings.xgs`, and the project's game module opens it when a game run starts (`GameScriptHost.Init`), as in Play Standalone.
 

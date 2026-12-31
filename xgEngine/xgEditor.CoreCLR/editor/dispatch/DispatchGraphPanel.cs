@@ -10,12 +10,15 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Dispatch Graph panel (Center slot): the groups functions run in and their order. Left: Tools, the groups by flow
-    // and the groups that code names but nobody made. Middle: the graph, its order running down between the engine's own
+    // The Dispatch Graph panel (Center slot): the groups of one Dispatch Graph asset and their order. It shows the graph the
+    // user opened, else the one in use. Left: Tools, who uses the graph, the groups by flow and the groups that code names but
+    // the graph doesn't have. Middle: the graph, its order running down between the engine's own
     // stages. Right: the selected group, its functions and links.
     [PanelTool("Dispatch Graph", Icon = "Graph", Unique = true, Priority = 9, Tooltip = "Set the order the project's functions run in, and which may use worker threads")]
     public sealed partial class DispatchGraphPanel : Panel, IPanelTool, IPersistentPanel
     {
+        private static readonly DispatchProjectSettings _noGroups = new();
+        private static readonly Color32 InUseColor = new(118, 196, 128, 255);
         private const float RowHeight = 20.0f;
         private const float TreeArrowOffset = 20.0f;
         private const float TreeIndent = 14.0f;
@@ -42,7 +45,11 @@ namespace xgEditor.CoreCLR
         private static readonly string[] _rightTabs = { "All", "Group", "Functions", "Links", "Use in Code" };
         private static readonly DispatchFlow[] _flows = { DispatchFlow.BeforePhysics, DispatchFlow.AfterPhysics };
 
-        private readonly DispatchGraphDriver _driver = DispatchGraphDriver.Shared;
+        private readonly AssetPicker _openPicker = new() { AllowNone = false };
+        private DispatchGraphDriver? _driver;
+        // The graph the user opened, by asset GUID; empty follows the one in use.
+        private string _opened = string.Empty;
+        private string _shown = string.Empty;
         private readonly NodeGraph _graph;
         private readonly ContextMenuHost _menu = new("##dg_menu");
         private readonly IconPicker _iconPicker = new("dispatch_icons");
@@ -53,6 +60,7 @@ namespace xgEditor.CoreCLR
         private ListState _groupList;
         private long _timesAt;
         private bool _framed;
+        private bool _pickerTest;
         private bool _timings = true;
         private bool _cpp;
         private int _rightTab;
@@ -73,7 +81,9 @@ namespace xgEditor.CoreCLR
         public float LeftWidth { get; set; } = 250.0f;
         public float RightWidth { get; set; } = 300.0f;
 
-        private DispatchProjectSettings Draft => _driver.Draft;
+        private DispatchProjectSettings Draft => _driver?.Draft ?? _noGroups;
+        private bool InUse => _driver is { InUse: true };
+        private bool Timed => _timings && InUse;
         private DispatchProjectGroup? Selected => _graph.SelectedNodes.Count == 1 ? GroupOf(_graph.SelectedNodes.First()) : null;
 
         public ToolUsability OnSelectItems(object[] selection) => ToolUsability.Usable;
@@ -90,8 +100,65 @@ namespace xgEditor.CoreCLR
             return panel;
         }
 
+        public static void OpenGraph(string path) => OpenGuid(ProjectService.Assets?.GuidOf(path) ?? string.Empty);
+
+        public static void OpenGuid(string guid)
+        {
+            DispatchGraphPanel panel = Open();
+            panel._opened = guid;
+            panel.Follow();
+        }
+
+        // Where a new graph for the scene goes: next to the one it has, else the Navigator's folder.
+        public static string FolderFor(EditorScene scene)
+        {
+            string? path = DispatchGraphDriver.Of(scene.Settings.DispatchGraph)?.Path ?? DispatchGraphDriver.Of(DispatchGraphs.Default)?.Path;
+            string folder = path is not null && path.LastIndexOf('/') is int slash and > 0 ? path[..slash] : ChoreoCommands.Folder;
+            return ProjectService.Assets?.WriteBlocked(folder) is null ? folder : AssetIndex.RootFolder;
+        }
+
+        // Gives a graph that was just made to the scene and shows it.
+        public static void UseNew(EditorScene scene, string path)
+        {
+            if (ProjectService.Assets?.GuidOf(path) is not { } guid)
+                return;
+            SceneManager.EditSettings(scene, s => s.DispatchGraph = guid);
+            OpenGuid(guid);
+        }
+
+        // The project ("Project Default"), the open scenes as they are now, and the other scenes and prefabs as saved.
+        public static IReadOnlyList<string> UsersOf(string guid)
+        {
+            if (guid.Length == 0)
+                return Array.Empty<string>();
+            List<string> users = AssetUsers.Of(guid).ToList();
+            foreach (EditorScene scene in SceneManager.Scenes)
+            {
+                users.Remove(scene.Name);
+                if (scene.Settings.DispatchGraph == guid)
+                    users.Insert(0, scene.Name);
+            }
+            if (DispatchGraphs.Default == guid)
+                users.Insert(0, "Project Default");
+            return users;
+        }
+
+        // The graph to show now: the opened one, else the one in use, else the project's.
+        private void Follow()
+        {
+            _driver = DispatchGraphDriver.Of(_opened) ?? DispatchGraphDriver.Of(DispatchGraphs.InUse) ?? DispatchGraphDriver.Of(DispatchGraphs.Default);
+            string shown = _driver?.Guid ?? string.Empty;
+            if (shown == _shown)
+                return;
+            _shown = shown;
+            _graph.ClearSelection();
+            _framed = false;
+            DispatchFunctions.Refresh();
+        }
+
         public JsonObject? SaveState() => new()
         {
+            ["graph"] = _opened,
             ["leftWidth"] = LeftWidth,
             ["rightWidth"] = RightWidth,
             ["timings"] = _timings,
@@ -109,6 +176,8 @@ namespace xgEditor.CoreCLR
             _cpp = LayoutState.Flag(state, "cpp", _cpp);
             _timelineOpen = LayoutState.Flag(state, "timeline", _timelineOpen);
             _timelineWhole = LayoutState.Flag(state, "wholeFrame", _timelineWhole);
+            _opened = LayoutState.Text(state, "graph") ?? string.Empty;
+            Follow();
             if (LayoutState.Text(state, "selected") is { Length: > 0 } selected)
                 Pick(selected);
         }
@@ -118,8 +187,9 @@ namespace xgEditor.CoreCLR
             Vector2 size = Gui.AvailableSize;
             if (size.x <= 1.0f || size.y <= 1.0f)
                 return;
+            Follow();
             _functions = DispatchFunctions.All(Draft);
-            if (_timings)
+            if (Timed)
                 ReadTimes();
             Build();
             if (ImUI.FocusedPanel == this)
@@ -130,6 +200,12 @@ namespace xgEditor.CoreCLR
                     Fill();
                     DrawHeader();
                 }
+            if (_driver is null)
+            {
+                DrawNoGraph();
+                After();
+                return;
+            }
             float timeline = TimelineNeeds(Gui.AvailableSize.y);
             float bodyHeight = MathF.Max(Gui.AvailableSize.y - timeline - 4.0f, 120.0f);
             using (var all = Gui.ScrollArea("##dg_body", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.NoScrollbars))
@@ -143,10 +219,40 @@ namespace xgEditor.CoreCLR
                 }
             _menu.OnGUI();
             _iconPicker.OnGUI();
+            After();
+        }
+
+        private void After()
+        {
             Action? after = _after;
             _after = null;
             after?.Invoke();
         }
+
+        private void DrawNoGraph()
+        {
+            using var area = Gui.ScrollArea("##dg_none", default, ScrollAreaFlags.Padded);
+            if (!area.IsOpen)
+                return;
+            Fill();
+            using var card = Gui.Card("##dg_no_graph", "No Dispatch Graph", Icon.Graph, null, AccentIcon);
+            Wrapped("This project has no Dispatch Graph in use, so every function runs in Default, one after another. Make one to put functions in groups, set their order and let them use worker threads.");
+            using var canvas = Gui.Canvas("##dg_no_graph_buttons", new Vector2(MathF.Max(Gui.AvailableSize.x, 240.0f), ToolRow + 2.0f));
+            DrawFileButtons(canvas.Draw, Rect.FromXYWH(1.0f, 0.0f, 110.0f, ToolRow), Rect.FromXYWH(113.0f, 0.0f, 110.0f, ToolRow));
+        }
+
+        private void DrawFileButtons(Painter draw, Rect create, Rect open)
+        {
+            if (ToggleButton.Draw(draw, "##new", create, Icon.File, null, "New...", null, "Make a Dispatch Graph; asks for its name", false, ProjectService.Assets is not null, ToggleDot.None).Clicked())
+                AssetCreate.DispatchGraph(NewFolder());
+            bool opening = ToggleButton.Draw(draw, "##open", open, Icon.Folder, null, "Open...", null, "Show another Dispatch Graph of the project", false, ProjectService.Assets is not null, ToggleDot.None).Clicked();
+            opening |= _pickerTest;
+            _pickerTest = false;
+            if (_openPicker.Popup("dg_open", "dispatchgraph", new Vector2(Gui.MousePosition.x, Gui.MousePosition.y), opening) is { Length: > 0 } picked)
+                _after = () => OpenGuid(picked);
+        }
+
+        private string NewFolder() => _driver?.Path is { } path && path.LastIndexOf('/') is int slash and > 0 && ProjectService.Assets?.WriteBlocked(path[..slash]) is null ? path[..slash] : ChoreoCommands.Folder;
 
         private void DrawBody(float bodyHeight)
         {
@@ -159,6 +265,8 @@ namespace xgEditor.CoreCLR
                     {
                         Fill();
                         DrawTools();
+                        Gui.Space(2.0f);
+                        DrawUsers();
                         Gui.Space(2.0f);
                         DrawRaces();
                         DrawGroups();
@@ -265,10 +373,21 @@ namespace xgEditor.CoreCLR
 
         private void Pick(string group) => _graph.Select(new[] { GroupPrefix + group });
 
+        // Whether the graph can't be changed (unreadable, or a DLL kit's); says why.
+        private bool Blocked()
+        {
+            if (_driver is { CanEdit: true })
+                return false;
+            Debug.LogWarning($"[DispatchGraph] {_driver?.ReadOnly ?? _driver?.Error ?? "No Dispatch Graph is open"}");
+            return true;
+        }
+
         private void Edit(Action change)
         {
+            if (Blocked())
+                return;
             change();
-            _driver.Changed();
+            _driver!.Changed();
             DispatchFunctions.Refresh();
         }
 
@@ -277,14 +396,14 @@ namespace xgEditor.CoreCLR
         {
             if (error is not null)
                 Debug.LogWarning($"[DispatchGraph] {error}");
-            _driver.Changed();
+            _driver?.Changed();
             DispatchFunctions.Refresh();
             return error is null;
         }
 
         private void Save()
         {
-            if (_driver.Save() is { } error)
+            if (_driver?.Save() is { } error)
                 Debug.LogWarning($"[DispatchGraph] Not saved: {error}");
         }
 
@@ -296,6 +415,8 @@ namespace xgEditor.CoreCLR
 
         private bool Create(string name, DispatchFlow flow, string? first, string? then, Vector2? at)
         {
+            if (Blocked())
+                return false;
             if (Draft.Create(name, flow, at?.x, at?.y) is { } problem)
                 return Try(problem);
             if (first is not null)
@@ -350,7 +471,7 @@ namespace xgEditor.CoreCLR
 
         private void Rename(string group, string name)
         {
-            if (Try(Draft.Rename(group, name)))
+            if (!Blocked() && Try(Draft.Rename(group, name)))
                 Pick(name);
         }
 
@@ -367,7 +488,7 @@ namespace xgEditor.CoreCLR
             {
                 Title = "Remove Group",
                 Message = $"Remove {group}?",
-                Detail = $"{(names.Length == 1 ? "This function names it and will run in" : "These functions name it and will run in")} Default:\n{listed}",
+                Detail = $"{(names.Length == 1 ? "This function names it" : "These functions name it")}. Without the group, updates run in Default and calls run at once:\n{listed}",
                 YesLabel = "Remove",
                 NoLabel = "Cancel",
                 DrawPreview = (draw, rect) => draw.Icon(Icon.Trash, rect.Center, 28.0f, Style.Color(StyleColor.Icon)),
@@ -377,7 +498,7 @@ namespace xgEditor.CoreCLR
 
         private void Remove(string group)
         {
-            if (Try(Draft.Remove(group)))
+            if (!Blocked() && Try(Draft.Remove(group)))
                 _graph.ClearSelection();
         }
 
@@ -412,7 +533,11 @@ namespace xgEditor.CoreCLR
                 Edit(() => found.Icon = icon);
         }
 
-        private void SetFlow(string group, DispatchFlow flow) => Try(Draft.SetFlow(group, flow));
+        private void SetFlow(string group, DispatchFlow flow)
+        {
+            if (!Blocked())
+                Try(Draft.SetFlow(group, flow));
+        }
 
         // ------------------------------------------------------------
         // Header and tools
@@ -424,7 +549,9 @@ namespace xgEditor.CoreCLR
                 using (var icon = Gui.Canvas("##icon", new Vector2(18.0f, 18.0f)))
                     icon.Draw.Icon(Icon.Graph, new Vector2(9.0f, 9.0f), 15.0f, AccentIcon);
                 using (Gui.Font(FontStyle.Bold))
-                    Gui.Label("Dispatch Graph");
+                    Gui.Label(_driver?.Name ?? "Dispatch Graph");
+                if (_driver is null)
+                    return;
                 if (_driver.HasPendingChanges)
                 {
                     using (var dot = Gui.Canvas("##dirty", new Vector2(12.0f, 18.0f)))
@@ -432,51 +559,109 @@ namespace xgEditor.CoreCLR
                     Gui.Tooltip("Unsaved changes");
                 }
                 using (Gui.Font(FontStyle.Mono))
-                    Gui.Label("ProjectSettings/Dispatch.json");
+                    Gui.Label(_driver.Path);
                 if (_driver.Error is { } error)
                 {
                     using (var warn = Gui.Canvas("##broken", new Vector2(16.0f, 18.0f)))
                         warn.Draw.Icon(Icon.Warning, new Vector2(8.0f, 9.0f), 13.0f, Style.Color(StyleColor.IconWarning));
                     Gui.Tooltip(error);
-                    Gui.Label(_driver.Refused is null ? "Can't be read" : "Not used: every function runs in Default");
+                    Gui.Label(_driver.Refused is null ? "Can't be read" : "Can't be used: every function runs in Default");
                     Gui.Tooltip(error);
                 }
+                Gui.FlexibleSpace();
+                bool used = InUse;
+                string mark = used ? $"In Use: {DispatchGraphs.InUseBy}" : "Not in Use";
+                using (var chip = Gui.Canvas("##use", new Vector2(Gui.MeasureText(mark).x + 20.0f, 18.0f)))
+                {
+                    Color32 color = used ? InUseColor : OffColor;
+                    chip.Draw.CircleFilled(new Vector2(6.0f, 9.0f), 4.0f, color);
+                    chip.Draw.Text(new Vector2(16.0f, MathF.Round((18.0f - Gui.MeasureText("A").y) * 0.5f)), color, mark);
+                }
+                Gui.Tooltip(used ? "The game runs with this graph now" : OtherInUse());
             }
+        }
+
+        private static string OtherInUse() => DispatchGraphs.InUse is { Length: > 0 } guid ? $"{AssetBrowser.NameOf(guid)} is in use ({DispatchGraphs.InUseBy})" : "No graph is in use: every function runs in Default";
+
+        // Timings, the timeline and Race Check are about the graph the game runs with.
+        private void DrawOpenInUse()
+        {
+            Wrapped($"{OtherInUse()}. Times are measured for the graph in use.");
+            string guid = DispatchGraphs.InUse;
+            if (DispatchGraphDriver.Of(guid) is { } used && WideButton("##dg_open_used", Icon.Graph, $"Open {used.Name}", "Show the graph in use"))
+                _after = () => OpenGuid(guid);
+        }
+
+        private void DrawUsers()
+        {
+            using var card = Gui.Card("##dg_users", "Used By", Icon.Link, null, AccentIcon);
+            string guid = _shown;
+            IReadOnlyList<string> users = UsersOf(guid);
+            if (users.Count == 0)
+                Wrapped("Nothing yet.");
+            foreach (string user in users.Take(6))
+                Gui.Label(user);
+            if (users.Count > 6)
+                Gui.Label($"and {users.Count - 6} more");
+            float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
+            float step = ToolRow + 2.0f;
+            using var canvas = Gui.Canvas("##dg_use", new Vector2(width, step * 2.0f));
+            EditorScene? scene = SceneManager.Active;
+            bool assigned = scene?.Settings.DispatchGraph == guid;
+            bool editable = scene is { Locked: false } && !PlayMode.IsActive;
+            if (ToggleButton.Draw(canvas.Draw, "##scene", Rect.FromXYWH(1.0f, 0.0f, width - 2.0f, ToolRow), Icon.Scene, null, "Use in Scene", null,
+                scene is null ? "Open a scene first" : !editable ? "The scene can't be changed now" : assigned ? $"Take it out of {scene.Name}; the project's graph is used there again" : $"Use it while {scene.Name} is in use, instead of the project's graph",
+                assigned, editable, ToggleDot.Check).Clicked())
+                _after = () => UseInScene(scene!, assigned ? string.Empty : guid);
+            bool standard = DispatchGraphs.Default == guid;
+            if (ToggleButton.Draw(canvas.Draw, "##default", Rect.FromXYWH(1.0f, step, width - 2.0f, ToolRow), Icon.Star, null, "Project Default", null,
+                standard ? "The scenes without a graph use it. Click to have no default" : "Use it for every scene without a graph of its own",
+                standard, true, ToggleDot.Check).Clicked())
+                _after = () => DispatchGraphs.SetDefault(standard ? string.Empty : guid);
+        }
+
+        // The panel keeps showing this graph, whichever is in use after it.
+        private void UseInScene(EditorScene scene, string guid)
+        {
+            _opened = _shown;
+            SceneManager.EditSettings(scene, s => s.DispatchGraph = guid);
         }
 
         private void DrawTools()
         {
             using var card = Gui.Card("##dg_tools", "Tools", Icon.Settings, null, Style.Color(StyleColor.Icon));
-            bool dirty = _driver.HasPendingChanges;
+            bool dirty = _driver is { HasPendingChanges: true };
+            bool used = InUse;
             DispatchProjectGroup? group = Selected;
             bool own = group is { IsDefault: false };
             string locked = group is null ? "Select a group" : "Default always stays";
             float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
             float half = width * 0.5f;
             float step = ToolRow + 2.0f;
-            using var canvas = Gui.Canvas("##dg_tool_buttons", new Vector2(width, step * 5.0f));
+            using var canvas = Gui.Canvas("##dg_tool_buttons", new Vector2(width, step * 6.0f));
             Painter draw = canvas.Draw;
             Rect Left(int row) => Rect.FromXYWH(1.0f, step * row, half - 2.0f, ToolRow);
             Rect Right(int row) => Rect.FromXYWH(half + 1.0f, step * row, half - 2.0f, ToolRow);
             if (ToggleButton.Draw(draw, "##save", Left(0), Icon.Save, null, "Save", null,
-                dirty ? "Write ProjectSettings/Dispatch.json" : "No unsaved changes", false, dirty, dirty ? ToggleDot.Accent : ToggleDot.None).Clicked())
+                dirty ? $"Write {_driver!.Path}" : "No unsaved changes", false, dirty, dirty ? ToggleDot.Accent : ToggleDot.None).Clicked())
                 _after = Save;
             if (ToggleButton.Draw(draw, "##revert", Right(0), Icon.Undo, null, "Revert", null, "Drop the unsaved changes", false, dirty, ToggleDot.None).Clicked())
-                _after = _driver.Revert;
-            if (ToggleButton.Draw(draw, "##add", Left(1), Icon.Plus, null, "Add Group", null, "A new group; asks for its name and flow", false, true, ToggleDot.None).Clicked())
+                _after = _driver!.Revert;
+            DrawFileButtons(draw, Left(1), Right(1));
+            if (ToggleButton.Draw(draw, "##add", Left(2), Icon.Plus, null, "Add Group", null, "A new group; asks for its name and flow", false, true, ToggleDot.None).Clicked())
                 PromptCreate(group?.Flow ?? DispatchFlow.BeforePhysics);
-            if (ToggleButton.Draw(draw, "##arrange", Right(1), Icon.Hierarchy, null, "Arrange", null, "Lay the groups out by their links", false, true, ToggleDot.None).Clicked())
+            if (ToggleButton.Draw(draw, "##arrange", Right(2), Icon.Hierarchy, null, "Arrange", null, "Lay the groups out by their links", false, true, ToggleDot.None).Clicked())
                 _after = Arrange;
-            if (ToggleButton.Draw(draw, "##rename", Left(2), Icon.Tag, null, "Rename", null, own ? "Give the group another name (F2)" : locked, false, own, ToggleDot.None).Clicked())
+            if (ToggleButton.Draw(draw, "##rename", Left(3), Icon.Tag, null, "Rename", null, own ? "Give the group another name (F2)" : locked, false, own, ToggleDot.None).Clicked())
                 PromptRename(group!.Name);
-            if (ToggleButton.Draw(draw, "##remove", Right(2), Icon.Trash, null, "Remove", null, own ? "Its functions run in Default instead (Delete)" : locked, false, own, ToggleDot.None).Clicked())
+            if (ToggleButton.Draw(draw, "##remove", Right(3), Icon.Trash, null, "Remove", null, own ? "Remove the group from this graph (Delete)" : locked, false, own, ToggleDot.None).Clicked())
                 ConfirmRemove(group!.Name);
-            if (ToggleButton.Draw(draw, "##timings", Rect.FromXYWH(1.0f, step * 3.0f, width - 2.0f, ToolRow), Icon.Clock, null, "Timings", null,
-                "Measure how long each group and function takes", _timings, true, ToggleDot.Check).Clicked())
+            if (ToggleButton.Draw(draw, "##timings", Rect.FromXYWH(1.0f, step * 4.0f, width - 2.0f, ToolRow), Icon.Clock, null, "Timings", null,
+                used ? "Measure how long each group and function takes" : "Only for the graph in use", Timed, used, ToggleDot.Check).Clicked())
                 _timings = !_timings;
             bool races = DispatchGraph.RaceCheck;
-            if (ToggleButton.Draw(draw, "##races", Rect.FromXYWH(1.0f, step * 4.0f, width - 2.0f, ToolRow), Icon.Search, null, "Race Check", null,
-                "Debug option: while the game plays, run the functions of Parallel groups in other orders and report what depends on it. Slow. Not saved", races, true, ToggleDot.Check).Clicked())
+            if (ToggleButton.Draw(draw, "##races", Rect.FromXYWH(1.0f, step * 5.0f, width - 2.0f, ToolRow), Icon.Search, null, "Race Check", null,
+                used ? "Debug option: while the game plays, run the functions of Parallel groups in other orders and report what depends on it. Slow. Not saved" : "Only for the graph in use", races && used, used, ToggleDot.Check).Clicked())
                 DispatchGraph.RaceCheck = !races;
         }
 
@@ -537,7 +722,7 @@ namespace xgEditor.CoreCLR
             IconOf(group).Draw(draw, new Vector2(23.0f, RowHeight * 0.5f), 13.0f);
             draw.Text(new Vector2(34.0f, TextY()), Style.Color(group.Enabled ? StyleColor.Text : StyleColor.TextDim), group.Name);
             float right = width - 4.0f;
-            if (_timings && group.Enabled)
+            if (Timed && group.Enabled)
             {
                 string time = TimeOf(group.Name).ToString("0.00", CultureInfo.InvariantCulture);
                 right -= Gui.MeasureText(time).x;
@@ -556,15 +741,17 @@ namespace xgEditor.CoreCLR
         private void DrawMissing()
         {
             List<IGrouping<string, DispatchFunction>> missing = _functions.Where(f => Draft.Find(f.Wanted) is null).GroupBy(f => f.Wanted).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
-            if (missing.Count == 0)
+            string[] elsewhere = missing.Where(g => !(InUse && g.Any(f => f.Count > 0)) && DispatchGraphs.InOtherGraph(g.Key, _driver?.Path)).Select(g => g.Key).ToArray();
+            missing.RemoveAll(g => elsewhere.Contains(g.Key));
+            if (missing.Count == 0 && elsewhere.Length == 0)
                 return;
             Gui.Space(2.0f);
-            using var card = Gui.Card("##dg_missing", "Missing Groups", Icon.Warning, null, Style.Color(StyleColor.IconWarning));
+            using var card = Gui.Card("##dg_missing", "Missing Groups", missing.Count > 0 ? Icon.Warning : Icon.Info, null, Style.Color(missing.Count > 0 ? StyleColor.IconWarning : StyleColor.TextDim));
             float width = MathF.Max(Gui.AvailableSize.x, 60.0f);
             foreach (IGrouping<string, DispatchFunction> wanted in missing)
             {
                 string[] names = wanted.Select(f => f.Name).ToArray();
-                Wrapped($"{string.Join(", ", names.Take(3))}{(names.Length > 3 ? $" and {names.Length - 3} more" : string.Empty)} {(names.Length == 1 ? "names" : "name")} \"{wanted.Key}\". {(names.Length == 1 ? "It runs" : "They run")} in Default until the group exists.");
+                Wrapped($"{string.Join(", ", names.Take(3))}{(names.Length > 3 ? $" and {names.Length - 3} more" : string.Empty)} {(names.Length == 1 ? "names" : "name")} \"{wanted.Key}\", which this graph doesn't have. {Without(wanted.ToArray())}");
                 string? problem = Draft.NameProblem(wanted.Key);
                 using var canvas = Gui.Canvas("##create_" + wanted.Key, new Vector2(width, ToolRow + 4.0f));
                 if (ToggleButton.Draw(canvas.Draw, "##make", Rect.FromXYWH(1.0f, 1.0f, width - 2.0f, ToolRow), Icon.Plus, null, $"Create {wanted.Key}", null,
@@ -574,7 +761,13 @@ namespace xgEditor.CoreCLR
                     _after = () => Create(name, DispatchFlow.BeforePhysics, null, null, null);
                 }
             }
+            if (elsewhere.Length > 0)
+                Wrapped($"Only in other graphs: {string.Join(", ", elsewhere)}.");
         }
+
+        private static string Without(DispatchFunction[] functions) =>
+            functions.All(f => f.Kind is null) ? "Calls to it run at once, on the calling thread." : functions.All(f => f.Kind is not null)
+                ? (functions.Length == 1 ? "It runs in Default." : "They run in Default.") : "Updates run in Default, and calls run at once.";
 
         // Dim text over as many lines as it needs.
         private static void Wrapped(string text, bool mono = false)

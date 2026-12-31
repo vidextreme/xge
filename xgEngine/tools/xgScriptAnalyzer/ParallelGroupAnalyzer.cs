@@ -9,20 +9,20 @@ using Microsoft.CodeAnalysis.Operations;
 
 namespace xgScriptAnalyzer
 {
-    // Warns about functions of Parallel dispatch groups (ProjectSettings/Dispatch.json) that write what other instances or
-    // functions may use at the same time. Looks at the function and at the functions of its own class it calls.
+    // Warns about functions of dispatch groups that are Parallel in any Dispatch Graph of the project (.xgx assets), and that
+    // write what other instances or functions may use at the same time. Looks at the function and at the functions of its own class it calls.
     //   XGD001: a static field or property. XGD002: a field or property of another component.
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class ParallelGroupAnalyzer : DiagnosticAnalyzer
     {
         private const string Category = "XGE.Dispatch";
         private const string DefaultGroup = "Default";
-        private const string SettingsFile = "Dispatch.json";
+        private const string GraphExtension = ".xgx";
 
         private static readonly DiagnosticDescriptor _staticWrite = new("XGD001", "Static write in a parallel group",
-            "{0} writes the static {1}, but the group {2} is Parallel: several threads may write it at once. Use a field of the component, or turn Parallel off.", Category, DiagnosticSeverity.Warning, true);
+            "{0} writes the static {1}, but the group {2} is Parallel in {3}: several threads may write it at once. Use a field of the component, or turn Parallel off.", Category, DiagnosticSeverity.Warning, true);
         private static readonly DiagnosticDescriptor _otherWrite = new("XGD002", "Write to another component in a parallel group",
-            "{0} writes {1} of another component, but the group {2} is Parallel: that component may be in use on another thread. Use Dispatch.Call, or turn Parallel off.", Category, DiagnosticSeverity.Warning, true);
+            "{0} writes {1} of another component, but the group {2} is Parallel in {3}: that component may be in use on another thread. Use Dispatch.Call, or turn Parallel off.", Category, DiagnosticSeverity.Warning, true);
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } = ImmutableArray.Create(_staticWrite, _otherWrite);
 
@@ -32,24 +32,28 @@ namespace xgScriptAnalyzer
             context.EnableConcurrentExecution();
             context.RegisterCompilationStartAction(start =>
             {
-                HashSet<string> parallel = ParallelGroups(start.Options.AdditionalFiles, start.CancellationToken);
+                Dictionary<string, SortedSet<string>> parallel = ParallelGroups(start.Options.AdditionalFiles, start.CancellationToken);
                 if (parallel.Count == 0)
                     return;
                 start.RegisterSymbolAction(symbol =>
                 {
                     IMethodSymbol method = (IMethodSymbol)symbol.Symbol;
-                    if (IsUpdate(method) && GroupOf(method) is { } group && parallel.Contains(group))
-                        new Walk(symbol, method, group).Run();
+                    if (IsUpdate(method) && GroupOf(method) is { } group && parallel.TryGetValue(group, out SortedSet<string>? graphs))
+                        new Walk(symbol, method, group, Names(graphs)).Run();
                 }, SymbolKind.Method);
             });
         }
 
-        private static HashSet<string> ParallelGroups(ImmutableArray<AdditionalText> files, CancellationToken cancel)
+        private static string Names(SortedSet<string> graphs) =>
+            string.Join(", ", graphs.Take(3)) + (graphs.Count > 3 ? $" and {graphs.Count - 3} more" : string.Empty);
+
+        // The Parallel groups and the names of the graphs they are Parallel in.
+        private static Dictionary<string, SortedSet<string>> ParallelGroups(ImmutableArray<AdditionalText> files, CancellationToken cancel)
         {
-            HashSet<string> parallel = new(StringComparer.Ordinal);
+            Dictionary<string, SortedSet<string>> parallel = new(StringComparer.Ordinal);
             foreach (AdditionalText file in files)
             {
-                if (!string.Equals(Path.GetFileName(file.Path), SettingsFile, StringComparison.OrdinalIgnoreCase) || file.GetText(cancel)?.ToString() is not { Length: > 0 } text)
+                if (!string.Equals(Path.GetExtension(file.Path), GraphExtension, StringComparison.OrdinalIgnoreCase) || file.GetText(cancel)?.ToString() is not { Length: > 0 } text)
                     continue;
                 try
                 {
@@ -63,7 +67,11 @@ namespace xgScriptAnalyzer
                         foreach (JsonElement entry in flow.Value.EnumerateArray())
                             if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("Parallel", out JsonElement on) && on.ValueKind == JsonValueKind.True
                                 && entry.TryGetProperty("Name", out JsonElement name) && name.ValueKind == JsonValueKind.String && name.GetString() is { } group && group != DefaultGroup)
-                                parallel.Add(group);
+                            {
+                                if (!parallel.TryGetValue(group, out SortedSet<string>? graphs))
+                                    parallel[group] = graphs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                                graphs.Add(Path.GetFileNameWithoutExtension(file.Path));
+                            }
                     }
                 }
                 catch (JsonException)
@@ -98,7 +106,7 @@ namespace xgScriptAnalyzer
         private static string? Named(ISymbol symbol) =>
             symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "xg.DispatchGroupAttribute")?.ConstructorArguments.FirstOrDefault().Value as string;
 
-        private sealed class Walk(SymbolAnalysisContext context, IMethodSymbol function, string group)
+        private sealed class Walk(SymbolAnalysisContext context, IMethodSymbol function, string group, string graphs)
         {
             private readonly HashSet<ISymbol> _seen = new(SymbolEqualityComparer.Default);
             private readonly string _name = $"{function.ContainingType.Name}.{function.Name.Substring(function.Name.LastIndexOf('.') + 1)}";
@@ -176,7 +184,7 @@ namespace xgScriptAnalyzer
                     Report(_otherWrite, target, $"{type.Name}.{member.Member.Name}");
             }
 
-            private void Report(DiagnosticDescriptor rule, IOperation at, string what) => context.ReportDiagnostic(Diagnostic.Create(rule, at.Syntax.GetLocation(), _name, what, group));
+            private void Report(DiagnosticDescriptor rule, IOperation at, string what) => context.ReportDiagnostic(Diagnostic.Create(rule, at.Syntax.GetLocation(), _name, what, group, graphs));
 
             private static bool IsLocked(IOperation operation)
             {

@@ -1536,10 +1536,10 @@ internal static partial class Program
             PipelineAsset renamed = PipelineAsset.Parse($"{{ \"base\": \"{old}\", \"features\": [] }}");
             Check(renamed.Base == current && renamed.ToJSON().Contains($"\"base\": \"{current}\"") && renamed.Problems(null).Count == 0, $"the old base name {old} reads and saves as {current}");
         }
-        Check(new[] { PhysicsMaterialAssets.ProcessedExtension, RenderTextureAssets.ProcessedExtension, MoodAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
+        Check(new[] { PhysicsMaterialAssets.ProcessedExtension, RenderTextureAssets.ProcessedExtension, MoodAssets.ProcessedExtension, DispatchGraphAssets.ProcessedExtension, TextureAssets.ProcessedExtension, MaterialAssets.ProcessedExtension,
                 ShaderAssets.ProcessedExtension, ArchetypeAssets.ProcessedExtension, MeshAssets.ProcessedExtension, MeshAssets.HierarchyExtension, CollisionAssets.ProcessedExtension }
                 .All(e => !e.Equals(PipelineAssets.ProcessedExtension, StringComparison.OrdinalIgnoreCase))
-            && new[] { PhysicsMaterialAssets.RawExtension, RenderTextureAssets.RawExtension, MoodAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
+            && new[] { PhysicsMaterialAssets.RawExtension, RenderTextureAssets.RawExtension, MoodAssets.RawExtension, DispatchGraphAssets.RawExtension, TextureAssets.RawExtension, MaterialAssets.RawExtension,
                 ShaderAssets.RawExtension, ArchetypeAssets.RawExtension, MeshAssets.RawMeshExtension, MeshAssets.RawHierarchyExtension, CollisionAssets.RawExtension }
                 .All(e => !e.Equals(PipelineAssets.RawExtension, StringComparison.OrdinalIgnoreCase)),
             "pipeline data has extensions of its own");
@@ -2815,6 +2815,14 @@ internal static partial class Program
         Check(withSettings.Count == 3 && withSettings[2].Type == SceneDataAssets.SettingsChunk && withSettings[2].Data.Length == 48
             && ResourceID.TryParse(scene.Settings.Mood, out ResourceID moodId) && runtime.Mood.Equals(moodId.File)
             && runtime.Behavior == SceneBehavior.RetainCurrent && runtime.Priority == 3 && runtime.BlendDuration == 2.5f, "SCST holds the settings of a built scene");
+        scene.Settings = new SceneSettingsAsset { DispatchGraph = AssetMeta.NewGuid(), Priority = 4, Behavior = SceneBehavior.RetainCurrent };
+        SceneAsset graphed = SceneAsset.Parse(scene.ToJSON());
+        List<ChunkData> withGraph = SceneDataAssets.Pack(SceneData.FromAsset(scene));
+        ChunkData graphChunk = withGraph[^1];
+        DispatchSceneGraph asks = System.Runtime.InteropServices.MemoryMarshal.Read<DispatchSceneGraph>(graphChunk.Data);
+        Check(graphed.SameAs(scene) && graphed.Settings.DispatchGraph == scene.Settings.DispatchGraph && scene.ReferencedGuids().Contains(scene.Settings.DispatchGraph)
+            && withGraph.Count == 3 && graphChunk.Type == SceneDataAssets.GraphChunk && graphChunk.Data.Length == 32
+            && ResourceID.TryParse(scene.Settings.DispatchGraph, out ResourceID graphId) && asks.Graph.Equals(graphId.File) && asks.Priority == 4 && asks.Retain != 0, "SCDG holds the Dispatch Graph of a built scene");
         scene.Settings = new SceneSettingsAsset { Priority = 2 };
         Check(SceneDataAssets.Pack(SceneData.FromAsset(scene)).Count == 2, "no SCST without a pipeline or a mood");
         scene.Settings = new SceneSettingsAsset();
@@ -3303,6 +3311,26 @@ internal static partial class Program
         Check(Broken("{\"BeforePhysics\":[{\"Name\":\"A\"}],\"AfterPhysics\":[{\"Name\":\"B\",\"After\":[\"A\"]}]}").Problem() is not null, "a link between the flows is a problem");
         Check(Broken("{\"BeforePhysics\":[{\"Name\":\"A\"},{\"Name\":\"a\"}]}").Problem() is not null, "a double name is a problem");
         Check(Broken("{\"BeforePhysics\":[{\"Name\":\"Default\",\"Parallel\":true,\"Enabled\":false}]}").Groups[0] is { IsDefault: true, Parallel: false, Enabled: true }, "Default is never parallel or off");
+        DispatchGraphAsset asset = DispatchGraphAsset.Parse("{\"version\":1,\"meta\":{\"guid\":\"0f2fa22886f649f7a94d567ea25e3059\"},\"BeforePhysics\":[{\"Name\":\"AI\",\"Parallel\":true}],\"future\":3}");
+        DispatchGraphAsset assetAgain = DispatchGraphAsset.Parse(asset.ToJSON());
+        Check(assetAgain.SameAs(asset) && assetAgain.Meta?["guid"]?.GetValue<string>() == "0f2fa22886f649f7a94d567ea25e3059" && assetAgain.Extra["future"]?.GetValue<int>() == 3
+            && assetAgain.Groups.Find("AI") is { Parallel: true } && !asset.ContentJSON().Contains("guid"), "a graph asset keeps its meta, groups and unknown keys");
+        DispatchGraphAsset assetCopy = asset.Clone();
+        assetCopy.Groups.Create("Wings", DispatchFlow.BeforePhysics);
+        Check(asset.Groups.Groups.Count == 2 && !assetCopy.SameAs(asset) && DispatchGraphAsset.IsDispatchGraph("Assets/Town.XGX") && !DispatchGraphAsset.IsDispatchGraph("Assets/Town.xgg"), "a copy has groups of its own");
+        ChunkData built = DispatchGraphAssets.Chunks(asset, "Town").Single();
+        JsonObject builtTable = JsonNode.Parse(System.Text.Encoding.UTF8.GetString(built.Data))!.AsObject();
+        Check(built.Type == DispatchGraphAssets.GroupsChunk && builtTable["Name"]!.GetValue<string>() == "Town" && builtTable["BeforePhysics"]!.AsArray().Count == 2 && !builtTable.ContainsKey("future"), "the built graph has its name and groups");
+        bool newer = false;
+        try
+        {
+            DispatchGraphAsset.Parse("{\"version\":99}");
+        }
+        catch (InvalidDataException)
+        {
+            newer = true;
+        }
+        Check(newer, "a newer graph asset is refused");
         Check(Broken("{\"BeforePhysics\":5,\"AfterPhysics\":[7,{\"After\":[]},{\"Name\":\"Late\",\"After\":3,\"At\":[1]}]}").Groups.Count == 2, "wrong types are skipped");
     }
 
@@ -3318,7 +3346,7 @@ internal static partial class Program
             RenderPipeline = "787212615d8c4e49bbf0bf9a00000000",
             PhysicsJSON = "{\"gravity\":[0,-9.81,0],\"fixedUpdateHz\":50}",
             AudioJSON = "{\"maxVoices\":32}",
-            DispatchJSON = "{\"BeforePhysics\":[{\"Name\":\"AI\",\"Parallel\":true}]}",
+            DispatchJSON = "{\"graph\":\"0f2fa22886f649f7a94d567ea25e3059\"}",
             UIJSON = "{\"referenceWidth\":1280}",
         };
         byte[] bytes = GameSettingsFile.ToBytes(settings);

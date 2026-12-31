@@ -15,6 +15,8 @@ namespace xg.editor
         public List<JsonObject> Actors { get; } = new();
         // The Scene Settings; empty for prefabs and scenes without a pipeline or a mood.
         public SceneRenderSettings Settings { get; private set; }
+        // Empty for prefabs and scenes without a Dispatch Graph.
+        public DispatchSceneGraph Graph { get; private set; }
         public int ComponentCount { get; private set; }
         public int SkippedOverrides { get; private set; }
 
@@ -29,6 +31,7 @@ namespace xg.editor
             SceneData data = FromActors(PrefabFlatten.ExpandInstances(ordered, library));
             if (asset.Settings.IsUsed)
                 data.Settings = asset.Settings.ToRuntime();
+            data.Graph = asset.Settings.ToRuntimeGraph();
             return data;
         }
 
@@ -80,7 +83,7 @@ namespace xg.editor
 
     // Builds .xcs scenes into Library/Data/Scenes/<guid>.xds: one item with SCHD (layout version, actor count,
     // component count, skipped composition overrides), SCAC (the SceneData actors as UTF-8 JSON) and, when the scene has a
-    // pipeline or a mood, SCST (a SceneRenderSettings), read by the
+    // pipeline or a mood, SCST (a SceneRenderSettings), and when it has a Dispatch Graph, SCDG (a DispatchSceneGraph), read by the
     // runtime SceneLoader (xgSharedKit.Managed). The importer flattens prefab instances (it can read the project's
     // prefabs; the processor can't), so the raw file already holds the packed chunks.
     public static class SceneDataAssets
@@ -97,6 +100,7 @@ namespace xg.editor
         public static readonly uint HeaderChunk = ChunkTag.Make("SCHD");
         public static readonly uint ActorsChunk = ChunkTag.Make("SCAC");
         public static readonly uint SettingsChunk = ChunkTag.Make("SCST");
+        public static readonly uint GraphChunk = ChunkTag.Make("SCDG");
 
         public static void Register(AssetPipeline pipeline)
         {
@@ -116,6 +120,11 @@ namespace xg.editor
             {
                 SceneRenderSettings settings = data.Settings;
                 chunks.Add(new(SettingsChunk, System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<SceneRenderSettings>(in settings)).ToArray()));
+            }
+            if (!data.Graph.Graph.IsZero)
+            {
+                DispatchSceneGraph graph = data.Graph;
+                chunks.Add(new(GraphChunk, System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<DispatchSceneGraph>(in graph)).ToArray()));
             }
             return chunks;
         }

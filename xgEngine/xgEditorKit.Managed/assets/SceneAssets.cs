@@ -109,7 +109,7 @@ namespace xg.editor
         }
     }
 
-    // The "settings" block of a scene: the pipeline and mood (asset GUIDs, empty = none) its views use, and how it competes
+    // The "settings" block of a scene: the pipeline, the mood and the Dispatch Graph (asset GUIDs, empty = none) used with it, and how it competes
     // with the other loaded scenes. Only values that differ from the defaults are written.
     public sealed class SceneSettingsAsset
     {
@@ -117,6 +117,7 @@ namespace xg.editor
 
         public string Pipeline { get; set; } = string.Empty;
         public string Mood { get; set; } = string.Empty;
+        public string DispatchGraph { get; set; } = string.Empty;
         public SceneBehavior Behavior { get; set; } = SceneBehavior.Override;
         public int Priority { get; set; }
         // Seconds.
@@ -128,7 +129,7 @@ namespace xg.editor
 
         public SceneSettingsAsset Clone() => new()
         {
-            Pipeline = Pipeline, Mood = Mood, Behavior = Behavior, Priority = Priority, BlendDuration = BlendDuration, Extra = Extra.DeepClone().AsObject(),
+            Pipeline = Pipeline, Mood = Mood, DispatchGraph = DispatchGraph, Behavior = Behavior, Priority = Priority, BlendDuration = BlendDuration, Extra = Extra.DeepClone().AsObject(),
         };
 
         public static SceneSettingsAsset Parse(JsonObject? json)
@@ -141,6 +142,7 @@ namespace xg.editor
                 {
                     case "pipeline": settings.Pipeline = Guid(value); break;
                     case "mood": settings.Mood = Guid(value); break;
+                    case "dispatchGraph": settings.DispatchGraph = Guid(value); break;
                     case "behavior":
                         settings.Behavior = value is JsonValue text && text.TryGetValue(out string? name) && name == "retainCurrent" ? SceneBehavior.RetainCurrent : SceneBehavior.Override;
                         break;
@@ -159,6 +161,8 @@ namespace xg.editor
                 json["pipeline"] = Pipeline;
             if (Mood.Length > 0)
                 json["mood"] = Mood;
+            if (DispatchGraph.Length > 0)
+                json["dispatchGraph"] = DispatchGraph;
             if (Behavior == SceneBehavior.RetainCurrent)
                 json["behavior"] = "retainCurrent";
             if (Priority != 0)
@@ -177,6 +181,13 @@ namespace xg.editor
             Behavior = Behavior,
             Priority = Priority,
             BlendDuration = BlendDuration,
+        };
+
+        public DispatchSceneGraph ToRuntimeGraph() => new()
+        {
+            Graph = ResourceID.TryParse(DispatchGraph, out ResourceID graph) ? graph.File : default,
+            Priority = Priority,
+            Retain = Behavior == SceneBehavior.RetainCurrent ? 1u : 0u,
         };
 
         private static string Guid(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) && AssetMeta.IsValidGuid(text) ? text : string.Empty;
@@ -575,7 +586,7 @@ namespace xg.editor
                     foreach (JsonObject data in component.Data)
                         Walk(data);
                 }
-            foreach (string guid in new[] { Settings.Pipeline, Settings.Mood })
+            foreach (string guid in new[] { Settings.Pipeline, Settings.Mood, Settings.DispatchGraph })
                 if (guid.Length > 0)
                     found.Add(guid);
             return found;

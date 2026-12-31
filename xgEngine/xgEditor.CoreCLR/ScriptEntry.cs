@@ -2846,7 +2846,7 @@ namespace xgEditor.CoreCLR
             NavigationSmoke.Update();
             AudioMixerDriver.Shared.Update();
             AudioMixerPanel.UpdateHook();
-            DispatchGraphDriver.Shared.Update();
+            DispatchGraphs.Update();
             DispatchGraphPanel.UpdateHook();
             ChoreoGraphEditorPanel.UpdateHook();
             UIDesignerPanel.UpdateHook();

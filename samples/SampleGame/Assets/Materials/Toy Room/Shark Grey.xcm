@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "meta": {
+    "guid": "8e51b7c40d3a4e6fb2c97f1a60de3852",
+    "tags": [
+      "dispatch",
+      "look"
+    ],
+    "items": [
+      {
+        "kind": "material",
+        "path": "",
+        "guid": "d2a4960be7c14f38853b1ce9f07a6d1b"
+      }
+    ],
+    "names": {
+      "b247ee7c85a641b5a903f4ec306e3e14": "engine/shaders/surface.lit.hlsl"
+    }
+  },
+  "shader": "b247ee7c85a641b5a903f4ec306e3e14",
+  "params": {
+    "Color": [
+      0.2,
+      0.27,
+      0.36,
+      1
+    ],
+    "Smoothness": [
+      0.5,
+      0,
+      0,
+      0
+    ]
+  },
+  "textures": {}
+}

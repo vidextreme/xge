@@ -34,6 +34,7 @@ namespace xgEditor.CoreCLR
         UITheme,
         Font,
         Navmesh,
+        DispatchGraph,
     }
 
     public sealed class AssetEntry
@@ -111,6 +112,8 @@ namespace xgEditor.CoreCLR
         public static readonly Color32 ControlProfileColor = new(214, 150, 226, 255);
         // The icon colour of Choreo Graphs (.xgg), also used by the Choreo Driver component, and of Step assets (.xgo).
         public static readonly Color32 ChoreoGraphColor = new(122, 184, 232, 255);
+        // The icon colour of Dispatch Graphs (.xgx), also used by the Dispatch Graph panel.
+        public static readonly Color32 DispatchGraphColor = new(143, 176, 220, 255);
         public static readonly Color32 StepColor = new(150, 205, 170, 255);
         // The icon colours of UI Documents (.xui), UI Themes (.xuw) and fonts (.ttf).
         public static readonly Color32 UIDocumentColor = new(96, 176, 240, 255);
@@ -137,7 +140,7 @@ namespace xgEditor.CoreCLR
             ["xcy"] = AssetKind.PhysicsMaterial,
             ["xcn"] = AssetKind.Navmesh,
             ["xck"] = AssetKind.ControlProfile,
-            ["xgg"] = AssetKind.ChoreoGraph, ["xgo"] = AssetKind.Step,
+            ["xgx"] = AssetKind.DispatchGraph, ["xgg"] = AssetKind.ChoreoGraph, ["xgo"] = AssetKind.Step,
             ["xui"] = AssetKind.UIDocument, ["xuw"] = AssetKind.UITheme, ["ttf"] = AssetKind.Font,
             ["fbx"] = AssetKind.Mesh, ["xcv"] = AssetKind.Mesh, ["obj"] = AssetKind.Mesh, ["gltf"] = AssetKind.Mesh, ["glb"] = AssetKind.Mesh,
             ["dae"] = AssetKind.Mesh, ["blend"] = AssetKind.Mesh, ["mesh"] = AssetKind.Mesh, ["mdl"] = AssetKind.Mesh,
@@ -248,6 +251,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Navmesh => Icon.SceneGrid,
             AssetKind.ControlProfile => Icon.Game,
             AssetKind.ChoreoGraph => Icon.Graph,
+            AssetKind.DispatchGraph => Icon.Graph,
             AssetKind.Step => Icon.StepAsset,
             AssetKind.UIDocument => Icon.UIDocument,
             AssetKind.UITheme => Icon.UITheme,
@@ -276,6 +280,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Navmesh => NavmeshColor,
             AssetKind.ControlProfile => ControlProfileColor,
             AssetKind.ChoreoGraph => ChoreoGraphColor,
+            AssetKind.DispatchGraph => DispatchGraphColor,
             AssetKind.Step => StepColor,
             AssetKind.UIDocument => UIDocumentColor,
             AssetKind.UITheme => UIThemeColor,
@@ -305,6 +310,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Navmesh => "Navmesh",
             AssetKind.ControlProfile => "Control Profile",
             AssetKind.ChoreoGraph => "Choreo Graph",
+            AssetKind.DispatchGraph => "Dispatch Graph",
             AssetKind.Step => "Step",
             AssetKind.UIDocument => "UI Document",
             AssetKind.UITheme => "UI Theme",
@@ -334,6 +340,7 @@ namespace xgEditor.CoreCLR
             AssetKind.Navmesh => "Navmeshes",
             AssetKind.ControlProfile => "Control Profiles",
             AssetKind.ChoreoGraph => "Choreo Graphs",
+            AssetKind.DispatchGraph => "Dispatch Graphs",
             AssetKind.Step => "Steps",
             AssetKind.UIDocument => "UI Documents",
             AssetKind.UITheme => "UI Themes",

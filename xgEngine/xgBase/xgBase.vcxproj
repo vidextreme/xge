@@ -146,6 +146,7 @@
     <ClInclude Include="public\xgFrameEvents.h" />
     <ClInclude Include="public\xgFrameTimings.h" />
     <ClInclude Include="public\xgDispatch.h" />
+    <ClInclude Include="public\xgDispatchGroups.h" />
     <ClInclude Include="public\xgTransforms.h" />
     <ClInclude Include="public\xgMeshRenderer.h" />
     <ClInclude Include="public\xgLights.h" />

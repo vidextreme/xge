@@ -218,7 +218,9 @@ namespace xgEditor.CoreCLR
             if (was.ToJSON()?.ToJsonString() == now.ToJSON()?.ToJsonString())
                 return null;
             static string NameOf(string guid) => guid.Length == 0 ? "None" : ProjectService.Assets?.PathOf(guid) is string path ? AssetNames.DisplayName(path) : "Missing";
-            bool pipeline = was.Pipeline != now.Pipeline, mood = was.Mood != now.Mood;
+            bool pipeline = was.Pipeline != now.Pipeline, mood = was.Mood != now.Mood, graph = was.DispatchGraph != now.DispatchGraph;
+            if (graph && !pipeline && !mood)
+                return $"Set Scene Dispatch Graph to {NameOf(now.DispatchGraph)}";
             return mood && !pipeline ? $"Set Scene Mood to {NameOf(now.Mood)}" : pipeline && !mood ? $"Set Scene Pipeline to {NameOf(now.Pipeline)}" : "Edit Scene Settings";
         }
 

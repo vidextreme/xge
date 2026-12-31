@@ -501,6 +501,108 @@ namespace
         XG_VERIFY("results on workers are those of the main thread", result(Parallel) == result(0));
     }
 
+    std::string SetDraft(DispatchGraph* graph, uint64_t id, const char* name, const std::vector<GroupDef>& defs)
+    {
+        std::vector<std::vector<const char*>> after(defs.size());
+        std::vector<DispatchGroupDesc> groups;
+        for (size_t i = 0; i < defs.size(); ++i)
+        {
+            for (const std::string& first : defs[i].After)
+                after[i].push_back(first.c_str());
+            groups.push_back({ defs[i].Name.c_str(), after[i].data(), static_cast<uint32_t>(after[i].size()), defs[i].Flow, defs[i].Flags, 0u });
+        }
+        char error[256] = {};
+        const ResourceGUID guid = { 7, id };
+        return graph->SetGraphDraft(&guid, name, groups.data(), static_cast<uint32_t>(groups.size()), error, sizeof(error)) ? "" : error;
+    }
+
+    DispatchGraphUse Use(DispatchGraph* graph)
+    {
+        DispatchGraphUse use = {};
+        graph->GetGraphInUse(&use);
+        return use;
+    }
+
+    void TestGraphChoice()
+    {
+        verify::SceneRig rig({ "system.component", "data.transform", "system.dispatch" });
+        auto* graph = rig.Get<DispatchGraph>();
+        if (!XG_CHECK(graph != nullptr))
+            return;
+        constexpr uint32_t Game = 900, Other = 901;
+        const ResourceGUID town = { 7, 1 }, cave = { 7, 2 }, sea = { 7, 3 }, gone = { 7, 9 };
+        XG_CHECK(SetDraft(graph, 1, "Town", { { "Default" }, { "AI", { "Default" } } }).empty());
+        XG_CHECK(SetDraft(graph, 2, "Cave", { { "Default" }, { "Bats", { "Default" } }, { "AI", { "Bats" }, Parallel } }).empty());
+        XG_CHECK(SetDraft(graph, 3, "Sea", { { "Default" }, { "Fish", { "Default" } } }).empty());
+        Names ran;
+        Note bat{ "Bat", &ran }, mind{ "Mind", &ran };
+        AddNote(graph, Game, bat, "Bats");
+        AddNote(graph, Game, mind, "AI");
+        Frame(graph);
+        XG_VERIFY("without a graph there is only Default", GroupNames(graph) == (Names{ "Default" }) && Use(graph).Switches == 0 && Use(graph).Graph.Lo == 0);
+
+        graph->SetProjectGraph(&town);
+        XG_VERIFY("a graph waits for the next frame", GroupNames(graph) == (Names{ "Default" }));
+        const uint32_t before = *graph->GetRevision();
+        ran.clear();
+        Frame(graph);
+        XG_VERIFY("the project's graph runs", GroupNames(graph) == (Names{ "Default", "AI" }) && std::string(Use(graph).Name) == "Town" && Use(graph).Scene == 0 && *graph->GetRevision() != before);
+        XG_VERIFY("a step without its group runs in Default", ran == (Names{ "Bat", "Mind" }));
+
+        const DispatchSceneGraph caveScene = { cave, 5, 0, 0, 0 }, seaScene = { sea, 6, 0, 0, 0 };
+        graph->AddSceneGraph(Game, &caveScene);
+        ran.clear();
+        Frame(graph);
+        XG_VERIFY("a scene's graph replaces the project's", GroupNames(graph) == (Names{ "Default", "Bats", "AI" }) && Use(graph).Scene == 5 && ran == (Names{ "Bat", "Mind" }));
+        DispatchStepInfo info = {};
+        bool inBats = false;
+        for (uint32_t i = 0; i < graph->GetStepCount(); ++i)
+            inBats |= graph->GetStep(i, &info) && std::string(info.Name) == "Bat" && std::string(info.Group) == "Bats";
+        XG_VERIFY("its steps move to their group", inBats);
+
+        graph->AddSceneGraph(Other, &seaScene);
+        Frame(graph);
+        XG_VERIFY("of equal scenes the last one loaded wins", Use(graph).Scene == 6);
+        const DispatchSceneGraph high = { cave, 5, 4, 0, 0 };
+        graph->SetSceneGraphs(Game, &high, 1);
+        Frame(graph);
+        XG_VERIFY("a higher priority wins", Use(graph).Scene == 5);
+        const DispatchSceneGraph kept = { cave, 5, 9, 1, 0 };
+        graph->SetSceneGraphs(Game, &kept, 1);
+        Frame(graph);
+        XG_VERIFY("Override beats Retain Current with a higher priority", Use(graph).Scene == 6);
+        const DispatchSceneGraph stays[] = { { cave, 5, 0, 1, 0 }, { sea, 6, 0, 1, 0 } };
+        graph->RemoveSceneGraph(Other, 6);
+        graph->SetSceneGraphs(Game, stays, 2);
+        Frame(graph);
+        XG_VERIFY("between two that retain the first stays", Use(graph).Scene == 5);
+        const uint32_t switches = Use(graph).Switches;
+        const DispatchSceneGraph same = { cave, 8, 0, 0, 0 };
+        graph->AddSceneGraph(Other, &same);
+        Frame(graph);
+        XG_VERIFY("another scene with the same graph is no switch", Use(graph).Scene == 8 && Use(graph).Switches == switches);
+
+        XG_CHECK(SetDraft(graph, 2, "Cave", { { "Default" }, { "Rocks", { "Default" } } }).empty());
+        Frame(graph);
+        XG_VERIFY("an edit of the graph in use reaches the next frame", GroupNames(graph) == (Names{ "Default", "Rocks" }) && Use(graph).Switches == switches);
+        XG_CHECK(!SetDraft(graph, 2, "Cave", { { "A", { "B" } }, { "B", { "A" } } }).empty());
+        Frame(graph);
+        XG_VERIFY("a broken graph has only Default", GroupNames(graph) == (Names{ "Default" }));
+        graph->RemoveSteps(Other);
+        graph->SetSceneGraphs(Game, nullptr, 0);
+        Frame(graph);
+        XG_VERIFY("without scenes the project's graph is back", std::string(Use(graph).Name) == "Town" && Use(graph).Scene == 0);
+        XG_CHECK(SetGroups(graph, { { "Default" }, { "Fixed" } }).empty());
+        Frame(graph);
+        XG_VERIFY("groups set directly stay until another graph is chosen", GroupNames(graph) == (Names{ "Default", "Fixed" }) && Use(graph).Graph.Lo == 0);
+        graph->SetProjectGraph(&gone);
+        Frame(graph);
+        XG_VERIFY("a graph without data has only Default", GroupNames(graph) == (Names{ "Default" }));
+        graph->SetProjectGraph(nullptr);
+        graph->RemoveSteps(Game);
+        Frame(graph);
+    }
+
     void RunDispatch()
     {
         verify::SceneRig rig({ "system.component", "data.transform", "system.dispatch" });
@@ -514,6 +616,7 @@ namespace
         TestData(rig, graph);
         TestMessages(rig, graph);
         TestSame(graph, rig.ModuleId());
+        TestGraphChoice();
     }
 
     verify::VerifyGroup _dispatch("dispatch", RunDispatch);

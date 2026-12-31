@@ -11,6 +11,7 @@
 #include <vector>
 #include "xgActorRegistry.h"
 #include "xgDispatch.h"
+#include "xgDispatchGroups.h"
 #include "xgJobs.h"
 #include "xgScriptMessage.h"
 
@@ -49,6 +50,15 @@ namespace xg
         uint32_t GetRaceCount() const override { return static_cast<uint32_t>(_races.size()); }
         bool GetRace(uint32_t index, const char** function, const char** text) const override;
         uint32_t GetRaceCheckedCount() const override { return static_cast<uint32_t>(_raceChecked.size()); }
+
+        const uint32_t* GetRevision() const override { return &_revision; }
+        void SetProjectGraph(const ResourceGUID* graph) override;
+        void SetSceneGraphs(uint32_t moduleId, const DispatchSceneGraph* scenes, uint32_t count) override;
+        void AddSceneGraph(uint32_t moduleId, const DispatchSceneGraph* scene) override;
+        void RemoveSceneGraph(uint32_t moduleId, uint32_t scene) override;
+        bool SetGraphDraft(const ResourceGUID* graph, const char* name, const DispatchGroupDesc* groups, uint32_t count, char* error, uint32_t errorSize) override;
+        void DropGraphDraft(const ResourceGUID* graph) override;
+        void GetGraphInUse(DispatchGraphUse* use) const override;
 
         void RunFlow(DispatchFlow flow, float dt, float actorDt, ActorDeltaFn delta, void* user) override;
         void RunFixed(float fixedDt, ActorDeltaFn delta, void* user) override;
@@ -158,6 +168,24 @@ namespace xg
             DispatchModuleDesc Desc = {};
         };
 
+        struct SceneGraph
+        {
+            uint32_t ModuleId = 0;
+            DispatchSceneGraph Asks = {};
+        };
+
+        struct GraphDraft
+        {
+            ResourceGUID Graph = {};
+            std::string Name;
+            DispatchGroupList Groups;
+        };
+
+        static bool Sort(const DispatchGroupDesc* groups, uint32_t count, std::vector<Group>& sorted, std::string& error);
+        void UseGroups(std::vector<Group> sorted);
+        void ChooseGraph();
+        bool ReadGraph(const ResourceGUID& graph, std::string& name, DispatchGroupList& groups) const;
+        std::string GraphLabel() const;
         void Rebuild();
         void BuildPlan(DispatchFlow flow);
         bool DependsOn(const Item& later, const Item& earlier) const;
@@ -196,6 +224,16 @@ namespace xg
         std::unordered_map<std::string, bool> _reported;
         std::thread::id _mainThread;
         uint32_t _nextId = 0;
+        uint32_t _revision = 1;
+        ResourceGUID _projectGraph = {};
+        std::vector<SceneGraph> _sceneGraphs;
+        std::vector<GraphDraft> _drafts;
+        // The graph the scenes and the project ask for, and the one whose groups are set.
+        ResourceGUID _chosen = {};
+        DispatchGraphUse _use = {};
+        std::string _useName;
+        bool _choose = false;
+        bool _readAgain = false;
         uint32_t _currentGroup = 0;
         bool _dirty = true;
         bool _running = false;
