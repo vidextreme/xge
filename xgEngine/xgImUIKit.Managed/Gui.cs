@@ -285,6 +285,20 @@ namespace xg.imui
             return new CanvasScope(ctx, rect, result);
         }
 
+        // Vertical tabs at a side edge of the panel. While the panel is folded by Auto Hide they are drawn in its strip:
+        //   using StripTabsScope strip = Gui.StripTabs(labelled, icons, compact);
+        //   if (strip.Place == StripTabsPlace.Hidden) return;            // folded and not showing them
+        //   if (strip.Place == StripTabsPlace.Strip) { ... }             // draw them, (0,0) is the top left corner
+        // The heights are what the tabs need with names, as icons and as icons closer together.
+        public static StripTabsScope StripTabs(float labelled, float icons, float compact)
+        {
+            nint ctx = Context;
+            StripTabsDesc desc = new() { Size = (uint)sizeof(StripTabsDesc), Labelled = labelled, Icons = icons, Compact = compact };
+            StripTabsInfo info = new() { Size = (uint)sizeof(StripTabsInfo) };
+            StripTabsPlace place = Native.BeginStripTabs(ctx, &desc, &info);
+            return new StripTabsScope(ctx, place, info);
+        }
+
         // Shows an externally rendered texture (state.TextureId) and reports pixel size and input into state.
         public static Result SceneView(string id, ref SceneViewState state, string? placeholder = null, Vector2 size = default)
         {
@@ -926,6 +940,41 @@ namespace xg.imui
                 Native.EndHorizontal(_ctx);
             else
                 Native.EndVertical(_ctx);
+        }
+    }
+
+    public readonly ref struct StripTabsScope
+    {
+        private readonly nint _ctx;
+
+        internal StripTabsScope(nint ctx, StripTabsPlace place, in StripTabsInfo info)
+        {
+            _ctx = ctx;
+            Place = place;
+            Bounds = info.Bounds;
+            Level = (StripTabsLevel)info.Level;
+            OnRight = info.Right != 0;
+        }
+
+        public StripTabsPlace Place { get; }
+        // In the panel's draw space, like CanvasScope.Bounds.
+        public Rect Bounds { get; }
+        public StripTabsLevel Level { get; }
+        // The strip is at the right edge of the window.
+        public bool OnRight { get; }
+        public Painter Draw => new(_ctx);
+
+        // Call for every click on a tab: it opens the panel. A click on the tab that was selected already folds it again.
+        public void Clicked(bool alreadySelected)
+        {
+            if (Place == StripTabsPlace.Strip)
+                Native.StripTabClicked(_ctx, alreadySelected ? (byte)1 : (byte)0);
+        }
+
+        public void Dispose()
+        {
+            if (Place == StripTabsPlace.Strip)
+                Native.EndStripTabs(_ctx);
         }
     }
 

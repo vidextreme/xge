@@ -97,6 +97,13 @@ namespace xg.imui
                 Native.SetLonePanelGrip(enabled ? (byte)1 : (byte)0);
         }
 
+        // Whether panels and vertical tabs of Auto Hide slide open (default true).
+        public static void SetPanelAnimation(bool enabled)
+        {
+            if (EnsureCompatible())
+                Native.SetPanelAnimation(enabled ? (byte)1 : (byte)0);
+        }
+
         public static bool IconTints { get; private set; } = true;
 
         // Whether icons drawn in the plain StyleColor.Icon take their own colour (default true).

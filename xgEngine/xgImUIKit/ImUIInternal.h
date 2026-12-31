@@ -173,6 +173,8 @@ namespace xg::imui::detail
         UIText, UIButton, UIProgress, UISlider, UIToggle, UIInput,
         // ApiVersion 66: four corners pointing out (Fullscreen) and in (FullscreenExit).
         Fullscreen, FullscreenExit,
+        // ApiVersion 67: a pin lying on its side (Pin upright).
+        Unpin,
     };
 
     ImTextureData* CreateIconTexture(const uint8_t* rgba, int width, int height, int size);

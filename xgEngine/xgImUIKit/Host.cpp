@@ -123,6 +123,7 @@ namespace xg
 
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
+        imui::detail::RegisterPanelSettings();
 
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = _hostState.LayoutFile.empty() ? nullptr : _hostState.LayoutFile.c_str();

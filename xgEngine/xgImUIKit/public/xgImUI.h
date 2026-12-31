@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 66;
+    inline constexpr uint32_t ApiVersion = 67;
 
     struct Context;
     struct PanelEntry;
@@ -152,6 +152,8 @@ namespace xg::imui
         UIText, UIButton, UIProgress, UISlider, UIToggle, UIInput,
         // ApiVersion 66: four corners pointing out (Fullscreen) and in (FullscreenExit).
         Fullscreen, FullscreenExit,
+        // ApiVersion 67: a pin lying on its side (Pin upright).
+        Unpin,
         Count
     };
 
@@ -450,6 +452,35 @@ namespace xg::imui
     };
     XG_ENABLE_FLAGS(PanelPlacementFlags)
 
+    // The vertical tabs of a panel folded by Auto Hide are drawn in its strip (ApiVersion 67). StripTabsDesc is the height they
+    // need with names, as icons and as icons closer together. StripTabsInfo says which of the three to draw (Level 0 to 2), on
+    // which side the strip is, and where the tabs go in the panel's draw space.
+    struct StripTabsDesc
+    {
+        uint32_t Size = sizeof(StripTabsDesc);
+        float Labelled = 0.0f;
+        float Icons = 0.0f;
+        float Compact = 0.0f;
+    };
+
+    struct StripTabsInfo
+    {
+        uint32_t Size = sizeof(StripTabsInfo);
+        int32_t Level = 0;
+        int32_t Right = 0;
+        Rect Bounds;
+    };
+
+    enum class StripTabsPlace : int32_t
+    {
+        // Not folded: the panel draws its tabs itself.
+        Panel = 0,
+        // Folded and not showing them now: draw nothing.
+        Hidden,
+        // Draw them now, (0,0) is the strip's place for them, and call XG_ImUIEndStripTabs.
+        Strip,
+    };
+
     enum class PanelCorner : uint32_t
     {
         TopLeft = 0,
@@ -538,6 +569,8 @@ namespace xg
     // Whether a docked panel alone in its dock area hides its tab behind a grip bar (ApiVersion 34; default true). False
     // keeps the usual tab strip.
     XG_MODULE_EXPORT void XG_ImUISetLonePanelGrip(bool enabled);
+    // Whether panels and vertical tabs of Auto Hide slide open (ApiVersion 67; default true).
+    XG_MODULE_EXPORT void XG_ImUISetPanelAnimation(bool enabled);
     // Whether icons drawn in the plain StyleColor::Icon take their own colour (ApiVersion 58; default true).
     XG_MODULE_EXPORT void XG_ImUISetIconTints(bool enabled);
 
@@ -786,6 +819,11 @@ namespace xg
 
     // Placement of the panel being drawn (call from its OnGUI). Returns false outside a panel.
     XG_MODULE_EXPORT bool XG_ImUIGetPanelPlacement(imui::Context* ctx, imui::PanelPlacement* out);
+    // Call before drawing vertical tabs at a side edge of the panel (ApiVersion 67); see StripTabsPlace. Report every click on
+    // a tab with XG_ImUIStripTabClicked (selected = it was the selected one already): it opens the panel or folds it again.
+    XG_MODULE_EXPORT imui::StripTabsPlace XG_ImUIBeginStripTabs(imui::Context* ctx, const imui::StripTabsDesc* desc, imui::StripTabsInfo* info);
+    XG_MODULE_EXPORT void XG_ImUIStripTabClicked(imui::Context* ctx, bool selected);
+    XG_MODULE_EXPORT void XG_ImUIEndStripTabs(imui::Context* ctx);
 
     // Immediate drawing
     XG_MODULE_EXPORT imui::Result XG_ImUIBeginCanvas(imui::Context* ctx, const char* id, const Vec2* size, Rect* outRect);

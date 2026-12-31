@@ -66,6 +66,7 @@ namespace xg.imui
         // Below this width DrawLabelled falls back to the icon-only strip.
         public const float MinLabelledWidth = 110.0f;
         private const float DragThreshold = 4.0f;
+        private const float CompactTabSize = 22.0f;
 
         private static string? _pressId;
         private static int _pressTab = -1;
@@ -73,39 +74,72 @@ namespace xg.imui
         private static bool _dragged;
 
         // Draws the strip in a canvas StripSize wide (height 0 = fill). The content sits on the side opposite edge.
-        // dropLine >= 0 draws an accent insertion line before that tab (tabs.Count = after the last).
+        // dropLine >= 0 draws an accent insertion line before that tab (tabs.Count = after the last). At a side edge of a
+        // panel folded by Auto Hide the tabs are drawn in its strip instead and take no room in the panel.
         public static SideTabsResult Draw(string id, float height, TabEdge edge, IReadOnlyList<SideTab> tabs, ref int selected, SideTab? trailing = null, int dropLine = -1)
         {
-            SideTabsResult result = new() { RightClicked = -1, DragStarted = -1, HoverSlot = -1 };
+            float icons = LengthOf(tabs, trailing, TabSize, TabGap);
+            using (StripTabsScope strip = Gui.StripTabs(icons, icons, LengthOf(tabs, trailing, CompactTabSize, 0.0f)))
+            {
+                if (strip.Place == StripTabsPlace.Hidden)
+                    return new SideTabsResult { RightClicked = -1, DragStarted = -1, HoverSlot = -1 };
+                if (strip.Place == StripTabsPlace.Strip)
+                {
+                    bool compact = strip.Level == StripTabsLevel.Compact;
+                    int before = selected;
+                    SideTabsResult folded = DrawTabs(id, strip.Draw, strip.Bounds, strip.OnRight ? TabEdge.Left : TabEdge.Right, tabs, ref selected, trailing, dropLine,
+                        compact ? CompactTabSize : TabSize, compact ? 0.0f : TabGap, out bool clicked);
+                    if (clicked || folded.RightClicked >= 0 || folded.TrailingClicked)
+                        strip.Clicked(clicked && selected == before);
+                    return folded;
+                }
+            }
             using var canvas = Gui.Canvas(id, new Vector2(StripSize, height));
-            Painter draw = canvas.Draw;
-            Vector2 mouse = Gui.MousePosition;
-            result.Hovered = mouse.x >= 0.0f && mouse.x < StripSize && mouse.y >= 0.0f && mouse.y < canvas.Size.y;
-            float bestDistance = float.MaxValue;
-            draw.RectFilled(new Rect(new Vector2(0.0f, 0.0f), canvas.Size), Style.Color(StyleColor.TopBarBg));
-            float iconX = edge == TabEdge.Left
-                ? TabStrip.AccentWidth + (StripSize - TabStrip.AccentWidth) * 0.5f
-                : (StripSize - TabStrip.AccentWidth) * 0.5f;
+            return DrawTabs(id, canvas.Draw, canvas.Bounds, edge, tabs, ref selected, trailing, dropLine, TabSize, TabGap, out _);
+        }
 
-            float y = TabGap + 2.0f;
+        private static float LengthOf(IReadOnlyList<SideTab> tabs, SideTab? trailing, float tabSize, float gap)
+        {
+            float length = gap + 2.0f + tabs.Count * (tabSize + gap) + (trailing is null ? 0.0f : 4.0f + tabSize + gap);
+            for (int i = 1; i < tabs.Count; i++)
+                if (tabs[i].DividerBefore)
+                    length += 5.0f;
+            return length;
+        }
+
+        private static SideTabsResult DrawTabs(string id, Painter draw, Rect bounds, TabEdge edge, IReadOnlyList<SideTab> tabs, ref int selected, SideTab? trailing,
+            int dropLine, float tabSize, float gap, out bool clicked)
+        {
+            clicked = false;
+            float width = bounds.Width;
+            SideTabsResult result = new() { RightClicked = -1, DragStarted = -1, HoverSlot = -1 };
+            Vector2 mouse = Gui.MousePosition;
+            result.Hovered = mouse.x >= 0.0f && mouse.x < width && mouse.y >= 0.0f && mouse.y < bounds.Height;
+            float bestDistance = float.MaxValue;
+            draw.RectFilled(new Rect(new Vector2(0.0f, 0.0f), bounds.Size), Style.Color(StyleColor.TopBarBg));
+            float iconX = edge == TabEdge.Left
+                ? TabStrip.AccentWidth + (width - TabStrip.AccentWidth) * 0.5f
+                : (width - TabStrip.AccentWidth) * 0.5f;
+
+            float y = gap + 2.0f;
             for (int i = 0; i < tabs.Count; i++)
             {
                 SideTab tab = tabs[i];
                 if (tab.DividerBefore && i > 0)
                 {
                     y += 2.0f;
-                    draw.Line(new Vector2(6.0f, y), new Vector2(StripSize - 6.0f, y), Style.Color(StyleColor.Border));
+                    draw.Line(new Vector2(6.0f, y), new Vector2(width - 6.0f, y), Style.Color(StyleColor.Border));
                     y += 3.0f;
                 }
-                Rect rect = Rect.FromXYWH(0.0f, y, StripSize, TabSize);
-                float edgeDistance = MathF.Abs(mouse.y - (y - TabGap * 0.5f));
+                Rect rect = Rect.FromXYWH(0.0f, y, width, tabSize);
+                float edgeDistance = MathF.Abs(mouse.y - (y - gap * 0.5f));
                 if (edgeDistance < bestDistance)
                 {
                     bestDistance = edgeDistance;
                     result.HoverSlot = i;
                 }
                 if (dropLine == i)
-                    DrawDropLine(draw, y - TabGap * 0.5f - 1.0f);
+                    DrawDropLine(draw, width, y - gap * 0.5f - 1.0f);
                 Result hit;
                 using (Gui.Id(i))
                     hit = Gui.HitArea("##tab", rect);
@@ -127,45 +161,49 @@ namespace xg.imui
                     if (_pressId == id && _pressTab == i && !_dragged && hit.Hovered() && (hit & Result.Active) == 0)
                     {
                         selected = i;
+                        clicked = true;
                         _pressId = null;
                         _pressTab = -1;
                     }
                 }
                 else if (tab.Enabled && hit.Clicked())
+                {
                     selected = i;
+                    clicked = true;
+                }
                 if ((hit & Result.RightClicked) != 0)
                     result.RightClicked = i;
                 TabStrip.DrawShape(draw, rect, edge, i == selected, tab.Enabled && hit.Hovered());
-                Vector2 center = new(iconX, y + TabSize * 0.5f);
+                Vector2 center = new(iconX, y + tabSize * 0.5f);
                 if (tab.DrawIcon is not null)
                     tab.DrawIcon(draw, center);
                 else
                     draw.Icon(tab.Icon, center, IconSize, tab.Enabled ? tab.Color ?? Style.Color(StyleColor.Icon) : Style.Color(StyleColor.TextDim));
                 if (tab.Dot is Color32 dot)
                     draw.CircleFilled(new Vector2(center.x + IconSize * 0.5f, center.y - IconSize * 0.5f), 3.5f, dot);
-                y += TabSize + TabGap;
+                y += tabSize + gap;
             }
             if (_pressId == id && !Gui.MouseDown(0))
             {
                 _pressId = null;
                 _pressTab = -1;
             }
-            if (Math.Abs(mouse.y - (y - TabGap * 0.5f)) < bestDistance)
+            if (Math.Abs(mouse.y - (y - gap * 0.5f)) < bestDistance)
                 result.HoverSlot = tabs.Count;
             if (dropLine == tabs.Count)
-                DrawDropLine(draw, y - TabGap * 0.5f - 1.0f);
+                DrawDropLine(draw, width, y - gap * 0.5f - 1.0f);
 
             if (trailing is not null)
             {
                 y += 4.0f;
-                result.TrailingRect = Rect.FromXYWH(canvas.Bounds.min.x, canvas.Bounds.min.y + y, StripSize, TabSize);
-                Rect rect = Rect.FromXYWH(0.0f, y, StripSize, TabSize);
+                result.TrailingRect = Rect.FromXYWH(bounds.min.x, bounds.min.y + y, width, tabSize);
+                Rect rect = Rect.FromXYWH(0.0f, y, width, tabSize);
                 Result hit;
                 using (Gui.Id(-1))
                     hit = Gui.HitArea("##trailing", rect);
                 Gui.Tooltip(trailing.Tooltip);
                 TabStrip.DrawShape(draw, rect, edge, false, trailing.Enabled && hit.Hovered());
-                Vector2 center = new(iconX, y + TabSize * 0.5f);
+                Vector2 center = new(iconX, y + tabSize * 0.5f);
                 if (trailing.DrawIcon is not null)
                     trailing.DrawIcon(draw, center);
                 else
@@ -175,10 +213,10 @@ namespace xg.imui
             return result;
         }
 
-        private static void DrawDropLine(Painter draw, float y)
+        private static void DrawDropLine(Painter draw, float width, float y)
         {
             Color32 accent = Style.Color(StyleColor.Accent);
-            draw.RectFilled(Rect.FromXYWH(3.0f, y, StripSize - 6.0f, 2.0f), accent, 1.0f);
+            draw.RectFilled(Rect.FromXYWH(3.0f, y, width - 6.0f, 2.0f), accent, 1.0f);
             draw.CircleFilled(new Vector2(4.0f, y + 1.0f), 2.5f, accent);
         }
 

@@ -17,6 +17,11 @@ namespace xg::imui::detail
     void HideBehindFullscreen(bool mainDockspace);
     void RestoreBehindFullscreen();
     void LeaveFullscreen();
+    // Auto hide. Reserve runs before the main dockspace: it folds and unfolds the requested groups and takes the room of the
+    // strips out of pos and size. RegisterPanelSettings adds the folded groups to the layout text.
+    void ReservePanelStrips(ImVec2& pos, ImVec2& size);
+    void LeaveAutoHide();
+    void RegisterPanelSettings();
     void DrawRegisteredPanelsMenu();
     bool HasRegisteredMenuItems(const char* topLevel);
     void DrawRegisteredMenuItems(const char* topLevel, bool separate);

@@ -38,6 +38,7 @@ namespace xgEditor.CoreCLR
         private bool _palettesVisible = true;
         private int _paletteCount;
         private long _frames;
+        private static bool _ticked;
 
         public ToolsPanel()
         {
@@ -83,7 +84,10 @@ namespace xgEditor.CoreCLR
             if (tools is null)
                 return false;
             if (tick)
+            {
                 tools.Tick();
+                _ticked = true;
+            }
             if (tools.Version != _builtVersion)
             {
                 tools.BuildRibbon(_ribbon);
@@ -96,6 +100,14 @@ namespace xgEditor.CoreCLR
                     }
             }
             return true;
+        }
+
+        // Every frame in the shell: runs the tool system's upkeep while no panel does, e.g. with the Tools panel on auto hide.
+        public static void KeepCurrent()
+        {
+            if (!_ticked)
+                Subsystem.Get<Tools>()?.Tick();
+            _ticked = false;
         }
 
         public static string KeyOf(RibbonCategory category, RibbonGroup group) => $"{category.Name}/{group.Name}";

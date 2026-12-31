@@ -213,6 +213,8 @@ namespace xg.imui
         private const float NarrowHeaderButton = 16.0f;
         private const float SideButtonColumn = 22.0f;
         private const float CompactTabPad = 3.0f;
+        // A tab in an auto-hide strip that is short of room.
+        private const float CompactStripTab = 22.0f;
         private const float CompactPlatePad = 2.0f;
         private const float CompactPlateRounding = 4.0f;
         private const long FrameFadeDelay = 1000;
@@ -356,27 +358,50 @@ namespace xg.imui
         // Vertical strip. onRight: the strip is right of the content (its outer edge is the right one).
         private void DrawTabs(bool onRight)
         {
+            float labelled = TabGap, icons = Categories.Count * (StripSize + TabGap) + TabGap;
+            foreach (RibbonCategory category in Categories)
+                labelled += TabLabelLength(category) + TabGap;
+            using (StripTabsScope strip = Gui.StripTabs(labelled, icons, Categories.Count * CompactStripTab + TabGap))
+            {
+                if (strip.Place == StripTabsPlace.Hidden)
+                    return;
+                if (strip.Place == StripTabsPlace.Strip)
+                {
+                    int before = SelectedIndex;
+                    if (DrawTabs(strip.Draw, strip.Bounds.Size, !strip.OnRight, strip.Level))
+                        strip.Clicked(SelectedIndex == before);
+                    return;
+                }
+            }
             using var canvas = Gui.Canvas("##ribbon_tabs", new Vector2(StripSize, 0.0f));
-            Painter draw = canvas.Draw;
-            Vector2 size = canvas.Size;
-            draw.RectFilled(new Rect(new Vector2(0.0f, 0.0f), size), Style.Color(StyleColor.TopBarBg));
+            DrawTabs(canvas.Draw, canvas.Size, onRight, UseIconOnlyTabs(canvas.Size.y) ? StripTabsLevel.Icons : StripTabsLevel.Labelled);
+        }
 
-            bool iconOnly = UseIconOnlyTabs(size.y);
+        private bool DrawTabs(Painter draw, Vector2 size, bool onRight, StripTabsLevel level)
+        {
+            bool clicked = false;
+            draw.RectFilled(new Rect(new Vector2(0.0f, 0.0f), size), Style.Color(StyleColor.TopBarBg));
+            bool iconOnly = level != StripTabsLevel.Labelled;
+            float iconLength = level == StripTabsLevel.Compact ? CompactStripTab : StripSize;
+            float gap = level == StripTabsLevel.Compact ? 0.0f : TabGap;
             float bodyLeft = onRight ? 0.0f : TabStrip.AccentWidth;
-            float bodyWidth = StripSize - TabStrip.AccentWidth;
+            float bodyWidth = size.x - TabStrip.AccentWidth;
             float centerX = bodyLeft + bodyWidth * 0.5f;
             float y = TabGap;
             for (int i = 0; i < Categories.Count; i++)
             {
                 RibbonCategory category = Categories[i];
-                float length = iconOnly ? StripSize : TabLabelLength(category);
-                Rect tab = Rect.FromXYWH(0.0f, y, StripSize, length);
+                float length = iconOnly ? iconLength : TabLabelLength(category);
+                Rect tab = Rect.FromXYWH(0.0f, y, size.x, length);
                 Result hit;
                 using (Gui.Id(i))
                     hit = Gui.HitArea("##tab", tab);
                 TabTooltip(category, iconOnly);
                 if (hit.Clicked())
+                {
                     SelectedIndex = i;
+                    clicked = true;
+                }
 
                 bool selected = i == SelectedIndex;
                 TabStrip.DrawShape(draw, tab, onRight ? TabEdge.Right : TabEdge.Left, selected, hit.Hovered());
@@ -393,8 +418,9 @@ namespace xg.imui
                     Vector2 textPos = new(MathF.Round(bodyLeft + (bodyWidth - _lineHeight) * 0.5f), y + 7.0f + TabIconSize + 5.0f);
                     draw.TextRotated(textPos, textColor, category.Name, onRight ? 1 : 3);
                 }
-                y += length + TabGap;
+                y += length + gap;
             }
+            return clicked;
         }
 
         private static void TabTooltip(RibbonCategory category, bool iconOnly)

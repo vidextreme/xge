@@ -85,6 +85,7 @@ namespace xgEditor.CoreCLR
             DrawPlayCapsule(capsuleWidth);
             Rect chevron = Gui.ItemRect;
             ShortcutsSettingsPage.TickTestHook();
+            ToolsPanel.KeepCurrent();
             PanelCommands.TrackFocus();
             Subsystem.Get<xg.editor.Tools>()?.Shortcuts.Poll();
             Subsystem.Get<xg.editor.UndoSystem>()?.SampleInput();

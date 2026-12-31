@@ -116,6 +116,8 @@ namespace xg.imui
         UIText, UIButton, UIProgress, UISlider, UIToggle, UIInput,
         // ApiVersion 66: four corners pointing out (Fullscreen) and in (FullscreenExit).
         Fullscreen, FullscreenExit,
+        // ApiVersion 67: a pin lying on its side (Pin upright).
+        Unpin,
     }
 
     // Mirrors xg::imui::TextFieldFlags.
@@ -209,6 +211,42 @@ namespace xg.imui
         FollowBottom = 1 << 2,
         // Scrolls with the wheel (and Gui.SetScroll) but never shows scrollbars (ApiVersion 39).
         NoScrollbars = 1 << 3,
+    }
+
+    // Mirrors xg::imui::StripTabsDesc: the height a panel's vertical tabs need with names, as icons and as icons closer together.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct StripTabsDesc
+    {
+        public uint Size;
+        public float Labelled;
+        public float Icons;
+        public float Compact;
+    }
+
+    // Mirrors xg::imui::StripTabsInfo.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct StripTabsInfo
+    {
+        public uint Size;
+        public int Level;
+        public int Right;
+        public Rect Bounds;
+    }
+
+    // Mirrors xg::imui::StripTabsPlace: where a panel's vertical tabs are drawn (ApiVersion 67).
+    public enum StripTabsPlace
+    {
+        Panel = 0,
+        Hidden,
+        Strip,
+    }
+
+    // How much room the vertical tabs in an auto-hide strip have.
+    public enum StripTabsLevel
+    {
+        Labelled = 0,
+        Icons,
+        Compact,
     }
 
     // Mirrors xg::imui::PanelPlacementFlags.

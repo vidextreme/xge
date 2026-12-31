@@ -17,6 +17,7 @@ namespace xgEditor.CoreCLR
         internal const string HideLonePanelTabsKey = "hideLonePanelTabs";
         internal const string ShowShortcutHintsKey = "showShortcutHints";
         internal const string TintIconsKey = "tintIcons";
+        internal const string AnimatePanelsKey = "animatePanels";
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -37,6 +38,7 @@ namespace xgEditor.CoreCLR
         private static void ApplyToEditor(SettingsFile file)
         {
             ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
+            ImUI.SetPanelAnimation(file.GetBool(AnimatePanelsKey, true));
             Ribbon.ShowShortcutHints = file.GetBool(ShowShortcutHintsKey, true);
             ImUI.SetIconTints(file.GetBool(TintIconsKey, true));
             ScriptEditor.Kind = ScriptEditor.Parse(file.GetString(ScriptEditor.SettingKey, "auto"));
@@ -62,6 +64,10 @@ namespace xgEditor.CoreCLR
                     on => file.Set(HideLonePanelTabsKey, on),
                     "A panel alone in its dock area hides its tab and shows a grip bar; hovering the grip shows the tab",
                     "tab grip dock panel lone single hide"))
+                .Add(Setting.Toggle(AnimatePanelsKey, "Animate Auto Hide", () => file.GetBool(AnimatePanelsKey, true),
+                    on => file.Set(AnimatePanelsKey, on),
+                    "Panels on auto hide and their vertical tabs slide open; off shows them at once",
+                    "animation slide auto hide panel fold strip motion"))
                 .Add(Setting.Toggle(ShowShortcutHintsKey, "Show Shortcut Hints", () => file.GetBool(ShowShortcutHintsKey, true),
                     on => file.Set(ShowShortcutHintsKey, on),
                     "Tool buttons and toggles show their keyboard shortcut in small text at the bottom-right; tooltips always name it",
