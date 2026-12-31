@@ -232,15 +232,46 @@ The card at the bottom plays the order of the graph you see, also while no game 
 
 It knows no times. How long everything really takes is in the Frame panel.
 
-### Frame Timeline
+### Frame Threads
 
-Open Window > General > **Frame** and choose **Timeline** to see the last frame as it ran: a row per thread and a bar per function, in the colour of its group. **This frame** is the measured time, **One after another** is what the same work takes on one thread.
+Open Window > General > **Frame** and choose **Threads** to see what the main thread and every worker did in the last frame of your game, and for which group. It measures while the game runs. When you pause or stop, the last frame of the game stays. Functions have the colour of their group. A **P** marks a Parallel group, and its light blue frame covers every thread it runs on.
 
-![The Timeline of Pigeon Square](images/frame-panel-timeline.png)
+![The threads of Pigeon Square](images/frame-panel-threads.png)
+
+| Part | Shows |
+| --- | --- |
+| Frame Order | When each thread worked. The Groups row has the groups in the order they ran, in more than one row where they overlap |
+| Busy Time | How much of the frame each thread worked, by group |
+| Whole Frame | Also the parts before and after your groups, such as the modules and Render. **Other** is the main thread's time there that isn't measured step by step: the editor's interface and rendering, without the wait for the graphics card |
+| Percent at the right | How much of the frame the thread was busy |
+| Threads busy | The last 10 seconds, by group. The top of the graph means every thread was busy |
+| Took, CPU Time, Threads | How long the group lasted, the work of all its threads added up, and how many threads that kept busy on average |
+| Spread | How busy its least and its busiest thread were. Far apart means the work isn't spread evenly |
+
+**This frame** is the measured time, **One after another** is what the same work takes on one thread. The line under the table says how long only the main thread worked. That is the time another Parallel group could save.
+
+Zoom in to see the single functions and batches:
+
+![Zoomed into the AI group](images/frame-panel-threads-zoom.png)
+
+| Do | To |
+| --- | --- |
+| Wheel over the bars | Zoom at the cursor. Zooming in turns Live off, so the bars stand still |
+| Drag, or Shift + wheel | Move sideways |
+| Double-click, or Fit Frame | See the whole width again |
+| Click a bar | Mark every run of that function |
+| Click a group, in its row or in the table | Highlight that group |
 
 - **Live** shows a newly measured frame about every 0.4 seconds. No two frames take the same time, so the bars move a little. Turn it off to hold a frame.
-- **Whole Frame** also shows the parts before and after your groups, such as the modules and Render.
-- Click a bar to mark every run of that function.
+- **Follow Play** turns Live on when you press Play or Resume, and off when you pause, for every view of the Frame panel. Step shows the frame it runs.
+
+The **CPU use** card above the views compares the whole processor with the main thread, over the last second. It is about the whole editor, your game included, and waiting doesn't count.
+
+| Part | Shows |
+| --- | --- |
+| Big number, upper bar | How much of all threads is used. The mark is what one full thread would be |
+| main, lower bar | How busy the main thread is |
+| Amber | The main thread is full while the others have room. A Parallel group would help |
 
 ### Race Check
 

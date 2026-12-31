@@ -14,7 +14,7 @@ namespace xgEditor.CoreCLR
     // textures); the pass list in collapsible groups (frame passes before the views, one group per view, frame passes
     // after) with a GPU time bar per pass, and next to it, behind a vertical splitter, the selected pass's details; below a
     // horizontal splitter the resources (transients, imported and history) with their lifetimes over the frame's passes.
-    // CPU mode shows the main thread's times instead (FrameTimesView), Timeline what every thread did (FrameTimelineView).
+    // CPU mode shows the main thread's times instead (FrameTimesView), Threads what every thread did (FrameThreadsView).
     [PanelTool("Frame", Icon = "Stats", Unique = true, Priority = 40, Tooltip = "GPU pass times, transient memory and resource lifetimes of the last frame, the main thread's times and what every thread did")]
     public sealed unsafe class FramePanel : Panel, IPanelTool, IPersistentPanel
     {
@@ -72,7 +72,8 @@ namespace xgEditor.CoreCLR
 
         private readonly FrameSnapshot _snapshot = new();
         private readonly FrameTimesView _times = new();
-        private readonly FrameTimelineView _timeline = new();
+        private readonly FrameThreadsView _threads = new();
+        private readonly CpuUse _cpuUse = new();
         private readonly Dictionary<string, History> _history = new(StringComparer.Ordinal);
         private readonly HashSet<string> _folded = new(StringComparer.Ordinal);
         private readonly List<Section> _sections = new();
@@ -111,6 +112,12 @@ namespace xgEditor.CoreCLR
         private ulong _rateFrame;
         private long _rateTicks;
         private float _framesPerSecond;
+        private PlayState _playState;
+        private long _playFrames;
+        private int _stepSnapshots;
+
+        // Frames the renderer's snapshot takes to show a single step, GPU times included.
+        private const int StepSnapshots = 6;
 
         private static int _testFrame = -1;
         private static int _testLast = -1;
@@ -127,6 +134,8 @@ namespace xgEditor.CoreCLR
 
         // Off: the snapshot stays as it was (Paused).
         public bool Live { get; set; } = true;
+        // Play and Resume turn Live on, Pause turns it off and keeps the last frame the game ran.
+        public bool FollowPlay { get; private set; }
         public ViewFilter Filter { get; set; }
         // Graph: the passes as a graph (by pass, or by pipeline feature with GraphFeatures) instead of the list.
         public bool GraphMode { get; set; }
@@ -134,8 +143,8 @@ namespace xgEditor.CoreCLR
         // The main thread's times instead of the passes.
         public bool CpuMode { get; set; }
         // What every thread did instead of the passes.
-        public bool TimelineMode { get; set; }
-        private bool PassMode => !CpuMode && !TimelineMode;
+        public bool ThreadsMode { get; set; }
+        private bool PassMode => !CpuMode && !ThreadsMode;
         public FrameSnapshot Snapshot => _snapshot;
         public FramePass? SelectedPass => _selected is { } key ? _snapshot.Passes.FirstOrDefault(p => KeyOf(p) == key) : null;
 
@@ -145,9 +154,11 @@ namespace xgEditor.CoreCLR
             ["graph"] = GraphMode,
             ["graphFeatures"] = GraphFeatures,
             ["cpu"] = CpuMode,
-            ["timeline"] = TimelineMode,
-            ["wholeFrame"] = _timeline.Whole,
+            ["threads"] = ThreadsMode,
+            ["wholeFrame"] = _threads.Whole,
+            ["busyTime"] = _threads.BusyTime,
             ["cpuFolded"] = LayoutState.Array(_times.Folded),
+            ["followPlay"] = FollowPlay,
             ["detailWidth"] = MathF.Round(_detailWidth),
             ["resourcesHeight"] = MathF.Round(_resourcesHeight),
             ["folded"] = LayoutState.Array(_folded),
@@ -159,8 +170,10 @@ namespace xgEditor.CoreCLR
             GraphMode = state["graph"]?.GetValue<bool>() ?? false;
             GraphFeatures = state["graphFeatures"]?.GetValue<bool>() ?? false;
             CpuMode = state["cpu"]?.GetValue<bool>() ?? false;
-            TimelineMode = LayoutState.Flag(state, "timeline", false);
-            _timeline.SetWhole(LayoutState.Flag(state, "wholeFrame", false));
+            ThreadsMode = LayoutState.Flag(state, "threads", false);
+            _threads.SetWhole(LayoutState.Flag(state, "wholeFrame", false));
+            _threads.BusyTime = LayoutState.Flag(state, "busyTime", false);
+            SetFollowPlay(LayoutState.Flag(state, "followPlay", false));
             _times.Folded.Clear();
             foreach (string stage in LayoutState.Texts(state, "cpuFolded"))
                 _times.Folded.Add(stage);
@@ -170,6 +183,39 @@ namespace xgEditor.CoreCLR
             foreach (string key in LayoutState.Texts(state, "folded"))
                 _folded.Add(key);
             ++_foldVersion;
+        }
+
+        public void SetFollowPlay(bool follow)
+        {
+            FollowPlay = follow;
+            (_playState, _playFrames) = (PlayMode.State, PlayMode.Frames);
+            if (follow && PlayMode.IsActive)
+                Live = PlayMode.State == PlayState.Playing;
+        }
+
+        private void UpdateFollowPlay()
+        {
+            PlayState before = _playState;
+            bool stepped = PlayMode.State == PlayState.Paused && before == PlayState.Paused && PlayMode.Frames != _playFrames;
+            (_playState, _playFrames) = (PlayMode.State, PlayMode.Frames);
+            if (before == PlayState.Playing && _playState == PlayState.Paused && Live && ThreadsMode)
+                _threads.Hold();
+            if (FollowPlay && _playState != before && _playState != PlayState.Edit)
+                Live = _playState == PlayState.Playing;
+            if (_playState != PlayState.Paused || !FollowPlay && !Live)
+                return;
+            if (stepped)
+            {
+                _threads.ShowStep();
+                _stepSnapshots = StepSnapshots;
+            }
+            if (ThreadsMode)
+                _threads.WaitForStep();
+            if (_stepSnapshots > 0)
+            {
+                --_stepSnapshots;
+                _snapshot.Refresh();
+            }
         }
 
         public void Select(FramePass? pass) => _selected = pass is null ? null : KeyOf(pass);
@@ -263,6 +309,7 @@ namespace xgEditor.CoreCLR
 
         protected override void OnGUI()
         {
+            UpdateFollowPlay();
             if (Live && _snapshot.Refresh())
                 RecordHistory();
             if (_snapshot.Frame != _builtFrame || Filter != _builtFilter || _foldVersion != _builtFolds)
@@ -276,9 +323,11 @@ namespace xgEditor.CoreCLR
                 _times.Draw(Live);
                 return;
             }
-            if (TimelineMode)
+            if (ThreadsMode)
             {
-                _timeline.Draw(Live);
+                bool measure = Live && PlayMode.State == PlayState.Playing;
+                if (!_threads.Draw(measure) && measure)
+                    Live = false;
                 return;
             }
             Vector2 avail = Gui.AvailableSize;
@@ -319,6 +368,8 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Header and stats
         // ------------------------------------------------------------
+        private const float FollowWidth = 106.0f;
+
         private void DrawHeader()
         {
             float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
@@ -326,7 +377,9 @@ namespace xgEditor.CoreCLR
             Painter draw = canvas.Draw;
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight), Style.Color(StyleColor.ToolbarBg));
             float liveWidth = Gui.MeasureText("Paused").x + 44.0f;
-            bool labels = 4.0f * 78.0f + 3.0f * 64.0f + 84.0f + liveWidth + 40.0f <= width;
+            bool labels = 4.0f * 78.0f + 3.0f * 64.0f + 84.0f + liveWidth + FollowWidth + 46.0f <= width;
+            float followWidth = labels ? FollowWidth : 30.0f;
+            float liveX = width - liveWidth - 6.0f;
             float cell = labels ? 78.0f : 32.0f;
             float y = (HeaderHeight - RowHeight) * 0.5f;
             draw.RectFilled(Rect.FromXYWH(5.0f, y - 1.0f, cell * _filters.Length + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
@@ -340,21 +393,21 @@ namespace xgEditor.CoreCLR
             }
             float x = 6.0f + cell * _filters.Length + 10.0f;
             float modeCell = labels ? 64.0f : 30.0f;
-            float timelineCell = labels ? 84.0f : 30.0f;
-            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 3.0f + timelineCell + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
+            float threadsCell = labels ? 84.0f : 30.0f;
+            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 3.0f + threadsCell + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
             if (ToggleButton.Draw(draw, "##frame_list", Rect.FromXYWH(x, y, modeCell, RowHeight), Icon.Sort, null, labels ? "List" : null, null,
                 "The passes as a list, in execution order", !GraphMode && PassMode, true, ToggleDot.Radio).Clicked())
-                GraphMode = CpuMode = TimelineMode = false;
+                GraphMode = CpuMode = ThreadsMode = false;
             if (ToggleButton.Draw(draw, "##frame_graph", Rect.FromXYWH(x + modeCell, y, modeCell, RowHeight), Icon.Branch, null, labels ? "Graph" : null, null,
                 "The passes as a graph: an edge from the pass that wrote a resource to each pass that reads it", GraphMode && PassMode, true, ToggleDot.Radio).Clicked())
-                (GraphMode, CpuMode, TimelineMode) = (true, false, false);
+                (GraphMode, CpuMode, ThreadsMode) = (true, false, false);
             if (ToggleButton.Draw(draw, "##frame_cpu", Rect.FromXYWH(x + modeCell * 2.0f, y, modeCell, RowHeight), Icon.Clock, null, labels ? "CPU" : null, null,
                 "How long each engine system, component type and data update takes on the main thread", CpuMode, true, ToggleDot.Radio).Clicked())
-                (CpuMode, TimelineMode) = (true, false);
-            if (ToggleButton.Draw(draw, "##frame_timeline", Rect.FromXYWH(x + modeCell * 3.0f, y, timelineCell, RowHeight), Icon.Stats, null, labels ? "Timeline" : null, null,
-                "What the main thread and every worker did in the last frame, a bar per function", TimelineMode, true, ToggleDot.Radio).Clicked())
-                (CpuMode, TimelineMode) = (false, true);
-            x += modeCell * 3.0f + timelineCell + 10.0f;
+                (CpuMode, ThreadsMode) = (true, false);
+            if (ToggleButton.Draw(draw, "##frame_threads_mode", Rect.FromXYWH(x + modeCell * 3.0f, y, threadsCell, RowHeight), Icon.Stats, null, labels ? "Threads" : null, null,
+                "What the main thread and every worker did in the last frame, and for which group. Measures while the game runs", ThreadsMode, true, ToggleDot.Radio).Clicked())
+                (CpuMode, ThreadsMode) = (false, true);
+            x += modeCell * 3.0f + threadsCell + 10.0f;
             if (GraphMode && PassMode)
             {
                 float byWidth = labels ? 74.0f : 30.0f;
@@ -367,11 +420,14 @@ namespace xgEditor.CoreCLR
                     GraphFeatures = true;
                 x += byWidth * 2.0f + 10.0f;
             }
-            if (PassMode && x + RowHeight + 4.0f < width - liveWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
+            if (PassMode && x + RowHeight + 4.0f < liveX - followWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
                 null, null, "Export the graph shown (or the passes listed) as a Graphviz .dot file in the project's Library/Debug folder", false, _snapshot.Frame != 0,
                 ToggleDot.None).Clicked())
                 ExportGraphviz();
-            if (ToggleButton.Draw(draw, "##frame_live", Rect.FromXYWH(width - liveWidth - 6.0f, y, liveWidth, RowHeight), Live ? Icon.Play : Icon.Pause, null,
+            if (ToggleButton.Draw(draw, "##frame_follow", Rect.FromXYWH(liveX - followWidth - 6.0f, y, followWidth, RowHeight), Icon.Game, null, labels ? "Follow Play" : null, null,
+                "Play and Resume turn Live on. Pause holds the last frame the game ran, and Step shows the one it runs", FollowPlay, true, ToggleDot.Check).Clicked())
+                SetFollowPlay(!FollowPlay);
+            if (ToggleButton.Draw(draw, "##frame_live", Rect.FromXYWH(liveX, y, liveWidth, RowHeight), Live ? Icon.Play : Icon.Pause, null,
                 Live ? "Live" : "Paused", null, Live ? "Updating every frame; click to keep this frame" : "Paused on this frame; click to follow the renderer again",
                 Live, true, ToggleDot.Check).Clicked())
                 Live = !Live;
@@ -385,6 +441,7 @@ namespace xgEditor.CoreCLR
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, StatsHeight), Style.Color(StyleColor.ToolbarBg));
             RenderStats.TryGet(out RenderStats stats);
             UpdateFrameRate(stats.Frame);
+            _cpuUse.Update();
             const double MB = 1024.0 * 1024.0;
             ulong hits = stats.CacheHits;
             ulong total = stats.CacheHits + stats.CacheMisses;
@@ -403,6 +460,7 @@ namespace xgEditor.CoreCLR
                     "Frames the renderer finished per second (averaged over half a second), and the time per frame; it keeps updating while paused", false),
                 ("GPU frame", _snapshot.Timed ? Ms(_snapshot.GpuMs) : "n/a", _snapshot.Timed ? $"CPU {Ms(stats.CpuMs)}" : "no GPU timestamps",
                     "The main window's GPU time, first timestamp to last (a few frames late)", false),
+                ("CPU use", _cpuUse.Known ? Percent(_cpuUse.All) : "-", _cpuUse.Known ? $"main {Percent(_cpuUse.Main)}" : string.Empty, CpuTooltip(), false),
                 ("Passes", _snapshot.Passes.Count.ToString(CultureInfo.InvariantCulture), stats.RecordChunks > 1
                     ? $"{_snapshot.CulledPasses} culled, {stats.RecordChunks} chunks" : $"{_snapshot.CulledPasses} culled",
                     "Passes the main window ran; culled passes wrote nothing anyone read. "
@@ -432,22 +490,55 @@ namespace xgEditor.CoreCLR
                 ("Render textures", $"{stats.RenderTargetBytes / MB:F1} MB", $"{stats.RenderTargets} rendered, {stats.RenderTargetsSkipped} skipped",
                     "Colour targets of every render texture", false),
             };
-            float tileWidth = (width - 8.0f) / tiles.Length;
+            const int CpuTile = 2;
+            const float CpuTileSize = 1.5f;
+            float tileUnit = (width - 8.0f) / (tiles.Length - 1 + CpuTileSize);
+            float nextX = 4.0f;
             for (int i = 0; i < tiles.Length; ++i)
             {
-                Rect rect = Rect.FromXYWH(4.0f + i * tileWidth + 2.0f, 4.0f, tileWidth - 4.0f, StatsHeight - 8.0f);
+                float tileWidth = i == CpuTile ? tileUnit * CpuTileSize : tileUnit;
+                float up = i == CpuTile ? 3.0f : 0.0f;
+                Rect rect = Rect.FromXYWH(nextX + 2.0f, 4.0f, tileWidth - 4.0f, StatsHeight - 8.0f);
+                nextX += tileWidth;
                 Gui.HitArea("##stat" + i, rect);
                 Gui.Tooltip(tiles[i].Tooltip);
                 draw.RectFilled(rect, Style.Color(StyleColor.HeaderBg), 4.0f);
-                draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 3.0f), Style.Color(StyleColor.TextDim), Fit(tiles[i].Label, rect.Width - 16.0f));
+                draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 3.0f - up), Style.Color(StyleColor.TextDim), Fit(tiles[i].Label, rect.Width - 16.0f));
                 using (Gui.Font(FontStyle.Bold))
-                    draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 19.0f), Style.Color(tiles[i].Warn ? StyleColor.IconWarning : StyleColor.Text), tiles[i].Value);
+                    draw.Text(new Vector2(rect.min.x + 8.0f, rect.min.y + 19.0f - up * 1.7f), Style.Color(tiles[i].Warn ? StyleColor.IconWarning : StyleColor.Text), tiles[i].Value);
                 float valueWidth;
                 using (Gui.Font(FontStyle.Bold))
                     valueWidth = Gui.MeasureText(tiles[i].Value).x;
-                draw.Text(new Vector2(rect.min.x + 14.0f + valueWidth, rect.min.y + 19.0f), Style.Color(StyleColor.TextDim),
+                draw.Text(new Vector2(rect.min.x + 14.0f + valueWidth, rect.min.y + 19.0f - up * 1.7f), Style.Color(i == CpuTile && _cpuUse.MainIsLimit ? StyleColor.IconWarning : StyleColor.TextDim),
                     Fit(tiles[i].Detail, rect.Width - valueWidth - 22.0f));
+                if (i == CpuTile)
+                    DrawCpuBars(draw, rect);
             }
+        }
+
+        private static string Percent(double part) => Math.Round(part * 100.0).ToString("0", CultureInfo.InvariantCulture) + "%";
+
+        private string CpuTooltip()
+        {
+            const string About = "How much of the processor the whole editor uses, your game included, over the last second.\nWaiting doesn't count";
+            return !_cpuUse.Known ? About : string.Create(CultureInfo.InvariantCulture,
+                $"{About}.\n\nUpper bar, all {CpuUse.Threads} threads: {Percent(_cpuUse.All)}, as much as {_cpuUse.All * CpuUse.Threads:0.0} full threads. The mark is one full thread, {Percent(1.0 / CpuUse.Threads)}\nLower bar, the main thread: {Percent(_cpuUse.Main)}\n\n{_cpuUse.Meaning}");
+        }
+
+        // All threads above, with a mark where one full thread would be, and the main thread below.
+        private void DrawCpuBars(Painter draw, Rect rect)
+        {
+            const float Height = 3.0f;
+            float left = rect.min.x + 8.0f;
+            float length = MathF.Max(rect.Width - 16.0f, 1.0f);
+            float upper = rect.max.y - 9.0f;
+            float lower = rect.max.y - 4.0f;
+            Color32 empty = new(0, 0, 0, 90);
+            draw.RectFilled(Rect.FromXYWH(left, upper, length, Height), empty);
+            draw.RectFilled(Rect.FromXYWH(left, lower, length, Height), empty);
+            draw.RectFilled(Rect.FromXYWH(left, upper, length * (float)_cpuUse.All, Height), Style.Color(StyleColor.Accent));
+            draw.RectFilled(Rect.FromXYWH(left, lower, length * (float)_cpuUse.Main, Height), Style.Color(_cpuUse.MainIsLimit ? StyleColor.IconWarning : StyleColor.TextDim));
+            draw.RectFilled(Rect.FromXYWH(left + length / CpuUse.Threads, upper - 1.0f, 1.0f, Height + 2.0f), Style.Color(StyleColor.Text));
         }
 
         private static string Plural(uint count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
@@ -1617,7 +1708,7 @@ namespace xgEditor.CoreCLR
             return low == 0 ? string.Empty : string.Concat(text.AsSpan(0, low), "...");
         }
 
-        private static List<string> Wrap(string text, float maxWidth)
+        internal static List<string> Wrap(string text, float maxWidth)
         {
             var lines = new List<string>();
             string line = string.Empty;
@@ -1645,7 +1736,7 @@ namespace xgEditor.CoreCLR
         // and details at their smallest), selects, inspects (probe at the centre) and shows the graph at 150 (hover: that
         // node or edge, by label parts, shows as hovered), logs (and exports) at 200, pauses at 210, opens the Pipeline
         // Editor for the selected pass at 220 and logs the resource viewer at 280. cpu opens the panel on the main thread's
-        // times, timeline[:whole] on the timeline, which it logs at 200 and 400; times=<from>-<to> measures those frames and logs each step's mean, with the panel or (without open) alone.
+        // times, threads[:whole][:busy][:follow] on the threads (follow: with Follow Play), which it logs every 200 frames up to 800; times=<from>-<to> measures those frames and logs each step's mean, with the panel or (without open) alone.
         // Opens the panel on the pipeline graph (one node per feature) of the views filter keeps.
         public static FramePanel ShowPipelineGraph(ViewFilter filter)
         {
@@ -1653,7 +1744,7 @@ namespace xgEditor.CoreCLR
             panel.Focus();
             panel.Filter = filter;
             panel.GraphMode = true;
-            panel.CpuMode = panel.TimelineMode = false;
+            panel.CpuMode = panel.ThreadsMode = false;
             panel.GraphFeatures = true;
             panel.Live = true;
             return panel;
@@ -1676,8 +1767,10 @@ namespace xgEditor.CoreCLR
                 panel = Open<FramePanel>();
                 panel.Focus();
                 panel.CpuMode = options.Contains("cpu");
-                panel.TimelineMode = options.Contains("timeline");
-                panel._timeline.SetWhole(options.Contains("whole"));
+                panel.ThreadsMode = options.Contains("threads");
+                panel._threads.SetWhole(options.Contains("whole"));
+                panel._threads.BusyTime = options.Contains("busy");
+                panel.SetFollowPlay(options.Contains("follow"));
                 if (Option("view") is { } view && Enum.TryParse(view, true, out ViewFilter filter))
                     panel.Filter = filter;
                 if (options.Contains("big"))
@@ -1690,8 +1783,8 @@ namespace xgEditor.CoreCLR
             }
             if (panel is null || _testFrame < 0)
                 return;
-            if (panel.TimelineMode && frame is 200 or 400)
-                Debug.Log($"[Debug] Frame timeline: {panel._timeline.Summary}");
+            if (panel.ThreadsMode && frame is 200 or 400 or 600 or 800)
+                Debug.Log($"[Debug] Frame threads: {panel._threads.Summary}, CPU use {Percent(panel._cpuUse.All)} main {Percent(panel._cpuUse.Main)}, {(panel.Live ? "live" : "held")}, play {PlayMode.State} frame {PlayMode.Frames}");
             if (frame == 150 && Option("select") is { } select)
                 panel.Select(panel._sections.SelectMany(s => s.Passes).Select(i => panel._snapshot.Passes[i])
                     .FirstOrDefault(p => p.Name.Contains(select, StringComparison.OrdinalIgnoreCase)));

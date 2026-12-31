@@ -10,7 +10,7 @@ namespace xgEditor.CoreCLR
 {
     // The panel's Flow Preview: plays the order of the graph that is shown, one step per group, with the groups that can
     // run at the same time next to each other. It comes from the graph alone, so it needs no running game and knows no
-    // times; the Frame panel's Timeline has the measured ones.
+    // times; the Frame panel's Threads has the measured ones.
     public sealed partial class DispatchGraphPanel
     {
         private const float PreviewRow = 22.0f;

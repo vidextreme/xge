@@ -114,6 +114,7 @@
     <ClCompile Include="EditorSceneViewExports.cpp" />
     <ClCompile Include="EditorTextureExports.cpp" />
     <ClCompile Include="EditorMeshExports.cpp" />
+    <ClCompile Include="EditorCpuExports.cpp" />
     <ClCompile Include="..\3rdparty\ufbx\ufbx.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <CompileAs>CompileAsC</CompileAs>
