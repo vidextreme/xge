@@ -303,30 +303,6 @@ namespace xgEditor.CoreCLR
             DispatchGraphDriver.UpdateAll();
         }
 
-        // Writes the project's default graph at once, as an undo step.
-        public static void SetDefault(string guid)
-        {
-            if (ProjectService.Assets is not { } assets || guid == Default)
-                return;
-            string path = DispatchProjectSettings.PathIn(assets.Index.ProjectRoot);
-            SettingsFile file = new(path);
-            if (file.Error is { } error)
-            {
-                Debug.LogError($"[DispatchGraph] Dispatch.json can't be read, so it's left as it is: {error}");
-                return;
-            }
-            string label = guid.Length > 0 ? $"Set Default Dispatch Graph to {AssetBrowser.NameOf(guid)}" : "Clear Default Dispatch Graph";
-            AssetUndo.File(label, path, () =>
-            {
-                if (guid.Length > 0)
-                    file.Set(DispatchProjectSettings.GraphKey, guid);
-                else
-                    file.Draft.Remove(DispatchProjectSettings.GraphKey);
-                file.Apply();
-            }, Read);
-            Read();
-        }
-
         // The graph a scene's settings end up with: its own, or the project's in brackets.
         public static string NoneLabel => Default.Length > 0 ? $"None ({AssetBrowser.NameOf(Default)})" : "None";
 
@@ -361,8 +337,11 @@ namespace xgEditor.CoreCLR
 
         private static EditorScene? SceneNamed(uint id) => id == 0 ? null : SceneManager.Scenes.FirstOrDefault(s => s.Id == id);
 
-        private static void Read()
+        // Takes the default from Dispatch.json; Project Settings > Dispatch writes it.
+        internal static void Read()
         {
+            if (_file.Length == 0)
+                return;
             SettingsFile file = new(_file);
             if (file.Error is { } error)
                 Debug.LogError($"[DispatchGraph] Dispatch.json can't be read: {error}");

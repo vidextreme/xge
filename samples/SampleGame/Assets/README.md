@@ -90,9 +90,9 @@ Pigeon Square in the Dispatch Graph panel:
 
 Things to try in Pigeon Square:
 
-1. Press **Play**, open Window > General > Dispatch Graph and open **Frame Timeline**. `Pigeon.Think` and `PigeonWings.Flap` are spread over the workers.
-2. Select the group **AI** and turn **Parallel** off. `Pigeon.Think` now takes the main thread about ten times as long. Turn it on again. No code changes, and the pigeons do exactly the same either way.
-3. Press **Play Frame** in the Frame Timeline to see the order of one frame in slow motion.
+1. Press **Play**, open Window > General > Frame and choose **Timeline**. `Pigeon.Think` and `PigeonWings.Flap` are spread over the workers.
+2. Open Window > General > Dispatch Graph, select the group **AI** and turn **Parallel** off. `Pigeon.Think` now takes the main thread about ten times as long. Turn it on again. No code changes, and the pigeons do exactly the same either way.
+3. Press **Play** in the **Flow Preview** card to walk through the order of the graph.
 4. Move the group **Followers** to Before Physics. The ring around the ball now trails behind, because it is placed before physics moves the ball.
 5. Make a mistake: add `public int Thoughts;` to `Flock` and `_flock.Thoughts++;` to `Pigeon.Think`. Many pigeons would change the same number at once. The build warns about it, and **Race Check** finds it in play mode. `Flock.TakeOff` shows how to do it right, with `Dispatch.Call`.
 

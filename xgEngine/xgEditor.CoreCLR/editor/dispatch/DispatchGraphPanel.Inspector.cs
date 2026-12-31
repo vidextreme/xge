@@ -226,7 +226,7 @@ namespace xgEditor.CoreCLR
         // Hook: XG_UI_TEST_DISPATCH=<step>,... (one step every 20 frames from frame 90): select:<group>, add:<group>,
         // addafter:<group>=<new>, rename:<group>=<new>, remove:<group>, link:<first>=<then>, unlink:<first>=<then>,
         // parallel:<group>, enabled:<group>, flow:<group>, wire:<first>=<then>, stage:<start|fixed|render>, arrange, dialog,
-        // new:<name>, open:<path>, openscene|addscene:<path>, inspectscene, usescene, default (toggle), picker, ask:<group> (Remove), tab:<n>, timings, timeline, live, play, next, back, whole, races, cpp, fit, undo, redo, save, revert, wait. Logs [DispatchGraph].
+        // new:<name>, open:<path>, openscene|addscene:<path>, inspectscene, scenegraph:<path>, picker, ask:<group> (Remove), tab:<n>, timings, follow, preview, play, next, back, races, cpp, fit, undo, redo, save, revert, wait. Logs [DispatchGraph].
         // ------------------------------------------------------------
         public static void UpdateHook()
         {
@@ -242,7 +242,7 @@ namespace xgEditor.CoreCLR
             panel.RunStep(steps[step]);
             string groups = string.Join(" ", panel.Draft.InOrder().Select(g => $"{g.Name}{(g.Parallel ? "*" : string.Empty)}{(g.Enabled ? string.Empty : "!")}{(g.After.Count > 0 ? "<" + string.Join("+", g.After) : string.Empty)}{(g.Flow == DispatchFlow.AfterPhysics ? "@after" : string.Empty)}"));
             string engine = string.Join(" ", DispatchGraph.GetGroups().Select(g => $"{g.Name}:{g.StepCount}"));
-            Debug.Log($"[DispatchGraph] Hook {steps[step]}: {groups}; engine {engine}; graph {panel._driver?.Path} in use {panel.InUse} by {DispatchGraphs.InUseBy}, engine '{DispatchGraph.InUse.Name}', used by {string.Join("+", UsersOf(panel._shown))}; unsaved {panel._driver?.HasPendingChanges}; selected {panel.Selected?.Name}; {panel._functions.Count} functions; undo \"{(SceneUndo.System is { CanUndo: true } history ? history.Entries[history.Cursor - 1].Label : string.Empty)}\"; timeline {panel._bars.Count} bars, {panel._lanes.Count} threads, {Milliseconds(panel._rangeEnd - panel._rangeStart)} against {Milliseconds(panel._oneAfterAnother)}; {panel._raceChecked} checked, {panel._races.Count} races");
+            Debug.Log($"[DispatchGraph] Hook {steps[step]}: {groups}; engine {engine}; graph {panel._driver?.Path} in use {panel.InUse} by {DispatchGraphs.InUseBy}, engine '{DispatchGraph.InUse.Name}', used by {string.Join("+", UsersOf(panel._shown))}; unsaved {panel._driver?.HasPendingChanges}; selected {panel.Selected?.Name}; {panel._functions.Count} functions; undo \"{(SceneUndo.System is { CanUndo: true } history ? history.Entries[history.Cursor - 1].Label : string.Empty)}\"; following {panel._follow}, asking {ConfirmDialog.Current is not null}; preview {string.Join(" ", panel._steps.Select(x => $"{x.Name}@{x.Start}{(x.Row > 0 ? "w" + x.Row : string.Empty)}"))}, at {panel._playhead:0.00}, running {string.Join("+", panel._graph.Nodes.Where(n => n.State == GraphNodeState.Running).Select(n => n.Title))}, {panel._graph.Wires.Count(w => w.Lit)} links lit; {panel._raceChecked} checked, {panel._races.Count} races");
         }
 
         private void RunStep(string step)
@@ -273,12 +273,11 @@ namespace xgEditor.CoreCLR
                 case "dialog": PromptCreate(DispatchFlow.BeforePhysics); break;
                 case "tab" when int.TryParse(arg, out int tab): _rightTab = tab; break;
                 case "timings": _timings = !_timings; break;
-                case "timeline": _timelineOpen = !_timelineOpen; break;
-                case "live": SetLive(!_timelineLive); break;
+                case "follow": ToggleFollow(); break;
+                case "preview": _previewOpen = !_previewOpen; break;
                 case "play": TogglePlay(); break;
                 case "next": NextStep(); break;
-                case "back": BackToStart(); break;
-                case "whole": _timelineWhole = !_timelineWhole; FindRange(); break;
+                case "back": StopPreview(); break;
                 case "races": DispatchGraph.RaceCheck = !DispatchGraph.RaceCheck; break;
                 case "cpp": _cpp = !_cpp; break;
                 case "fit": _graph.Frame(false); break;
@@ -291,8 +290,7 @@ namespace xgEditor.CoreCLR
                 case "openscene": SceneManager.Open(arg); break;
                 case "addscene": SceneManager.LoadAdditive(arg); break;
                 case "inspectscene" when SceneManager.Active is { } shown: Selection.Set(SceneManager.RefOf(shown)); break;
-                case "usescene" when SceneManager.Active is { } scene: UseInScene(scene, scene.Settings.DispatchGraph == _shown ? string.Empty : _shown); break;
-                case "default": DispatchGraphs.SetDefault(DispatchGraphs.Default == _shown ? string.Empty : _shown); break;
+                case "scenegraph" when SceneManager.Active is { } scene: SceneManager.EditSettings(scene, x => x.DispatchGraph = ProjectService.Assets?.GuidOf(arg) ?? string.Empty); break;
                 case "picker": _pickerTest = true; break;
                 case "wait": break;
                 default: Debug.LogWarning($"[DispatchGraph] Hook {step}: unknown step"); break;

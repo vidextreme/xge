@@ -22,21 +22,30 @@ namespace xgEditor.CoreCLR
     // Each script module has its own copy of the shared kit, so types and attributes are compared by name.
     public static class DispatchFunctions
     {
+        // What was read last for one graph; the Dispatch Graph and Frame panels may show different ones.
+        private sealed class Known
+        {
+            public List<DispatchFunction> All = new();
+            public long ReadAt = -ReadMilliseconds;
+            public int Version = -1;
+        }
+
         private const BindingFlags Own = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
         private const long ReadMilliseconds = 200;
 
         private static readonly List<DispatchStepInfo> _steps = new();
         private static List<DispatchFunction> _scripts = new();
-        private static List<DispatchFunction> _all = new();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DispatchProjectSettings, Known> _known = new();
         private static string _scanned = string.Empty;
-        private static long _readAt = -ReadMilliseconds;
+        private static int _version;
 
         public static IReadOnlyList<DispatchFunction> All(DispatchProjectSettings groups)
         {
             long now = Environment.TickCount64;
-            if (now - _readAt < ReadMilliseconds)
-                return _all;
-            _readAt = now;
+            Known known = _known.GetOrCreateValue(groups);
+            if (now - known.ReadAt < ReadMilliseconds && known.Version == _version)
+                return known.All;
+            (known.ReadAt, known.Version) = (now, _version);
             Scan();
             DispatchGraph.ReadSteps(_steps);
             Dictionary<string, DispatchStepInfo> live = new(StringComparer.Ordinal);
@@ -56,10 +65,10 @@ namespace xgEditor.CoreCLR
                     string wanted = step.WantedGroup.Length > 0 ? step.WantedGroup : Dispatch.DefaultGroup;
                     all.Add(new DispatchFunction(step.Name, wanted, step.Kind, false) { Live = true, OnWorkers = step.OnWorkers, Count = step.Count, Ms = step.AverageMs, Group = GroupOf(groups, wanted, false) });
                 }
-            return _all = all;
+            return known.All = all;
         }
 
-        public static void Refresh() => _readAt = Environment.TickCount64 - ReadMilliseconds;
+        public static void Refresh() => _version++;
 
         // Empty for a called function whose group is missing: it is called directly.
         private static string GroupOf(DispatchProjectSettings groups, string wanted, bool called) => groups.Find(wanted) is not null ? wanted : called ? string.Empty : Dispatch.DefaultGroup;

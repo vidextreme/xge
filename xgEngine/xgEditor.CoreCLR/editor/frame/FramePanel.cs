@@ -14,8 +14,8 @@ namespace xgEditor.CoreCLR
     // textures); the pass list in collapsible groups (frame passes before the views, one group per view, frame passes
     // after) with a GPU time bar per pass, and next to it, behind a vertical splitter, the selected pass's details; below a
     // horizontal splitter the resources (transients, imported and history) with their lifetimes over the frame's passes.
-    // CPU mode shows the main thread's times instead (FrameTimesView).
-    [PanelTool("Frame", Icon = "Stats", Unique = true, Priority = 40, Tooltip = "GPU pass times, transient memory and resource lifetimes of the last frame, and the main thread's times")]
+    // CPU mode shows the main thread's times instead (FrameTimesView), Timeline what every thread did (FrameTimelineView).
+    [PanelTool("Frame", Icon = "Stats", Unique = true, Priority = 40, Tooltip = "GPU pass times, transient memory and resource lifetimes of the last frame, the main thread's times and what every thread did")]
     public sealed unsafe class FramePanel : Panel, IPanelTool, IPersistentPanel
     {
         private const float RowHeight = 22.0f;
@@ -72,6 +72,7 @@ namespace xgEditor.CoreCLR
 
         private readonly FrameSnapshot _snapshot = new();
         private readonly FrameTimesView _times = new();
+        private readonly FrameTimelineView _timeline = new();
         private readonly Dictionary<string, History> _history = new(StringComparer.Ordinal);
         private readonly HashSet<string> _folded = new(StringComparer.Ordinal);
         private readonly List<Section> _sections = new();
@@ -132,6 +133,9 @@ namespace xgEditor.CoreCLR
         public bool GraphFeatures { get; set; }
         // The main thread's times instead of the passes.
         public bool CpuMode { get; set; }
+        // What every thread did instead of the passes.
+        public bool TimelineMode { get; set; }
+        private bool PassMode => !CpuMode && !TimelineMode;
         public FrameSnapshot Snapshot => _snapshot;
         public FramePass? SelectedPass => _selected is { } key ? _snapshot.Passes.FirstOrDefault(p => KeyOf(p) == key) : null;
 
@@ -141,6 +145,8 @@ namespace xgEditor.CoreCLR
             ["graph"] = GraphMode,
             ["graphFeatures"] = GraphFeatures,
             ["cpu"] = CpuMode,
+            ["timeline"] = TimelineMode,
+            ["wholeFrame"] = _timeline.Whole,
             ["cpuFolded"] = LayoutState.Array(_times.Folded),
             ["detailWidth"] = MathF.Round(_detailWidth),
             ["resourcesHeight"] = MathF.Round(_resourcesHeight),
@@ -153,6 +159,8 @@ namespace xgEditor.CoreCLR
             GraphMode = state["graph"]?.GetValue<bool>() ?? false;
             GraphFeatures = state["graphFeatures"]?.GetValue<bool>() ?? false;
             CpuMode = state["cpu"]?.GetValue<bool>() ?? false;
+            TimelineMode = LayoutState.Flag(state, "timeline", false);
+            _timeline.SetWhole(LayoutState.Flag(state, "wholeFrame", false));
             _times.Folded.Clear();
             foreach (string stage in LayoutState.Texts(state, "cpuFolded"))
                 _times.Folded.Add(stage);
@@ -268,6 +276,11 @@ namespace xgEditor.CoreCLR
                 _times.Draw(Live);
                 return;
             }
+            if (TimelineMode)
+            {
+                _timeline.Draw(Live);
+                return;
+            }
             Vector2 avail = Gui.AvailableSize;
             if (_snapshot.Frame == 0)
             {
@@ -313,7 +326,7 @@ namespace xgEditor.CoreCLR
             Painter draw = canvas.Draw;
             draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, width, HeaderHeight), Style.Color(StyleColor.ToolbarBg));
             float liveWidth = Gui.MeasureText("Paused").x + 44.0f;
-            bool labels = 4.0f * 78.0f + 3.0f * 64.0f + liveWidth + 40.0f <= width;
+            bool labels = 4.0f * 78.0f + 3.0f * 64.0f + 84.0f + liveWidth + 40.0f <= width;
             float cell = labels ? 78.0f : 32.0f;
             float y = (HeaderHeight - RowHeight) * 0.5f;
             draw.RectFilled(Rect.FromXYWH(5.0f, y - 1.0f, cell * _filters.Length + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
@@ -322,23 +335,27 @@ namespace xgEditor.CoreCLR
                 var (filter, icon, label, tooltip) = _filters[i];
                 bool on = Filter == filter;
                 if (ToggleButton.Draw(draw, "##filter_" + label, Rect.FromXYWH(6.0f + i * cell, y, cell, RowHeight), icon, null, labels ? label : null, null,
-                    labels ? tooltip : label + ": " + tooltip, on, !CpuMode, ToggleDot.Radio).Clicked() && !on)
+                    labels ? tooltip : label + ": " + tooltip, on, PassMode, ToggleDot.Radio).Clicked() && !on)
                     Filter = filter;
             }
             float x = 6.0f + cell * _filters.Length + 10.0f;
             float modeCell = labels ? 64.0f : 30.0f;
-            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 3.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
+            float timelineCell = labels ? 84.0f : 30.0f;
+            draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, modeCell * 3.0f + timelineCell + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
             if (ToggleButton.Draw(draw, "##frame_list", Rect.FromXYWH(x, y, modeCell, RowHeight), Icon.Sort, null, labels ? "List" : null, null,
-                "The passes as a list, in execution order", !GraphMode && !CpuMode, true, ToggleDot.Radio).Clicked())
-                GraphMode = CpuMode = false;
+                "The passes as a list, in execution order", !GraphMode && PassMode, true, ToggleDot.Radio).Clicked())
+                GraphMode = CpuMode = TimelineMode = false;
             if (ToggleButton.Draw(draw, "##frame_graph", Rect.FromXYWH(x + modeCell, y, modeCell, RowHeight), Icon.Branch, null, labels ? "Graph" : null, null,
-                "The passes as a graph: an edge from the pass that wrote a resource to each pass that reads it", GraphMode && !CpuMode, true, ToggleDot.Radio).Clicked())
-                (GraphMode, CpuMode) = (true, false);
+                "The passes as a graph: an edge from the pass that wrote a resource to each pass that reads it", GraphMode && PassMode, true, ToggleDot.Radio).Clicked())
+                (GraphMode, CpuMode, TimelineMode) = (true, false, false);
             if (ToggleButton.Draw(draw, "##frame_cpu", Rect.FromXYWH(x + modeCell * 2.0f, y, modeCell, RowHeight), Icon.Clock, null, labels ? "CPU" : null, null,
                 "How long each engine system, component type and data update takes on the main thread", CpuMode, true, ToggleDot.Radio).Clicked())
-                CpuMode = true;
-            x += modeCell * 3.0f + 10.0f;
-            if (GraphMode && !CpuMode)
+                (CpuMode, TimelineMode) = (true, false);
+            if (ToggleButton.Draw(draw, "##frame_timeline", Rect.FromXYWH(x + modeCell * 3.0f, y, timelineCell, RowHeight), Icon.Stats, null, labels ? "Timeline" : null, null,
+                "What the main thread and every worker did in the last frame, a bar per function", TimelineMode, true, ToggleDot.Radio).Clicked())
+                (CpuMode, TimelineMode) = (false, true);
+            x += modeCell * 3.0f + timelineCell + 10.0f;
+            if (GraphMode && PassMode)
             {
                 float byWidth = labels ? 74.0f : 30.0f;
                 draw.RectFilled(Rect.FromXYWH(x - 1.0f, y - 1.0f, byWidth * 2.0f + 2.0f, RowHeight + 2.0f), Style.Color(StyleColor.SegmentBg), 3.0f);
@@ -350,7 +367,7 @@ namespace xgEditor.CoreCLR
                     GraphFeatures = true;
                 x += byWidth * 2.0f + 10.0f;
             }
-            if (!CpuMode && x + RowHeight + 4.0f < width - liveWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
+            if (PassMode && x + RowHeight + 4.0f < width - liveWidth - 10.0f && ToggleButton.Draw(draw, "##graph_export", Rect.FromXYWH(x, y, RowHeight + 4.0f, RowHeight), Icon.Save, null,
                 null, null, "Export the graph shown (or the passes listed) as a Graphviz .dot file in the project's Library/Debug folder", false, _snapshot.Frame != 0,
                 ToggleDot.None).Clicked())
                 ExportGraphviz();
@@ -1628,7 +1645,7 @@ namespace xgEditor.CoreCLR
         // and details at their smallest), selects, inspects (probe at the centre) and shows the graph at 150 (hover: that
         // node or edge, by label parts, shows as hovered), logs (and exports) at 200, pauses at 210, opens the Pipeline
         // Editor for the selected pass at 220 and logs the resource viewer at 280. cpu opens the panel on the main thread's
-        // times; times=<from>-<to> measures those frames and logs each step's mean, with the panel or (without open) alone.
+        // times, timeline[:whole] on the timeline, which it logs at 200 and 400; times=<from>-<to> measures those frames and logs each step's mean, with the panel or (without open) alone.
         // Opens the panel on the pipeline graph (one node per feature) of the views filter keeps.
         public static FramePanel ShowPipelineGraph(ViewFilter filter)
         {
@@ -1636,7 +1653,7 @@ namespace xgEditor.CoreCLR
             panel.Focus();
             panel.Filter = filter;
             panel.GraphMode = true;
-            panel.CpuMode = false;
+            panel.CpuMode = panel.TimelineMode = false;
             panel.GraphFeatures = true;
             panel.Live = true;
             return panel;
@@ -1659,6 +1676,8 @@ namespace xgEditor.CoreCLR
                 panel = Open<FramePanel>();
                 panel.Focus();
                 panel.CpuMode = options.Contains("cpu");
+                panel.TimelineMode = options.Contains("timeline");
+                panel._timeline.SetWhole(options.Contains("whole"));
                 if (Option("view") is { } view && Enum.TryParse(view, true, out ViewFilter filter))
                     panel.Filter = filter;
                 if (options.Contains("big"))
@@ -1671,6 +1690,8 @@ namespace xgEditor.CoreCLR
             }
             if (panel is null || _testFrame < 0)
                 return;
+            if (panel.TimelineMode && frame is 200 or 400)
+                Debug.Log($"[Debug] Frame timeline: {panel._timeline.Summary}");
             if (frame == 150 && Option("select") is { } select)
                 panel.Select(panel._sections.SelectMany(s => s.Passes).Select(i => panel._snapshot.Passes[i])
                     .FirstOrDefault(p => p.Name.Contains(select, StringComparison.OrdinalIgnoreCase)));

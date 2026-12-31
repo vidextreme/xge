@@ -111,7 +111,7 @@ namespace xgEditor.CoreCLR
             using (var row = Gui.Canvas("##scene_graph_buttons", new Vector2(width, 24.0f)))
             {
                 if (ToggleButton.Draw(row.Draw, "##open", Rect.FromXYWH(1.0f, 0.0f, half - 2.0f, 22.0f), Icon.Graph, null, "Open", null, "Show it in the Dispatch Graph panel", false, shown.Length > 0, ToggleDot.None).Clicked())
-                    DispatchGraphPanel.OpenGuid(shown);
+                    DispatchGraphPanel.OpenGuid(shown, scene == SceneManager.Active && graph.Length > 0);
                 if (ToggleButton.Draw(row.Draw, "##new", Rect.FromXYWH(half + 1.0f, 0.0f, half - 2.0f, 22.0f), Icon.Plus, null, "New...", null, "Make a graph and use it in this scene", false, !readOnly, ToggleDot.None).Clicked())
                     AssetCreate.DispatchGraphFor(DispatchGraphPanel.FolderFor(scene), scene.Name, path => DispatchGraphPanel.UseNew(scene, path));
             }

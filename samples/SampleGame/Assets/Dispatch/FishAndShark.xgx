@@ -4,6 +4,13 @@
     "guid": "96f1ad3b70e54c28b24ed58c1f6e0793",
     "tags": [
       "dispatch"
+    ],
+    "items": [
+      {
+        "kind": "dispatchgraph",
+        "path": "",
+        "guid": "205b6ddcf62e4474b2ac605a9f4ddaba"
+      }
     ]
   },
   "BeforePhysics": [

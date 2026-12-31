@@ -24,7 +24,7 @@ A graph is an asset (`.xgx`). The project has a **default** one, and [a scene ca
 ## Quick start
 
 1. Open **Dispatch Graph** from the Window menu. Choose **New...** and give the graph a name.
-2. Turn on **Project Default** under Used By.
+2. Choose it as **Default Graph** in Project Settings > Dispatch, for every scene, or as **Dispatch Graph** in one scene's settings.
 3. **Add Group**, name it `Gameplay`. Add another one, `AI`.
 4. Drag a link from `Gameplay` to `AI`: AI now runs after Gameplay.
 5. Name the groups in a script:
@@ -70,7 +70,7 @@ A group belongs to one flow, and links stay inside a flow. A link means **all of
 
 ## One graph per scene
 
-A crowd scene needs other groups than a menu. Give it its own graph: select the scene in the Hierarchy and set **Dispatch Graph** in the Inspector, or open the graph and turn on **Use in Scene**.
+A crowd scene needs other groups than a menu. Give it its own graph: select the scene in the Hierarchy and set **Dispatch Graph** in the Inspector.
 
 | Rule | |
 | --- | --- |
@@ -198,19 +198,21 @@ The errors and warnings name the function and the group. The build warnings look
 
 ## The panel
 
-The panel shows the graph you opened, by a double click in the Navigator for example, or else the one in use. The header says which one it is, and in green who uses it now.
+The panel shows the active scene's graph, or one you open yourself, by a double click in the Navigator for example. The header says which one it is, and in green who uses it now.
 
 | Tool | Does |
 | --- | --- |
 | Save, Revert | Writes the `.xgx` file. Edits of the graph in use apply to the running editor at once, also before saving |
 | New..., Open... | Makes a graph, or shows another one of the project |
-| Use in Scene, Project Default | Gives the open graph to the active scene, or to every scene without its own. Click again to take it away. The default is saved in `ProjectSettings/Dispatch.json` |
+| Follow Active Scene | Shows the graph of the active scene and changes with it. A scene without its own graph changes nothing. Opening a graph turns it off |
 | Add Group, Rename, Remove | Edit the groups of this graph |
 | Arrange | Lays the graph out by its links |
 | Timings | Shows how long each group and function takes, in play mode |
 | Race Check | Looks for functions of Parallel groups that disturb each other, in play mode |
 
-Timings, the Frame Timeline and Race Check are about the graph in use, so they are off while you look at another one.
+When the panel changes to another graph and this one has unsaved changes, it asks: Save, Discard or Cancel. Cancel stays with this graph.
+
+Timings and Race Check are about the graph in use, so they are off while you look at another one.
 
 Select a group to see its settings (Enabled, Parallel, the flow), its functions, its links, and code to copy in C# and C++. Moving a group to the other flow removes its links. Every edit can be [undone](xge-undo.md).
 
@@ -218,16 +220,27 @@ Select a group to see its settings (Enabled, Parallel, the flow), its functions,
 
 **Missing Groups** lists functions that name a group this graph doesn't have. The card says [what happens to them](#when-the-group-doesnt-exist) and has a button that adds the group. Groups that another graph of the project has are only named, unless a function that wants one is running now.
 
-### Frame Timeline
+### Flow Preview
 
-Open the card at the bottom to see one frame: a row per thread and a bar per function. **This frame** is the measured time, **One after another** is what the same work takes on one thread.
+The card at the bottom plays the order of the graph you see, also while no game runs and before you save. Every group takes one step, and groups that can run at the same time are below each other. The running group and the link to it are yellow, what has run is green.
 
 | Button | Does |
 | --- | --- |
-| Live | Follows the running game |
-| Play Frame | Holds the last frame and plays it slowly. The groups light up in the graph as they run |
-| Next Step, Back to the Start | Move through the held frame |
-| Whole Frame | Also shows the parts before and after your groups, such as the modules and Render |
+| Play | Walks through the graph from Frame Start to Render |
+| Next Step | Goes to what runs next |
+| Back to the Start | Ends the preview |
+
+It knows no times. How long everything really takes is in the Frame panel.
+
+### Frame Timeline
+
+Open Window > General > **Frame** and choose **Timeline** to see the last frame as it ran: a row per thread and a bar per function, in the colour of its group. **This frame** is the measured time, **One after another** is what the same work takes on one thread.
+
+![The Timeline of Pigeon Square](images/frame-panel-timeline.png)
+
+- **Live** shows a newly measured frame about every 0.4 seconds. No two frames take the same time, so the bars move a little. Turn it off to hold a frame.
+- **Whole Frame** also shows the parts before and after your groups, such as the modules and Render.
+- Click a bar to mark every run of that function.
 
 ### Race Check
 
@@ -285,9 +298,9 @@ Every graph is built into the game, with the project's default and each scene's 
 
 ![Pigeon Square](images/sample-pigeon-square.png)
 
-[SampleGame](xge-samplegame.md) has two scenes with a graph each: **PigeonSquare** (15,000 pigeons and a ball) and **FishAndShark** (9,000 fish and a shark). Thinking in a Parallel group takes a tenth of the time there. The [README of the sample](../samples/SampleGame/Assets/README.md#dispatch-graph) lists things to try: turn Parallel off, play one frame in slow motion, and make a mistake that Race Check finds.
+[SampleGame](xge-samplegame.md) has two scenes with a graph each: **PigeonSquare** (15,000 pigeons and a ball) and **FishAndShark** (9,000 fish and a shark). Thinking in a Parallel group takes a tenth of the time there. The [README of the sample](../samples/SampleGame/Assets/README.md#dispatch-graph) lists things to try: turn Parallel off, play the flow step by step, and make a mistake that Race Check finds.
 
-![The graph and the Frame Timeline of Pigeon Square](images/dispatch-pigeon-square.png)
+![The graph and the Flow Preview of Pigeon Square](images/dispatch-pigeon-square.png)
 
 ---
 

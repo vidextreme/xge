@@ -10,9 +10,9 @@ using xg.math;
 
 namespace xgEditor.CoreCLR
 {
-    // The Dispatch Graph panel (Center slot): the groups of one Dispatch Graph asset and their order. It shows the graph the
-    // user opened, else the one in use. Left: Tools, who uses the graph, the groups by flow and the groups that code names but
-    // the graph doesn't have. Middle: the graph, its order running down between the engine's own
+    // The Dispatch Graph panel (Center slot): the groups of one Dispatch Graph asset and their order. It shows the active
+    // scene's graph while Follow Active Scene is on, else the one the user opened. Left: Tools, the groups by flow and the
+    // groups that code names but the graph doesn't have. Middle: the graph, its order running down between the engine's own
     // stages. Right: the selected group, its functions and links.
     [PanelTool("Dispatch Graph", Icon = "Graph", Unique = true, Priority = 9, Tooltip = "Set the order the project's functions run in, and which may use worker threads")]
     public sealed partial class DispatchGraphPanel : Panel, IPanelTool, IPersistentPanel
@@ -47,8 +47,9 @@ namespace xgEditor.CoreCLR
 
         private readonly AssetPicker _openPicker = new() { AllowNone = false };
         private DispatchGraphDriver? _driver;
-        // The graph the user opened, by asset GUID; empty follows the one in use.
+        // The graph to show, by asset GUID.
         private string _opened = string.Empty;
+        private bool _follow = true;
         private string _shown = string.Empty;
         private readonly NodeGraph _graph;
         private readonly ContextMenuHost _menu = new("##dg_menu");
@@ -102,11 +103,11 @@ namespace xgEditor.CoreCLR
 
         public static void OpenGraph(string path) => OpenGuid(ProjectService.Assets?.GuidOf(path) ?? string.Empty);
 
-        public static void OpenGuid(string guid)
+        // Turns Follow Active Scene off, unless keepFollowing says the graph is the active scene's anyway.
+        public static void OpenGuid(string guid, bool keepFollowing = false)
         {
             DispatchGraphPanel panel = Open();
-            panel._opened = guid;
-            panel.Follow();
+            panel.Leave(guid, () => panel._follow &= keepFollowing);
         }
 
         // Where a new graph for the scene goes: next to the one it has, else the Navigator's folder.
@@ -123,7 +124,7 @@ namespace xgEditor.CoreCLR
             if (ProjectService.Assets?.GuidOf(path) is not { } guid)
                 return;
             SceneManager.EditSettings(scene, s => s.DispatchGraph = guid);
-            OpenGuid(guid);
+            OpenGuid(guid, scene == SceneManager.Active);
         }
 
         // The project ("Project Default"), the open scenes as they are now, and the other scenes and prefabs as saved.
@@ -143,14 +144,76 @@ namespace xgEditor.CoreCLR
             return users;
         }
 
-        // The graph to show now: the opened one, else the one in use, else the project's.
+        private static string SceneGraph => DispatchGraphDriver.Of(SceneManager.Active?.Settings.DispatchGraph)?.Guid ?? string.Empty;
+
+        // A scene without its own graph changes nothing.
+        private void FollowScene()
+        {
+            string guid = SceneGraph;
+            if (_follow && guid.Length > 0 && guid != _shown && ConfirmDialog.Current is null)
+                Leave(guid, null, () => _follow = false);
+        }
+
+        private void ToggleFollow()
+        {
+            string guid = SceneGraph;
+            if (_follow)
+                _follow = false;
+            else
+                Leave(guid.Length > 0 ? guid : _shown, () => _follow = true);
+        }
+
+        // Shows another graph. Asks first when the one shown has unsaved changes.
+        private void Leave(string guid, Action? left = null, Action? cancelled = null)
+        {
+            void Go()
+            {
+                left?.Invoke();
+                _opened = guid;
+                Follow();
+            }
+
+            if (guid == _shown || _driver is not { HasPendingChanges: true } driver)
+            {
+                Go();
+                return;
+            }
+            ConfirmDialog.Open(new ConfirmRequest
+            {
+                Title = "Unsaved Changes",
+                Message = $"Save the changes to {driver.Name}?",
+                Detail = $"Before {AssetBrowser.NameOf(guid)} is shown.",
+                YesLabel = "Save",
+                AltLabel = "Discard",
+                NoLabel = "Cancel",
+                Confirm = () =>
+                {
+                    if (driver.Save() is { } error)
+                    {
+                        Debug.LogWarning($"[DispatchGraph] Not saved: {error}");
+                        cancelled?.Invoke();
+                        return;
+                    }
+                    Go();
+                },
+                Alt = () =>
+                {
+                    driver.Revert();
+                    Go();
+                },
+                Refuse = cancelled,
+            });
+        }
+
+        // The opened graph, else the one in use, else the project's; the panel then stays with it.
         private void Follow()
         {
             _driver = DispatchGraphDriver.Of(_opened) ?? DispatchGraphDriver.Of(DispatchGraphs.InUse) ?? DispatchGraphDriver.Of(DispatchGraphs.Default);
-            string shown = _driver?.Guid ?? string.Empty;
+            string shown = _opened = _driver?.Guid ?? string.Empty;
             if (shown == _shown)
                 return;
             _shown = shown;
+            StopPreview();
             _graph.ClearSelection();
             _framed = false;
             DispatchFunctions.Refresh();
@@ -163,8 +226,8 @@ namespace xgEditor.CoreCLR
             ["rightWidth"] = RightWidth,
             ["timings"] = _timings,
             ["cpp"] = _cpp,
-            ["timeline"] = _timelineOpen,
-            ["wholeFrame"] = _timelineWhole,
+            ["preview"] = _previewOpen,
+            ["follow"] = _follow,
             ["selected"] = Selected?.Name ?? string.Empty,
         };
 
@@ -174,8 +237,8 @@ namespace xgEditor.CoreCLR
             RightWidth = LayoutState.Number(state, "rightWidth", RightWidth);
             _timings = LayoutState.Flag(state, "timings", _timings);
             _cpp = LayoutState.Flag(state, "cpp", _cpp);
-            _timelineOpen = LayoutState.Flag(state, "timeline", _timelineOpen);
-            _timelineWhole = LayoutState.Flag(state, "wholeFrame", _timelineWhole);
+            _previewOpen = LayoutState.Flag(state, "preview", _previewOpen);
+            _follow = LayoutState.Flag(state, "follow", _follow);
             _opened = LayoutState.Text(state, "graph") ?? string.Empty;
             Follow();
             if (LayoutState.Text(state, "selected") is { Length: > 0 } selected)
@@ -187,6 +250,7 @@ namespace xgEditor.CoreCLR
             Vector2 size = Gui.AvailableSize;
             if (size.x <= 1.0f || size.y <= 1.0f)
                 return;
+            FollowScene();
             Follow();
             _functions = DispatchFunctions.All(Draft);
             if (Timed)
@@ -206,8 +270,8 @@ namespace xgEditor.CoreCLR
                 After();
                 return;
             }
-            float timeline = TimelineNeeds(Gui.AvailableSize.y);
-            float bodyHeight = MathF.Max(Gui.AvailableSize.y - timeline - 4.0f, 120.0f);
+            float preview = PreviewNeeds(Gui.AvailableSize.y);
+            float bodyHeight = MathF.Max(Gui.AvailableSize.y - preview - 4.0f, 120.0f);
             using (var all = Gui.ScrollArea("##dg_body", new Vector2(0.0f, bodyHeight), ScrollAreaFlags.NoScrollbars))
                 if (all.IsOpen)
                     DrawBody(bodyHeight);
@@ -215,7 +279,7 @@ namespace xgEditor.CoreCLR
                 if (bottom.IsOpen)
                 {
                     Fill();
-                    DrawTimeline(timeline);
+                    DrawPreview(preview);
                 }
             _menu.OnGUI();
             _iconPicker.OnGUI();
@@ -236,7 +300,7 @@ namespace xgEditor.CoreCLR
                 return;
             Fill();
             using var card = Gui.Card("##dg_no_graph", "No Dispatch Graph", Icon.Graph, null, AccentIcon);
-            Wrapped("This project has no Dispatch Graph in use, so every function runs in Default, one after another. Make one to put functions in groups, set their order and let them use worker threads.");
+            Wrapped("This project has no Dispatch Graph in use, so every function runs in Default, one after another. Make one to put functions in groups, set their order and let them use worker threads. Then choose it in a scene's settings, or for the whole project in Project Settings > Dispatch.");
             using var canvas = Gui.Canvas("##dg_no_graph_buttons", new Vector2(MathF.Max(Gui.AvailableSize.x, 240.0f), ToolRow + 2.0f));
             DrawFileButtons(canvas.Draw, Rect.FromXYWH(1.0f, 0.0f, 110.0f, ToolRow), Rect.FromXYWH(113.0f, 0.0f, 110.0f, ToolRow));
         }
@@ -265,8 +329,6 @@ namespace xgEditor.CoreCLR
                     {
                         Fill();
                         DrawTools();
-                        Gui.Space(2.0f);
-                        DrawUsers();
                         Gui.Space(2.0f);
                         DrawRaces();
                         DrawGroups();
@@ -354,7 +416,7 @@ namespace xgEditor.CoreCLR
             _ => parallel && !function.Static ? "Workers" : "Main",
         };
 
-        private static Color32 TileOf(DispatchProjectGroup group)
+        internal static Color32 TileOf(DispatchProjectGroup group)
         {
             if (group.IsDefault)
                 return DefaultTile;
@@ -583,50 +645,6 @@ namespace xgEditor.CoreCLR
 
         private static string OtherInUse() => DispatchGraphs.InUse is { Length: > 0 } guid ? $"{AssetBrowser.NameOf(guid)} is in use ({DispatchGraphs.InUseBy})" : "No graph is in use: every function runs in Default";
 
-        // Timings, the timeline and Race Check are about the graph the game runs with.
-        private void DrawOpenInUse()
-        {
-            Wrapped($"{OtherInUse()}. Times are measured for the graph in use.");
-            string guid = DispatchGraphs.InUse;
-            if (DispatchGraphDriver.Of(guid) is { } used && WideButton("##dg_open_used", Icon.Graph, $"Open {used.Name}", "Show the graph in use"))
-                _after = () => OpenGuid(guid);
-        }
-
-        private void DrawUsers()
-        {
-            using var card = Gui.Card("##dg_users", "Used By", Icon.Link, null, AccentIcon);
-            string guid = _shown;
-            IReadOnlyList<string> users = UsersOf(guid);
-            if (users.Count == 0)
-                Wrapped("Nothing yet.");
-            foreach (string user in users.Take(6))
-                Gui.Label(user);
-            if (users.Count > 6)
-                Gui.Label($"and {users.Count - 6} more");
-            float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
-            float step = ToolRow + 2.0f;
-            using var canvas = Gui.Canvas("##dg_use", new Vector2(width, step * 2.0f));
-            EditorScene? scene = SceneManager.Active;
-            bool assigned = scene?.Settings.DispatchGraph == guid;
-            bool editable = scene is { Locked: false } && !PlayMode.IsActive;
-            if (ToggleButton.Draw(canvas.Draw, "##scene", Rect.FromXYWH(1.0f, 0.0f, width - 2.0f, ToolRow), Icon.Scene, null, "Use in Scene", null,
-                scene is null ? "Open a scene first" : !editable ? "The scene can't be changed now" : assigned ? $"Take it out of {scene.Name}; the project's graph is used there again" : $"Use it while {scene.Name} is in use, instead of the project's graph",
-                assigned, editable, ToggleDot.Check).Clicked())
-                _after = () => UseInScene(scene!, assigned ? string.Empty : guid);
-            bool standard = DispatchGraphs.Default == guid;
-            if (ToggleButton.Draw(canvas.Draw, "##default", Rect.FromXYWH(1.0f, step, width - 2.0f, ToolRow), Icon.Star, null, "Project Default", null,
-                standard ? "The scenes without a graph use it. Click to have no default" : "Use it for every scene without a graph of its own",
-                standard, true, ToggleDot.Check).Clicked())
-                _after = () => DispatchGraphs.SetDefault(standard ? string.Empty : guid);
-        }
-
-        // The panel keeps showing this graph, whichever is in use after it.
-        private void UseInScene(EditorScene scene, string guid)
-        {
-            _opened = _shown;
-            SceneManager.EditSettings(scene, s => s.DispatchGraph = guid);
-        }
-
         private void DrawTools()
         {
             using var card = Gui.Card("##dg_tools", "Tools", Icon.Settings, null, Style.Color(StyleColor.Icon));
@@ -638,7 +656,7 @@ namespace xgEditor.CoreCLR
             float width = MathF.Max(Gui.AvailableSize.x, 120.0f);
             float half = width * 0.5f;
             float step = ToolRow + 2.0f;
-            using var canvas = Gui.Canvas("##dg_tool_buttons", new Vector2(width, step * 6.0f));
+            using var canvas = Gui.Canvas("##dg_tool_buttons", new Vector2(width, step * 7.0f));
             Painter draw = canvas.Draw;
             Rect Left(int row) => Rect.FromXYWH(1.0f, step * row, half - 2.0f, ToolRow);
             Rect Right(int row) => Rect.FromXYWH(half + 1.0f, step * row, half - 2.0f, ToolRow);
@@ -656,11 +674,14 @@ namespace xgEditor.CoreCLR
                 PromptRename(group!.Name);
             if (ToggleButton.Draw(draw, "##remove", Right(3), Icon.Trash, null, "Remove", null, own ? "Remove the group from this graph (Delete)" : locked, false, own, ToggleDot.None).Clicked())
                 ConfirmRemove(group!.Name);
-            if (ToggleButton.Draw(draw, "##timings", Rect.FromXYWH(1.0f, step * 4.0f, width - 2.0f, ToolRow), Icon.Clock, null, "Timings", null,
+            if (ToggleButton.Draw(draw, "##follow", Rect.FromXYWH(1.0f, step * 4.0f, width - 2.0f, ToolRow), Icon.Scene, null, "Follow Active Scene", null,
+                "Show the graph of the active scene, and change with it. A scene without its own graph changes nothing. Opening a graph turns this off", _follow, true, ToggleDot.Check).Clicked())
+                _after = ToggleFollow;
+            if (ToggleButton.Draw(draw, "##timings", Rect.FromXYWH(1.0f, step * 5.0f, width - 2.0f, ToolRow), Icon.Clock, null, "Timings", null,
                 used ? "Measure how long each group and function takes" : "Only for the graph in use", Timed, used, ToggleDot.Check).Clicked())
                 _timings = !_timings;
             bool races = DispatchGraph.RaceCheck;
-            if (ToggleButton.Draw(draw, "##races", Rect.FromXYWH(1.0f, step * 5.0f, width - 2.0f, ToolRow), Icon.Search, null, "Race Check", null,
+            if (ToggleButton.Draw(draw, "##races", Rect.FromXYWH(1.0f, step * 6.0f, width - 2.0f, ToolRow), Icon.Search, null, "Race Check", null,
                 used ? "Debug option: while the game plays, run the functions of Parallel groups in other orders and report what depends on it. Slow. Not saved" : "Only for the graph in use", races && used, used, ToggleDot.Check).Clicked())
                 DispatchGraph.RaceCheck = !races;
         }

@@ -611,6 +611,7 @@ PSInput VSMain(VSInput input)
 ### Checking it
 
 - **Frame panel, CPU:** the third mode next to List and Graph shows how long each stage, engine system, component type and data update takes on the main thread. Nothing is measured while it is closed. Render includes the wait for the display.
+- **Frame panel, Timeline:** the last frame as it ran, a row per thread and a bar per function. See [Frame Timeline](xge-dispatch-graph.md#frame-timeline).
 - **Frame panel:** the **Draw calls** tile shows the draw calls of every view against the meshes they drew. Instancing works when the second number is much larger than the first.
 - **Frame panel:** the **Culled** tile shows how many meshes weren't drawn, and whether the GPU or the CPU culled them. Its tooltip splits them into off screen and hidden behind others. Counts from the GPU arrive a few frames late.
 - **`XG_RENDER_STATS=1`:** every 120 frames each view logs `N draws, M culled (H hidden behind others), C draw calls for I meshes, L lists culled on the GPU`.
