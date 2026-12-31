@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 68;
+    inline constexpr uint32_t ApiVersion = 69;
 
     struct Context;
     struct PanelEntry;
@@ -454,6 +454,14 @@ namespace xg::imui
     };
     XG_ENABLE_FLAGS(PanelPlacementFlags)
 
+    // A dragged item over a tab (ApiVersion 69): Opens is said once, after the mouse rested on the tab.
+    enum class DragHover : int32_t
+    {
+        None = 0,
+        Resting,
+        Opens,
+    };
+
     // The vertical tabs of a panel folded by Auto Hide are drawn in its strip (ApiVersion 67). StripTabsDesc is the height they
     // need with names, as icons and as icons closer together. StripTabsInfo says which of the three to draw (Level 0 to 2), on
     // which side the strip is, and where the tabs go in the panel's draw space.
@@ -593,6 +601,11 @@ namespace xg
     // or pulse shows its end state at once. Every new animation must ask it.
     XG_MODULE_EXPORT void XG_ImUISetAnimations(bool enabled);
     XG_MODULE_EXPORT bool XG_ImUIAreAnimationsEnabled();
+    // Whether an item is being dragged that other panels may take (ApiVersion 69); set it every frame. Meanwhile resting on a
+    // panel's tab opens the panel, an opened auto-hide panel folds once the mouse leaves it, overlays take no mouse
+    // input and tooltips stay away. IsItemDragOverTab: the item is over a tab that opens this way.
+    XG_MODULE_EXPORT void XG_ImUISetItemDrag(bool dragging);
+    XG_MODULE_EXPORT bool XG_ImUIIsItemDragOverTab();
     // Whether icons drawn in the plain StyleColor::Icon take their own colour (ApiVersion 58; default true).
     XG_MODULE_EXPORT void XG_ImUISetIconTints(bool enabled);
 
@@ -657,6 +670,11 @@ namespace xg
     // Invisible interactive rectangle in the current draw space (Hovered, Clicked, DoubleClicked, RightClicked). RightClicked
     // fires when the right button is released over the item, so a context menu opened then stays open.
     XG_MODULE_EXPORT imui::Result XG_ImUIHitArea(imui::Context* ctx, const char* id, const Rect* rect);
+    // For tabs drawn in the current draw space: how long a dragged item is over one (XG_ImUISetItemDrag, ApiVersion 69).
+    XG_MODULE_EXPORT imui::DragHover XG_ImUIDragOverTab(imui::Context* ctx, const char* id, const Rect* rect);
+    // Whether the mouse is over the visible part of a rect and no other panel covers it, also while an item is held
+    // (ApiVersion 69). Drop targets ask it.
+    XG_MODULE_EXPORT bool XG_ImUIIsMouseOver(imui::Context* ctx, const Rect* rect);
     // A hit area that moves the window it is in while dragged, like a title bar (ApiVersion 33; PanelFlags::Palette).
     XG_MODULE_EXPORT imui::Result XG_ImUIWindowDragArea(imui::Context* ctx, const char* id, const Rect* rect);
     // Tooltip shown while the previous item is hovered.

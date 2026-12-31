@@ -38,11 +38,12 @@ namespace xgEditor.CoreCLR
                 return false;
             }
             if (DragPayload.Asset is not { } asset || AssetPlacement.KindOf(asset.Path) == AssetDropKind.None
-                || (DragPayload.TestTarget is { } test && test != "scene"))
+                || (DragPayload.TestTarget is { } target && target != "scene"))
                 return false;
-            Vector2 mouse = AssetDropTest.ScenePoint(context.ViewRect) ?? Gui.MousePosition;
+            Vector2? test = AssetDropTest.ScenePoint(context.ViewRect);
+            Vector2 mouse = test ?? Gui.MousePosition;
             Rect rect = context.ViewRect;
-            bool inside = mouse.x >= rect.min.x && mouse.x < rect.max.x && mouse.y >= rect.min.y && mouse.y < rect.max.y;
+            bool inside = (test is not null || Gui.IsMouseOver(rect)) && mouse.x >= rect.min.x && mouse.x < rect.max.x && mouse.y >= rect.min.y && mouse.y < rect.max.y;
             if (!inside)
             {
                 if (_owner == panel)

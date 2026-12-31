@@ -54,7 +54,8 @@ namespace xg.imui
 
     // The vertical icon tab strip of the Inspector, the Archetype Editor and the Model Editor: tabs rounded on the side
     // away from the content (TabStrip.DrawShape), the selected one joined to the content with an accent band, tooltips,
-    // optional dividers and an optional trailing action tab (Add Component) that never stays selected.
+    // optional dividers and an optional trailing action tab (Add Component) that never stays selected. Resting on a tab with a
+    // dragged item (ImUI.SetItemDrag) selects it.
     public static class SideTabs
     {
         public const float StripSize = 30.0f;
@@ -88,14 +89,14 @@ namespace xg.imui
                     bool compact = strip.Level == StripTabsLevel.Compact;
                     int before = selected;
                     SideTabsResult folded = DrawTabs(id, strip.Draw, strip.Bounds, strip.OnRight ? TabEdge.Left : TabEdge.Right, tabs, ref selected, trailing, dropLine,
-                        compact ? CompactTabSize : TabSize, compact ? 0.0f : TabGap, out bool clicked);
-                    if (clicked || folded.RightClicked >= 0 || folded.TrailingClicked)
+                        compact ? CompactTabSize : TabSize, compact ? 0.0f : TabGap, true, out bool clicked, out bool dragOpened);
+                    if (clicked || dragOpened || folded.RightClicked >= 0 || folded.TrailingClicked)
                         strip.Clicked(clicked && selected == before);
                     return folded;
                 }
             }
             using var canvas = Gui.Canvas(id, new Vector2(StripSize, height));
-            return DrawTabs(id, canvas.Draw, canvas.Bounds, edge, tabs, ref selected, trailing, dropLine, TabSize, TabGap, out _);
+            return DrawTabs(id, canvas.Draw, canvas.Bounds, edge, tabs, ref selected, trailing, dropLine, TabSize, TabGap, false, out _, out _);
         }
 
         private static float LengthOf(IReadOnlyList<SideTab> tabs, SideTab? trailing, float tabSize, float gap)
@@ -108,9 +109,10 @@ namespace xg.imui
         }
 
         private static SideTabsResult DrawTabs(string id, Painter draw, Rect bounds, TabEdge edge, IReadOnlyList<SideTab> tabs, ref int selected, SideTab? trailing,
-            int dropLine, float tabSize, float gap, out bool clicked)
+            int dropLine, float tabSize, float gap, bool folded, out bool clicked, out bool dragOpened)
         {
             clicked = false;
+            dragOpened = false;
             float width = bounds.Width;
             SideTabsResult result = new() { RightClicked = -1, DragStarted = -1, HoverSlot = -1 };
             Vector2 mouse = Gui.MousePosition;
@@ -141,9 +143,18 @@ namespace xg.imui
                 if (dropLine == i)
                     DrawDropLine(draw, width, y - gap * 0.5f - 1.0f);
                 Result hit;
+                DragHover drag;
                 using (Gui.Id(i))
+                {
                     hit = Gui.HitArea("##tab", rect);
-                Gui.Tooltip(tab.Tooltip);
+                    Gui.Tooltip(tab.Tooltip);
+                    drag = tab.Enabled && (folded || i != selected) ? Gui.DragOverTab("##tab_drag", rect) : DragHover.None;
+                }
+                if (drag == DragHover.Opens)
+                {
+                    selected = i;
+                    dragOpened = true;
+                }
                 if (tab.Enabled && tab.Draggable)
                 {
                     if (hit.Clicked())
@@ -173,7 +184,7 @@ namespace xg.imui
                 }
                 if ((hit & Result.RightClicked) != 0)
                     result.RightClicked = i;
-                TabStrip.DrawShape(draw, rect, edge, i == selected, tab.Enabled && hit.Hovered());
+                TabStrip.DrawShape(draw, rect, edge, i == selected, tab.Enabled && (hit.Hovered() || drag != DragHover.None));
                 Vector2 center = new(iconX, y + tabSize * 0.5f);
                 if (tab.DrawIcon is not null)
                     tab.DrawIcon(draw, center);

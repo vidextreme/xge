@@ -105,6 +105,17 @@ namespace xg.imui
                 Native.SetAnimations(enabled ? (byte)1 : (byte)0);
         }
 
+        // Whether an item is being dragged that other panels may take; set it every frame. Meanwhile resting on a tab opens it
+        // and an opened auto-hide panel folds once the mouse leaves it.
+        public static void SetItemDrag(bool dragging)
+        {
+            if (EnsureCompatible())
+                Native.SetItemDrag(dragging ? (byte)1 : (byte)0);
+        }
+
+        // The dragged item is over a tab that opens when the mouse rests on it.
+        public static bool IsItemDragOverTab => EnsureCompatible() && Native.IsItemDragOverTab() != 0;
+
         // Draws a renderer texture over everything in the main window this frame, without taking input. rect is relative to
         // the main window (PanelPlace); an outline with a zero alpha isn't drawn. Call it inside a GUI callback.
         public static unsafe void DrawOverlay(ulong textureId, Rect rect, Vector2 uv0, Vector2 uv1, Color32 outline) =>

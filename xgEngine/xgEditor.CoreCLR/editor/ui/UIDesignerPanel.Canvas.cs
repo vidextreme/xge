@@ -547,7 +547,7 @@ namespace xgEditor.CoreCLR
         private void HandleDrop(CanvasInput input, Vector2 at)
         {
             Vector2 mouse = input.MousePosition;
-            if (mouse.x < 0.0f || mouse.y < 0.0f || mouse.x > _size.x || mouse.y > _size.y)
+            if (mouse.x < 0.0f || mouse.y < 0.0f || mouse.x > _size.x || mouse.y > _size.y || !Gui.IsMouseOverArea)
                 return;
             _place = PlaceAt(at, Dragged().ToList());
             if (_place is not { } place)

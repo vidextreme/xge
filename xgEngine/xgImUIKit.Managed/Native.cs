@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 68;
+        public const uint ApiVersion = 69;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -119,6 +119,12 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIAreAnimationsEnabled")]
         public static partial byte AreAnimationsEnabled();
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetItemDrag")]
+        public static partial void SetItemDrag(byte dragging);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsItemDragOverTab")]
+        public static partial byte IsItemDragOverTab();
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginStripTabs")]
         public static partial StripTabsPlace BeginStripTabs(nint ctx, StripTabsDesc* desc, StripTabsInfo* info);
@@ -226,6 +232,12 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIHitArea")]
         public static partial Result HitArea(nint ctx, byte* id, Rect* rect);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIDragOverTab")]
+        public static partial DragHover DragOverTab(nint ctx, byte* id, Rect* rect);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsMouseOver")]
+        public static partial byte IsMouseOver(nint ctx, Rect* rect);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIWindowDragArea")]
         public static partial Result WindowDragArea(nint ctx, byte* id, Rect* rect);

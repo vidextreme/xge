@@ -920,6 +920,36 @@ namespace
     bool _openedFocus = false;
     float _openedTime = 0.0f;
 
+    // Items dragged between panels (XG_ImUISetItemDrag): resting on a tab opens it, and an opened auto-hide panel folds once
+    // the mouse leaves it.
+    constexpr float DragOpenDelay = 0.4f;
+    constexpr float DragFoldDelay = 0.15f;
+    bool _itemDrag = false;
+    ImGuiID _dragTab = 0;
+    int _dragTabFrame = -10;
+    float _dragTabTime = 0.0f;
+    float _dragOutsideTime = 0.0f;
+
+    // Called every frame for the tab under a dragged item. Says Opens once, after the mouse rested on it.
+    imui::DragHover RestDrag(ImGuiID id)
+    {
+        const int frame = ImGui::GetFrameCount();
+        const bool resting = _dragTab == id && _dragTabFrame >= frame - 1;
+        const float before = resting ? _dragTabTime : 0.0f;
+        _dragTabTime = resting ? before + ImGui::GetIO().DeltaTime : 0.0f;
+        _dragTab = id;
+        _dragTabFrame = frame;
+        return before < DragOpenDelay && _dragTabTime >= DragOpenDelay ? imui::DragHover::Opens : imui::DragHover::Resting;
+    }
+
+    // The same for a tab in the current window.
+    imui::DragHover DragOverTab(ImGuiID id, const ImRect& rect)
+    {
+        if (!_itemDrag || !ImGui::IsMouseHoveringRect(rect.Min, rect.Max) || !ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            return imui::DragHover::None;
+        return RestDrag(id);
+    }
+
     bool IsOpenedFolded(const PanelEntry* entry) { return entry && entry == _opened; }
     bool IsVerticalStrip(StripSide side) { return side == StripSide::Left || side == StripSide::Right; }
     PanelStrip& StripOf(StripSide side) { return _strips[static_cast<int>(side)]; }
@@ -1410,8 +1440,14 @@ namespace
         if (ImGui::ItemAdd(rect, id, nullptr, ImGuiItemFlags_NoNav))
             pressed = ImGui::ButtonBehavior(rect, id, &hovered, &held, ImGuiButtonFlags_PressedOnClick);
         ImGui::PopID();
-        if (hovered && !named && entry != _opened)
+        if (hovered && !named && entry != _opened && !_itemDrag)
             ImGui::SetTooltip("%s", PanelLabel(entry).c_str());
+        if (entry != _opened)
+        {
+            const imui::DragHover drag = DragOverTab(id, rect);
+            hovered = hovered || drag != imui::DragHover::None;
+            pressed = pressed || drag == imui::DragHover::Opens;
+        }
         return pressed;
     }
 
@@ -1568,6 +1604,21 @@ namespace
         if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
             return;
         if (!IsStripWindow(g.HoveredWindow) && !InOpenedPanel(g.HoveredWindow))
+            CloseFolded();
+    }
+
+    void FoldOnDragOut()
+    {
+        const ImGuiContext& g = *GImGui;
+        const FoldedGroup* group = _itemDrag && g.OpenPopupStack.Size == 0 ? FoldedGroupOf(_opened) : nullptr;
+        if (!group || InOpenedPanel(g.HoveredWindow)
+            || (g.HoveredWindow && g.HoveredWindow == ImGui::FindWindowByName(_stripNames[static_cast<int>(group->Side)])))
+        {
+            _dragOutsideTime = 0.0f;
+            return;
+        }
+        _dragOutsideTime += g.IO.DeltaTime;
+        if (_dragOutsideTime >= DragFoldDelay)
             CloseFolded();
     }
 
@@ -2168,6 +2219,27 @@ namespace
         return total > node->TabBar->BarRect.GetWidth() - static_cast<float>(TabBarButtonCount(node)) * TabButtonSlot();
     }
 
+    // A docked panel behind another tab opens after a dragged item rested on its tab. It takes the focus, or its dock node goes
+    // back to the tab of the focused panel.
+    void OpenTabOnDrag(PanelEntry* entry, const ImGuiWindow* window)
+    {
+        const ImGuiWindow* hovered = GImGui->HoveredWindow;
+        ImGuiDockNode* node = window->DockNode;
+        if (!_itemDrag || !window->DockIsActive || !node || !node->IsVisible || !node->HostWindow || !node->TabBar || node->VisibleWindow == window
+            || node->IsHiddenTabBar() || node->IsNoTabBar() || !hovered || hovered->RootWindow != node->HostWindow->RootWindow)
+            return;
+        const ImRect tab = window->DC.DockTabItemRect;
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        if (!tab.Contains(mouse) || !node->TabBar->BarRect.Contains(mouse))
+            return;
+        if (RestDrag(window->TabId) == imui::DragHover::Opens)
+            entry->FocusRequest = true;
+        ImDrawList* dl = node->HostWindow->DrawList;
+        dl->PushClipRect(node->TabBar->BarRect.Min, node->TabBar->BarRect.Max, false);
+        dl->AddRectFilled(tab.Min, tab.Max, imui::detail::WithAlpha(imui::detail::TextColor, 0.16f), GImGui->Style.TabRounding, ImDrawFlags_RoundCornersTop);
+        dl->PopClipRect();
+    }
+
     void IconTabTooltip(const PanelEntry* entry, const ImGuiWindow* window)
     {
         const ImGuiContext& g = *GImGui;
@@ -2489,6 +2561,7 @@ namespace
             imui::detail::DrawPanelTabIcon(static_cast<imui::detail::Icon>(entry->PanelIcon));
         if (iconTab)
             IconTabTooltip(entry, ImGui::GetCurrentWindow());
+        OpenTabOnDrag(entry, ImGui::GetCurrentWindow());
         if (entry->SelectTabFrames > 0)
         {
             const ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -2646,6 +2719,7 @@ namespace xg::imui::detail
         if (_stripsShown)
         {
             CloseFoldedOnClickOutside();
+            FoldOnDragOut();
             for (int side = 0; side < static_cast<int>(StripSide::Count); ++side)
                 DrawPanelStrip(static_cast<StripSide>(side));
         }
@@ -3175,6 +3249,16 @@ namespace xg
     XG_MODULE_EXPORT bool XG_ImUIAreAnimationsEnabled()
     {
         return _animations;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetItemDrag(bool dragging)
+    {
+        _itemDrag = dragging;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIIsItemDragOverTab()
+    {
+        return _itemDrag && GImGui && _dragTabFrame >= ImGui::GetFrameCount() - 1;
     }
 
     XG_MODULE_EXPORT void XG_ImUIResetLayout()
@@ -4824,6 +4908,23 @@ namespace xg
         return result;
     }
 
+    XG_MODULE_EXPORT imui::DragHover XG_ImUIDragOverTab(imui::Context* ctx, const char* id, const Rect* rect)
+    {
+        if (!ctx || !id || !rect || !_itemDrag)
+            return imui::DragHover::None;
+        const Rect r = interop::Load(rect);
+        return DragOverTab(ImGui::GetID(id), ImRect(ctx->ToScreen(r.min), ctx->ToScreen(r.max)));
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIIsMouseOver(imui::Context* ctx, const Rect* rect)
+    {
+        if (!ctx || !rect)
+            return false;
+        const Rect r = interop::Load(rect);
+        return ImGui::IsMouseHoveringRect(ctx->ToScreen(r.min), ctx->ToScreen(r.max))
+            && ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    }
+
     XG_MODULE_EXPORT imui::Result XG_ImUIWindowDragArea(imui::Context* ctx, const char* id, const Rect* rect)
     {
         if (!ctx || !rect)
@@ -4844,7 +4945,7 @@ namespace xg
 
     XG_MODULE_EXPORT void XG_ImUIItemTooltip(imui::Context* ctx, const char* text)
     {
-        if (ctx && text && *text)
+        if (ctx && text && *text && !_itemDrag)
             ImGui::SetItemTooltip("%s", text);
     }
 
@@ -5135,7 +5236,8 @@ namespace xg
         ImGui::Begin(name.c_str(), nullptr,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings
             | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse
-            | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_AlwaysAutoResize);
+            | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_AlwaysAutoResize
+            | (_itemDrag ? ImGuiWindowFlags_NoMouseInputs : ImGuiWindowFlags_None));
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(4);
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());

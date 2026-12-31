@@ -111,11 +111,11 @@ namespace xgEditor.CoreCLR
                         _picking = (slot.Id, i);
                         _popupAt = new Vector2(MathF.Max(rect.max.x - ActorPicker.Width, rect.min.x), rect.max.y + 2.0f);
                     }
-                    Vector2 mouse = Gui.MousePosition;
-                    if (DragPayload.Items is { } items && items.OfType<ActorID>().FirstOrDefault() is var dragged && dragged.Value != 0 && mouse.x >= rect.min.x && mouse.x <= rect.max.x && mouse.y >= rect.min.y && mouse.y <= rect.max.y)
+                    if (DragPayload.Items is { } items && items.OfType<ActorID>().FirstOrDefault() is var dragged && dragged.Value != 0 && Gui.IsMouseOver(rect))
                     {
                         bool valid = ActorPicker.Qualifies(dragged, type);
                         Gui.Draw.Rect(rect, valid ? new Color32(92, 200, 120, 255) : ChoreoGraphView.IssueColor, 3.0f);
+                        DragPayload.Hover(rect, valid ? $"Set {slot.Name}" : $"{ActorTree.GetName(dragged)} has no {ActorPicker.NameOf(type)}", valid);
                         if (DragPayload.IsDropping)
                         {
                             DragPayload.Take();

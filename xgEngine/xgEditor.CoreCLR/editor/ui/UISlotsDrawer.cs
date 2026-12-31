@@ -68,12 +68,11 @@ namespace xgEditor.CoreCLR
                 Rect rect = Gui.ItemRect;
                 Gui.Tooltip((slot.Description.Length > 0 ? slot.Description + "\n" : string.Empty)
                     + (bad ? "Nothing fills this slot. A script can still do it with SetSlot" : $"Pick an actor{(kind.Length > 0 ? $" with a {kind}" : string.Empty)}, or drag one here from the Hierarchy"));
-                Vector2 mouse = Gui.MousePosition;
-                if (DragPayload.Items is { } items && items.OfType<ActorID>().FirstOrDefault() is var dragged && dragged.Value != 0
-                    && mouse.x >= rect.min.x && mouse.x <= rect.max.x && mouse.y >= rect.min.y && mouse.y <= rect.max.y)
+                if (DragPayload.Items is { } items && items.OfType<ActorID>().FirstOrDefault() is var dragged && dragged.Value != 0 && Gui.IsMouseOver(rect))
                 {
                     bool valid = ActorPicker.Qualifies(dragged, type);
                     Gui.Draw.Rect(rect, valid ? new Color32(92, 200, 120, 255) : new Color32(230, 90, 80, 255), 3.0f);
+                    DragPayload.Hover(rect, valid ? $"Set {slot.Name}" : $"{ActorTree.GetName(dragged)} has no {ActorPicker.NameOf(type)}", valid);
                     if (DragPayload.IsDropping)
                     {
                         DragPayload.Take();

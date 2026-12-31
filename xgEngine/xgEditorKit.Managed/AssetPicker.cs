@@ -257,8 +257,7 @@ namespace xg.editor
             bool test = DragPayload.TestTarget == "field";
             if (DragPayload.TestTarget is not null && !test)
                 return null;
-            Vector2 mouse = Gui.MousePosition;
-            if (!test && !(mouse.x >= rect.min.x && mouse.x <= rect.max.x && mouse.y >= rect.min.y && mouse.y <= rect.max.y))
+            if (!test && !Gui.IsMouseOver(rect))
                 return null;
             AssetChoice? match = null;
             if (browser is not null)

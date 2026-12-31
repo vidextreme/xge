@@ -502,6 +502,20 @@ namespace xg.imui
                 return Native.HitArea(Context, p, &rect);
         }
 
+        // For tabs drawn in the current draw space: how long a dragged item is over one (ImUI.SetItemDrag).
+        public static DragHover DragOverTab(string id, Rect rect)
+        {
+            fixed (byte* p = Utf8.Encode(id.AsSpan()))
+                return Native.DragOverTab(Context, p, &rect);
+        }
+
+        // Whether the mouse is over the visible part of a rect and no other panel covers it, also while an item is held. Drop
+        // targets ask it.
+        public static bool IsMouseOver(Rect rect) => Native.IsMouseOver(Context, &rect) != 0;
+
+        // The same for all of the current draw area.
+        public static bool IsMouseOverArea => IsMouseOver(new Rect(new Vector2(-100000.0f, -100000.0f), new Vector2(100000.0f, 100000.0f)));
+
         // A hit area that moves the window it is in while dragged, like a title bar (PanelFlags.Palette windows).
         public static Result WindowDragArea(string id, Rect rect)
         {

@@ -223,6 +223,8 @@ namespace xg::imui
             return Clicked(XG_ImUIIconButton(_ctx, id, icon, &position, size, color));
         }
         Result HitArea(const char* id, const xg::Rect& rect) const { return XG_ImUIHitArea(_ctx, id, &rect); }
+        DragHover DragOverTab(const char* id, const xg::Rect& rect) const { return XG_ImUIDragOverTab(_ctx, id, &rect); }
+        bool IsMouseOver(const xg::Rect& rect) const { return XG_ImUIIsMouseOver(_ctx, &rect); }
         Result WindowDragArea(const char* id, const xg::Rect& rect) const { return XG_ImUIWindowDragArea(_ctx, id, &rect); }
         void Tooltip(const char* text) const { XG_ImUIItemTooltip(_ctx, text); }
         bool ItemDetail(const char* id, const Vec2& size, Vec2& position) const { return XG_ImUIItemDetail(_ctx, id, &size, &position); }

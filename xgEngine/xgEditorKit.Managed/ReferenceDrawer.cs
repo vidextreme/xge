@@ -82,13 +82,13 @@ namespace xg.editor
 
         private static void DragTarget(SerializedProperty property, Type? component, Rect rect, ActorID owner)
         {
-            if (DragPayload.Items is not { } items || !Contains(rect, Gui.MousePosition))
+            if (DragPayload.Items is not { } items || !Gui.IsMouseOver(rect))
                 return;
             ActorID? dragged = items.OfType<ActorID>().FirstOrDefault() is { } first && first.Value != 0 ? first : null;
             bool valid = dragged is { } actor && ActorPicker.Qualifies(actor, component);
             Gui.Draw.Rect(rect, valid ? _valid : _refused, 3.0f);
-            if (!valid)
-                Gui.Tooltip(dragged is { } d ? $"{ActorTree.GetName(d)} has no {ActorPicker.NameOf(component)}" : "Only actors can go here");
+            DragPayload.Hover(rect, valid ? $"Set {property.DisplayName}"
+                : dragged is { } d ? $"{ActorTree.GetName(d)} has no {ActorPicker.NameOf(component)}" : "Only actors can go here", valid);
             if (!DragPayload.IsDropping)
                 return;
             DragPayload.Take();
@@ -97,8 +97,6 @@ namespace xg.editor
                 Set(property, dragged!.Value, toSelf);
             Debug.Log($"[Debug] Reference {property.PropertyPath} drop {(dragged is { } n ? ActorTree.GetName(n) : "nothing")}: {(valid ? toSelf ? "set to Self" : "set" : "refused")}");
         }
-
-        private static bool Contains(Rect rect, Vector2 point) => point.x >= rect.min.x && point.x <= rect.max.x && point.y >= rect.min.y && point.y <= rect.max.y;
 
         private void Hooks(SerializedProperty property, Type? component, Rect rect, ActorID current, ActorID owner)
         {

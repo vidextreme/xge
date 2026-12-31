@@ -712,9 +712,8 @@ namespace xgEditor.CoreCLR
             List<AssetRef> clips = DragPayload.Assets.Where(a => AudioClipAssets.IsAudioClip(a.Path)).ToList();
             if (clips.Count == 0)
                 return;
-            Vector2 mouse = Gui.MousePosition;
             Rect area = new(new Vector2(near.min.x - 300.0f, near.min.y - 60.0f), new Vector2(near.max.x + 300.0f, near.max.y + 10.0f));
-            if (mouse.x < area.min.x || mouse.x > area.max.x || mouse.y < area.min.y || mouse.y > area.max.y)
+            if (!Gui.IsMouseOver(area))
                 return;
             DragPayload.Hover(this, $"Add {clips.Count} clip(s) to {current.Id}", true);
             if (!DragPayload.IsDropping)

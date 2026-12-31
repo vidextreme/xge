@@ -101,6 +101,7 @@ namespace xgEditor.CoreCLR
             ConfirmDialog.OnGUI();
             AboutDialog.OnGUI();
             SceneDialogs.OnGUI();
+            DragPayload.UpdateMouse();
             DragGhost.OnGUI();
             float buildWidth = ToggleButton.Measure("Build Scripts", null, false);
             float layoutWidth = ToggleButton.Measure("Layout", null, false);

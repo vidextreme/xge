@@ -377,9 +377,10 @@ namespace xgEditor.CoreCLR
 
         private sealed class AssetPress
         {
-            public AssetPress(AssetRef asset, AssetEntry entry, string label) => (Asset, Entry, Label) = (asset, entry, label);
+            public AssetPress(AssetRef asset, AssetEntry entry, string label, string key) => (Asset, Entry, Label, Key) = (asset, entry, label, key);
 
             public AssetRef Asset { get; }
+            public string Key { get; }
             public string Label { get; }
             public AssetEntry Entry { get; }
             public Vector2? Start { get; set; }
@@ -388,8 +389,9 @@ namespace xgEditor.CoreCLR
 
         private AssetPress? _press;
 
-        // Turns a press on a file tile or row into a drag once it moves; releases it when the button comes up (the
-        // target under the mouse takes it) and cancels it on Escape.
+        // Turns a press on a file tile or row into a drag once it moves. A press that never became one selects the file on
+        // release, so dragging keeps the selection and the Inspector showing it. The shell ends the drag
+        // (DragPayload.UpdateMouse).
         private void UpdateAssetDrag()
         {
             if (_press is not { } press)
@@ -399,6 +401,8 @@ namespace xgEditor.CoreCLR
                 if (!Gui.MouseDown(0))
                 {
                     _press = null;
+                    _selected = press.Key;
+                    Selection.Set(press.Asset);
                     return;
                 }
                 Vector2 mouse = Gui.MousePosition;
@@ -408,24 +412,11 @@ namespace xgEditor.CoreCLR
                     return;
                 press.Moving = true;
                 DragPayload.Begin("navigator", new object[] { press.Asset }, press.Label, AssetIndex.IconOf(press.Entry.Kind), AssetIndex.IconColorOf(press.Entry.Kind),
-                    AssetThumbnails.Get(press.Entry));
+                    AssetThumbnails.Get(press.Entry), betweenPanels: true);
                 return;
             }
             if (!DragPayload.IsDragging || DragPayload.Source != "navigator")
-            {
                 _press = null;
-                return;
-            }
-            if (Gui.KeyPressed(Key.Escape, false))
-            {
-                DragPayload.Cancel();
-                _press = null;
-                return;
-            }
-            if (Gui.MouseDown(0))
-                return;
-            DragPayload.Release();
-            _press = null;
         }
 
         // ------------------------------------------------------------
@@ -1843,10 +1834,10 @@ namespace xgEditor.CoreCLR
 
         private void HandleItemInput(Result hit, GridItem item, int sectionIndex, Rect rect, Rect canvasBounds)
         {
-            if (!item.Up && !item.Entry!.IsFolder && (hit & Result.Active) != 0 && _press is null && !DragPayload.IsDragging)
+            if (!item.Up && !item.Entry!.IsFolder && hit.Clicked() && _press is null && !DragPayload.IsDragging)
                 _press = item.IsItem
-                    ? new AssetPress(new AssetRef(item.Entry.RelPath, item.Item!.Guid), item.Entry, $"{item.Entry.DisplayName} / {item.Item.Path}")
-                    : new AssetPress(new AssetRef(item.Entry.RelPath), item.Entry, item.Entry.DisplayName);
+                    ? new AssetPress(new AssetRef(item.Entry.RelPath, item.Item!.Guid), item.Entry, $"{item.Entry.DisplayName} / {item.Item.Path}", item.Key)
+                    : new AssetPress(new AssetRef(item.Entry.RelPath), item.Entry, item.Entry.DisplayName, item.Entry.RelPath);
             if (_press is { Moving: true })
                 return;
             if (item.Up)
@@ -1862,23 +1853,17 @@ namespace xgEditor.CoreCLR
             AssetEntry entry = item.Entry!;
             if (item.IsItem)
             {
-                if (hit.Clicked())
-                {
-                    _selected = item.Key;
-                    Selection.Set(new AssetRef(entry.RelPath, item.Item!.Guid));
-                }
-                if ((hit & Result.DoubleClicked) != 0)
-                    ModelEditorPanel.Open(entry.RelPath).SelectItem(item.Item!);
+                if ((hit & Result.DoubleClicked) == 0)
+                    return;
+                _press = null;
+                ModelEditorPanel.Open(entry.RelPath).SelectItem(item.Item!);
                 return;
             }
-            if (hit.Clicked())
-            {
+            if (hit.Clicked() && entry.IsFolder)
                 _selected = entry.RelPath;
-                if (!entry.IsFolder)
-                    Selection.Set(new AssetRef(entry.RelPath));
-            }
             if ((hit & Result.DoubleClicked) != 0)
             {
+                _press = null;
                 if (entry.IsFolder)
                     Navigate(entry.RelPath);
                 else if (xg.editor.MaterialAsset.IsMaterial(entry.RelPath))

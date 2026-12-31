@@ -493,7 +493,7 @@ namespace xgEditor.CoreCLR
         // A Step asset dropped from the Navigator adds it; a slot dropped from the left column on a Step sets it.
         private void TakeDrop(Vector2 size)
         {
-            if (DragPayload.Items is null)
+            if (DragPayload.Items is null || !Gui.IsMouseOverArea)
                 return;
             Vector2 mouse = Gui.MousePosition;
             if (!Rect.FromXYWH(0.0f, 0.0f, size.x, size.y).Contains(mouse))

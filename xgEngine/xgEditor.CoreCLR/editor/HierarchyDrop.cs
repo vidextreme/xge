@@ -53,6 +53,8 @@ namespace xgEditor.CoreCLR
         // A plain click selects its row on release, unless it became a drag: dragging a row keeps the selection (and the
         // Inspector showing it), so the row can be dropped on the Inspector's reference fields.
         private object? _pendingPlain;
+        // The mouse is over this panel and nothing covers it, so its rows take drops.
+        private bool _mouseOver;
         private static (string Items, HierarchyDropPlace Place, string Target)? _hookDrag;
 
         // Called from a row's input with the press, in row space.
@@ -92,7 +94,7 @@ namespace xgEditor.CoreCLR
                         return;
                     BeginDrag(drag);
                 }
-                int row = mouse.y >= 0.0f && mouse.x >= 0.0f && mouse.x < _listWidth ? (int)MathF.Floor(mouse.y / RowHeight) : -1;
+                int row = _mouseOver && mouse.y >= 0.0f && mouse.x >= 0.0f && mouse.x < _listWidth ? (int)MathF.Floor(mouse.y / RowHeight) : -1;
                 drag.TargetRow = row >= _list.First && row < _list.Last && row < _rows.Count ? row : -1;
                 if (drag.TargetRow >= 0)
                 {
@@ -130,7 +132,9 @@ namespace xgEditor.CoreCLR
             _pendingPlain = null;
             IEnumerable<object> picked = Selection.Contains(drag.Pressed) ? Selection.Objects : new[] { drag.Pressed };
             (drag.Scene, drag.Items) = Payload(picked, drag.Pressed);
-            DragPayload.Begin("hierarchy", drag.Items.ToArray());
+            bool group = drag.Items.Count == 1 && drag.Items[0] is SceneGroup;
+            DragPayload.Begin("hierarchy", drag.Items.ToArray(), LabelOf(drag), group ? Icon.Group : Icon.Actor,
+                group ? HierarchyStyle.GroupIcon : Style.Color(StyleColor.Text), betweenPanels: true);
         }
 
         // The items to move: actors and groups of the pressed item's scene, without those inside another dragged item.
@@ -261,9 +265,11 @@ namespace xgEditor.CoreCLR
             return SceneManager.MoveItems(scene, items, owner, group, target, after);
         }
 
-        // Before the rows: drops on release, cancels on Escape or when the press ends without a drag.
+        // Before the rows: drops on release, or selects when the press ends without a drag. The shell cancels and releases
+        // the payload (DragPayload.UpdateMouse); a drag that ended while this panel was folded or hidden is forgotten.
         private void UpdateDrag()
         {
+            _mouseOver = Gui.IsMouseOverArea;
             if (_hookDrag is { } hook)
             {
                 _hookDrag = null;
@@ -277,10 +283,9 @@ namespace xgEditor.CoreCLR
                     _drag = null;
                 return;
             }
-            if (Gui.KeyPressed(Key.Escape, false))
+            if (drag.Moving ? DragPayload.Items is null || DragPayload.Source != "hierarchy" : Gui.KeyPressed(Key.Escape, false))
             {
                 _drag = null;
-                DragPayload.Cancel();
                 return;
             }
             if (Gui.MouseDown(0))
@@ -291,11 +296,8 @@ namespace xgEditor.CoreCLR
                 ApplyPendingPlain();
                 return;
             }
-            if (drag.TargetRow < 0)
-            {
-                DragPayload.Release();
+            if (drag.TargetRow < 0 || !_mouseOver)
                 return;
-            }
             DragPayload.Cancel();
             if (drag.Scene is { } scene && drag.TargetRow < _rows.Count && drag.Refused is null && TargetOf(_rows[drag.TargetRow]) is { } target)
                 Drop(scene, drag.Items, target, drag.Place);
@@ -325,7 +327,7 @@ namespace xgEditor.CoreCLR
                 else
                 {
                     Vector2 mouse = ToList(Gui.MousePosition, left, index);
-                    int row = mouse.y >= 0.0f && mouse.x >= 0.0f && mouse.x < _listWidth ? (int)MathF.Floor(mouse.y / RowHeight) : -1;
+                    int row = _mouseOver && mouse.y >= 0.0f && mouse.x >= 0.0f && mouse.x < _listWidth ? (int)MathF.Floor(mouse.y / RowHeight) : -1;
                     _assetDrop.TargetRow = row >= _list.First && row < _list.Last && row < _rows.Count ? row : -1;
                     if (_assetDrop.TargetRow >= 0)
                     {
@@ -474,17 +476,21 @@ namespace xgEditor.CoreCLR
             Debug.Log($"[Debug] Hierarchy placed {asset.DisplayName} {place.ToString().ToLowerInvariant()} {RowName(row)} as {ActorTree.GetName(created.ID)}");
         }
 
-        // The ghost under the mouse while dragging: the item count and, when refused, why.
+        private static string LabelOf(RowDrag drag) => drag.Items.Count == 1 ? drag.Items[0] switch
+        {
+            ActorID actor => ActorTree.GetName(actor),
+            SceneGroup group => group.Name,
+            _ => "1 item",
+        } : $"{drag.Items.Count} items";
+
+        // The ghost under the mouse while dragging over this panel (the shell's chip shows elsewhere): the item count and, when refused, why.
         private void DrawDragGhost()
         {
-            if (_drag is not { Moving: true } drag)
+            if (_drag is not { Moving: true } drag || (drag.HoldFrames < 0 && !_mouseOver))
                 return;
-            string label = drag.Items.Count == 1 ? drag.Items[0] switch
-            {
-                ActorID actor => ActorTree.GetName(actor),
-                SceneGroup group => group.Name,
-                _ => "1 item",
-            } : $"{drag.Items.Count} items";
+            string label = LabelOf(drag);
+            if (drag.HoldFrames < 0)
+                DragPayload.Hover(this, drag.Refused ?? label, drag.Refused is null);
             string text = drag.Refused is null ? label : $"{label}: {drag.Refused}";
             Vector2 size = new(Gui.MeasureText(text).x + 34.0f, 22.0f);
             Vector2 at = drag.HoldFrames >= 0 && drag.TargetRow >= 0 ? new Vector2(40.0f, (drag.TargetRow + 1) * RowHeight + HeaderHeight) : Gui.MousePosition + new Vector2(14.0f, 10.0f);

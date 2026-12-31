@@ -165,6 +165,13 @@ Self is a mode, not an id: it saves as `{"$actorRef": "self"}` everywhere, so a 
 
 Drag an asset from the Navigator (a file tile, a Details row or a model's item) into the Scene view, onto a Hierarchy row or onto an asset field in the Inspector. A chip follows the mouse with the asset's thumbnail, its name and what a release would do there. Its edge is green when the drop is allowed and red with the reason when it isn't, and the cursor turns into a "not allowed" sign. Escape cancels.
 
+Dragging doesn't select the asset, so the Inspector keeps showing your actor. A click selects it when you release the button.
+
+While you drag an asset, or actors from the Hierarchy, panels open on the way:
+
+- **Tabs:** rest on a tab for a moment to open it. That works for a folded panel in an Auto Hide strip, for a panel behind another tab, and for the component tabs of the Inspector. For example, drag a material to the folded Inspector, then to the Mesh Renderer tab, and drop it on the material field.
+- **Auto Hide panels:** an opened panel folds again when the drag leaves it, so the Navigator or the Hierarchy gets out of the way. After a drop the panel stays open until you click outside it.
+
 - **Prefabs, archetypes and models** (`.fbx`, `.xcv`) are placeable. A model becomes an actor with a Transform and a Mesh Renderer, with its submesh materials filled in from the model's import settings.
 - **Scene view:** a preview of the actor follows the mouse, resting upright with the bottom of its bounds on the surface under the cursor. It looks for, in order: a physics collider, an actor's bounds, the ground plane (y = 0), and finally a point 10 units along the ray. Hold Alt to turn the actor so its up axis follows the surface normal. A ring and a short tick mark the hit point and the normal. Releasing keeps and selects the actor; leaving the view removes the preview.
 - **Materials in the Scene view** show on the submesh under the cursor while you hover, and Shift puts them on the whole actor. Moving away puts the old material back. Only a release changes the scene, so hovering never marks it unsaved. Archetype parts take materials in the Archetype Editor instead.

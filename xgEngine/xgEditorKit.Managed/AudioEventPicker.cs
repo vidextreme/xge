@@ -85,8 +85,7 @@ namespace xg.editor
             if (DragPayload.Asset is not { } asset || (!DragPayload.IsDragging && !DragPayload.IsDropping) || browser is null)
                 return null;
             bool test = DragPayload.TestTarget == "field";
-            Vector2 mouse = Gui.MousePosition;
-            if (!test && !(mouse.x >= rect.min.x && mouse.x <= rect.max.x && mouse.y >= rect.min.y && mouse.y <= rect.max.y))
+            if (!test && !Gui.IsMouseOver(rect))
                 return null;
             (string? guid, string? why) = Gui.IsDisabled ? (null, "This field is read only") : browser.EventOfClip(asset.Path);
             Gui.Draw.Rect(rect, guid is not null ? new Color32(110, 200, 120, 255) : new Color32(222, 92, 80, 255), 2.0f, 2.0f);

@@ -9,13 +9,15 @@ namespace xg.editor
     // Items being dragged between panels: Hierarchy rows onto Inspector fields, Navigator assets into the Scene view, the
     // Hierarchy and asset fields. The source sets them when a drag starts and releases them when the mouse button comes
     // up over nothing of its own; a target that sees a released payload under the mouse takes it. A released payload no
-    // one takes is dropped two frames later. While dragging, the target under the mouse claims the frame with Hover, and
+    // one takes is dropped two frames later. The shell ends panel drags itself (UpdateMouse), because the panel a drag came
+    // from may be folded or behind another tab by then. While dragging, the target under the mouse claims the frame with Hover, and
     // the shell's ghost chip shows what a release would do there.
     public static class DragPayload
     {
         private static int _frame;
         private static int _releasedAt = -1;
         private static int _hoverFrame = -10;
+        private static bool _betweenPanels;
 
         public static object[]? Items { get; private set; }
         public static string Source { get; private set; } = string.Empty;
@@ -50,8 +52,10 @@ namespace xg.editor
         private static bool _hoverValid;
         private static object? _hoverOwner;
 
-        public static void Begin(string source, object[] items)
+        // betweenPanels: folded panels and tabs open under the mouse, and the shell releases or cancels the drag.
+        public static void Begin(string source, object[] items, bool betweenPanels = false)
         {
+            _betweenPanels = betweenPanels;
             Source = source;
             Items = items;
             _releasedAt = -1;
@@ -63,9 +67,9 @@ namespace xg.editor
         }
 
         // Begins a drag that the shell draws a ghost chip for.
-        public static void Begin(string source, object[] items, string label, Icon icon, Color32? iconColor = null, Texture? thumbnail = null)
+        public static void Begin(string source, object[] items, string label, Icon icon, Color32? iconColor = null, Texture? thumbnail = null, bool betweenPanels = false)
         {
-            Begin(source, items);
+            Begin(source, items, betweenPanels);
             ShowGhost = true;
             Label = label;
             Icon = icon;
@@ -102,6 +106,19 @@ namespace xg.editor
             _hoverText = text;
             _hoverValid = valid;
             _hoverFrame = _frame;
+        }
+
+        // Once a frame from the shell, before the panels draw.
+        public static void UpdateMouse()
+        {
+            if (_betweenPanels && IsDragging)
+            {
+                if (Gui.KeyPressed(Key.Escape, false))
+                    Cancel();
+                else if (!Gui.MouseDown(0))
+                    Release();
+            }
+            ImUI.SetItemDrag(_betweenPanels && IsDragging);
         }
 
         // Once a frame (ScriptEntry.Update).

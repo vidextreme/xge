@@ -252,6 +252,14 @@ namespace xg.imui
         public Rect Bounds;
     }
 
+    // Mirrors xg::imui::DragHover: a dragged item over a tab. Opens is said once, after the mouse rested on it (ApiVersion 69).
+    public enum DragHover
+    {
+        None = 0,
+        Resting,
+        Opens,
+    }
+
     // Mirrors xg::imui::StripTabsPlace: where a panel's vertical tabs are drawn (ApiVersion 67).
     public enum StripTabsPlace
     {

@@ -15,15 +15,18 @@ namespace xgEditor.CoreCLR
         private const float Height = 40.0f;
         private const float Thumb = 32.0f;
         private const string Idle = "Drop on the Scene, the Hierarchy or a field";
+        private const string IdleActor = "Drop on a row or a reference field";
+        private const string OverTab = "Hold to open";
 
         public static void OnGUI()
         {
-            if (!DragPayload.IsDragging || !DragPayload.ShowGhost)
+            if (!DragPayload.IsDragging || !DragPayload.ShowGhost || (DragPayload.Source == "hierarchy" && DragPayload.HoverOwner is HierarchyPanel))
                 return;
             string? action = DragPayload.HoverText;
             bool valid = action is not null && DragPayload.HoverValid;
-            Gui.SetMouseCursor(valid ? MouseCursor.Arrow : MouseCursor.NotAllowed);
-            string line = action ?? Idle;
+            bool overTab = action is null && ImUI.IsItemDragOverTab;
+            Gui.SetMouseCursor(valid || overTab ? MouseCursor.Arrow : MouseCursor.NotAllowed);
+            string line = action ?? (overTab ? OverTab : DragPayload.Source == "hierarchy" ? IdleActor : Idle);
             float textWidth = MathF.Max(Gui.MeasureText(DragPayload.Label).x, Gui.MeasureText(line).x);
             Vector2 size = new(MathF.Ceiling(textWidth) + Thumb + 22.0f, Height);
             using var overlay = Gui.Overlay("asset_drag_ghost", (AssetDropTest.GhostPoint ?? Gui.MousePosition) + new Vector2(14.0f, 10.0f), size);
