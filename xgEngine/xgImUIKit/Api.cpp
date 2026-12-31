@@ -2392,7 +2392,7 @@ namespace
         DrawPanelBody(entry);
         tabs.Active = false;
         if (opened)
-            window->DrawList->AddRect(window->Pos, windowMax, imui::detail::ButtonHover);
+            window->DrawList->AddRect(window->Pos, windowMax, imui::detail::FloatBorder);
         ImGui::End();
         if (!open)
         {
@@ -2584,7 +2584,7 @@ namespace
                 {
                     dl->AddRectFilled(lo, hi, ScaleAlpha(imui::detail::PanelHeaderBg, frameAlpha));
                     dl->AddRect(lo, hi, ScaleAlpha(imui::detail::Outline, frameAlpha));
-                    dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), ScaleAlpha(imui::detail::ButtonHover, frameAlpha));
+                    dl->AddRect(ImVec2(lo.x + 1.0f, lo.y + 1.0f), ImVec2(hi.x - 1.0f, hi.y - 1.0f), ScaleAlpha(imui::detail::FloatBorder, frameAlpha));
                 }
             }
             ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -2734,6 +2734,43 @@ namespace xg::imui::detail
         ShowFocusedPanel();
         _drawing = false;
         FlushRemoved();
+    }
+
+    void DrawFloatingBorders()
+    {
+        const auto isDrawn = [](const ImGuiWindow* window) { return window->Active && !window->Hidden; };
+        const auto drawBorder = [&isDrawn](ImGuiWindow* root) {
+            ImGuiWindow* top = root;
+            for (bool found = true; found;)
+            {
+                found = false;
+                for (int i = top->DC.ChildWindows.Size - 1; i >= 0 && !found; --i)
+                    if (ImGuiWindow* child = top->DC.ChildWindows[i]; isDrawn(child) && !(child->Flags & ImGuiWindowFlags_Popup))
+                    {
+                        top = child;
+                        found = true;
+                    }
+            }
+            const ImVec2 corner(root->Pos.x + root->Size.x, root->Pos.y + root->Size.y);
+            top->DrawList->PushClipRect(root->Pos, corner);
+            top->DrawList->AddRect(root->Pos, corner, imui::detail::FloatBorder, root->WindowRounding);
+            top->DrawList->PopClipRect();
+        };
+
+        for (ImGuiWindow* window : GImGui->Windows)
+        {
+            const bool group = (window->Flags & ImGuiWindowFlags_DockNodeHost) && !(window->Flags & ImGuiWindowFlags_ChildWindow);
+            if (isDrawn(window) && (group || (window->Flags & ImGuiWindowFlags_Modal)))
+                drawBorder(window);
+        }
+        for (const PanelEntry* entry : _panels)
+        {
+            if (HasFlag(entry->Flags, PanelFlags::Palette) || HasFlag(entry->Flags, PanelFlags::FillViewport))
+                continue;
+            ImGuiWindow* window = ImGui::FindWindowByName(entry->WindowName.c_str());
+            if (window && isDrawn(window) && window->RootWindowDockTree == window && !(window->Flags & ImGuiWindowFlags_NoTitleBar))
+                drawBorder(window);
+        }
     }
 
     void PrepareFullscreen()

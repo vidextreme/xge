@@ -198,6 +198,7 @@ namespace xg
             imui::detail::SetDefaultDockSpace(ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_PassthruCentralNode));
         }
         imui::detail::DrawRegisteredPanels();
+        imui::detail::DrawFloatingBorders();
 
         ImGui::Render();
         ImDrawData* drawData = ImGui::GetDrawData();

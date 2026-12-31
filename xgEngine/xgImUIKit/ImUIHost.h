@@ -9,6 +9,8 @@ namespace xg::imui::detail
 {
     // Panel registry (Api.cpp), driven by the host frame and the shell.
     void DrawRegisteredPanels();
+    // The border of every floating window and dialog, over its content. Runs after all windows are drawn, before Render.
+    void DrawFloatingBorders();
     void DockRegisteredPanels(ImGuiID center, ImGuiID left, ImGuiID right, ImGuiID bottom);
     // Fullscreen docked panels. PrepareFullscreen runs before NewFrame and drops the ones that ended. Hide takes the nodes
     // behind them out of their dock trees for one layout update (NewFrame for floating windows, DockSpace for the main

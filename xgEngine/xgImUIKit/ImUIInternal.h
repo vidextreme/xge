@@ -38,6 +38,8 @@ namespace xg::imui::detail
     inline constexpr ImU32 CardHeaderBg   = IM_COL32( 51,  51,  51, 255);
     inline constexpr ImU32 CardHeaderHov  = IM_COL32( 59,  59,  59, 255);
     inline constexpr ImU32 CardBorder     = IM_COL32( 60,  60,  60, 255);
+    // The line around every window that floats over the rest of the UI (panels, groups, palettes, dialogs).
+    inline constexpr ImU32 FloatBorder    = IM_COL32( 64,  64,  64, 255);
     inline constexpr ImU32 OverlayBg      = IM_COL32( 29,  29,  29, 235);
     inline constexpr ImU32 ViewportBg     = IM_COL32( 48,  48,  48, 255);
     inline constexpr ImU32 Outline        = IM_COL32( 14,  14,  14, 255);
