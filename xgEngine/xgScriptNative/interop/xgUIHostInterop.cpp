@@ -156,6 +156,14 @@ XG_MODULE_EXPORT bool XG_SetMainWindowState(xg::ScriptEngine* engine, const XG_W
     return true;
 }
 
+// Covers the display with the main window, or puts it back the way it was before.
+XG_MODULE_EXPORT void XG_SetMainWindowFullscreen(xg::ScriptEngine* engine, bool fullscreen)
+{
+    xg::Window* window = xg::MainWindowOf(engine);
+    if (window && window->IsFullscreen() != fullscreen)
+        window->SetFullscreen(fullscreen);
+}
+
 // The displays' bounds and work areas (desktop coordinates). Returns how many were written.
 XG_MODULE_EXPORT int32_t XG_GetMonitors(xg::MonitorInfo* monitors, int32_t maxCount)
 {

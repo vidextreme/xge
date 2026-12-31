@@ -107,7 +107,8 @@ namespace xg.editor
             Separator,
             Group,
             List,
-            Toggle
+            Toggle,
+            Choice
         }
 
         // A row of a List. Text is cut to fit; Tooltip shows the rest (default: the text, when it was cut). Hint is dim text
@@ -130,7 +131,7 @@ namespace xg.editor
             public Action<Painter, Rect>? Draw;
             public EntryType EntryType;
             public IReadOnlyList<ListItem> Items = Array.Empty<ListItem>();
-            public bool IsRow => EntryType is EntryType.Button or EntryType.Toggle or EntryType.Group && Label is not null && Draw is null;
+            public bool IsRow => EntryType is EntryType.Button or EntryType.Toggle or EntryType.Choice or EntryType.Group && Label is not null && Draw is null;
         }
 
         internal readonly List<Entry> Entries = new();
@@ -150,6 +151,11 @@ namespace xg.editor
         public void Toggle(string label, Icon icon, bool on, Action<bool> set, bool enabled = true, string? tooltip = null, string? keywords = null) =>
             Entries.Add(new Entry { Label = label, Icon = icon, Clicked = () => set(!on), Enabled = enabled && !Disabled, Tooltip = tooltip, Height = RowHeight,
                 EntryType = EntryType.Toggle, On = on, Keywords = keywords });
+
+        // One of several entries of which one is on, with a radio dot in its corner.
+        public void Choice(string label, Icon icon, bool on, Action clicked, bool enabled = true, string? tooltip = null, string? keywords = null) =>
+            Entries.Add(new Entry { Label = label, Icon = icon, Clicked = clicked, Enabled = enabled && !Disabled, Tooltip = tooltip, Height = RowHeight,
+                EntryType = EntryType.Choice, On = on, Keywords = keywords });
 
         // The keys bound to a command id (Shortcuts), or null without any.
         public static string? ShortcutOf(string commandId) => Subsystem.Get<Tools>()?.Shortcuts.TextOf(commandId);
@@ -184,7 +190,7 @@ namespace xg.editor
         // A row the keyboard and the search can pick: an item, a toggle or a row of a List (List = its header).
         internal readonly record struct Row(string Label, string? List, Icon Icon, Color32? IconColor, Action? Clicked, bool Enabled, string? Tooltip,
             bool? On, string? Shortcut, string? Keywords, NameHint? Hint = null,
-            string? Note = null, bool Dim = false);
+            string? Note = null, bool Dim = false, bool? Chosen = null);
 
         internal List<Row> Rows()
         {
@@ -197,7 +203,8 @@ namespace xg.editor
                             null, item.Hint, item.Dim));
                 else if (entry.IsRow)
                     rows.Add(new Row(entry.Label!, null, entry.Icon, null, entry.Clicked, entry.Enabled, entry.Tooltip,
-                        entry.EntryType == EntryType.Toggle ? entry.On : null, entry.Shortcut, entry.Keywords, entry.Hint));
+                        entry.EntryType == EntryType.Toggle ? entry.On : null, entry.Shortcut, entry.Keywords, entry.Hint,
+                        Chosen: entry.EntryType == EntryType.Choice ? entry.On : null));
             }
             return rows;
         }
@@ -570,8 +577,11 @@ namespace xg.editor
         private Action? DrawRow(Painter draw, Rect rect, ContextMenu.Row row, int index, string[] words)
         {
             Result hit = Hit("##entry", rect, index, row.Enabled);
-            bool on = row.Enabled && index == _selected;
-            ToggleButton.Background(draw, rect, on, row.Enabled, false, row.Enabled && (hit & Result.Active) != 0);
+            bool picked = row.Enabled && index == _selected;
+            bool on = row.Chosen ?? picked;
+            ToggleButton.Background(draw, rect, on, row.Enabled, row.Chosen is not null && picked, row.Enabled && (hit & Result.Active) != 0);
+            if (row.Chosen is { } chosen)
+                ToggleButton.Dot(draw, rect, ToggleDot.Radio, chosen, row.Enabled);
             ToggleButton.Colors(on, row.Enabled, row.IconColor, out Color32 icon, out Color32 text);
             Color32 dim = on ? text : Style.Color(StyleColor.TextDim);
             float cy = rect.Center.y;

@@ -123,6 +123,14 @@ namespace xg.imui
         public bool IsFullscreen => _handle != 0 && Native.IsPanelFullscreen(_handle) != 0;
         // Returns whether the panel is fullscreen now: one that doesn't share its window with docked panels can't be.
         public bool SetFullscreen(bool fullscreen) => _handle != 0 && Native.SetPanelFullscreen(_handle, fullscreen ? (byte)1 : (byte)0) != 0;
+        // False when the panel has no window yet.
+        public bool TryGetPlace(out PanelPlace place)
+        {
+            NativePanelPlace native = new() { Size = (uint)sizeof(NativePanelPlace) };
+            bool found = _handle != 0 && Native.GetPanelPlace(_handle, &native) != 0;
+            place = new PanelPlace(native.Docked != 0, native.Content, native.Fullscreen, native.Viewport, ImUI.FindPanel(native.Shown));
+            return found;
+        }
         public void Repaint() { if (_handle != 0) Native.RequestRepaint(_handle); }
 
         // Limits the floating window's size every frame (a max component <= 0 = no limit; all zero clears them).

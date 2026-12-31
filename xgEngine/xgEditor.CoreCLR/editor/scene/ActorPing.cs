@@ -38,11 +38,11 @@ namespace xgEditor.CoreCLR
 
         public static bool IsPinged(ulong actor) => _pinged.Contains(actor);
 
-        // 1 at the start of each blink, 0 between them, faded out at the end.
-        public static float Pulse => Elapsed >= Seconds ? 0.0f : (0.5f + 0.5f * MathF.Cos(Elapsed / 1.5f * Blinks * 2.0f * MathF.PI)) * Fade;
+        // 1 at the start of each blink, 0 between them, faded out at the end; steady without animations.
+        public static float Pulse => Elapsed >= Seconds ? 0.0f : !UIAnimation.Enabled ? 1.0f : (0.5f + 0.5f * MathF.Cos(Elapsed / 1.5f * Blinks * 2.0f * MathF.PI)) * Fade;
 
         // 1 until the last quarter second of the blink, then down to 0.
-        public static float Fade => Math.Clamp((Seconds - Elapsed) / 0.375f, 0.0f, 1.0f);
+        public static float Fade => !UIAnimation.Enabled ? (Elapsed < Seconds ? 1.0f : 0.0f) : Math.Clamp((Seconds - Elapsed) / 0.375f, 0.0f, 1.0f);
 
         public static void Ping(ActorID actor)
         {

@@ -169,9 +169,23 @@ A group of docked panels at an edge of the main window can fold to a strip there
 - The pin of an opened panel (Keep Open) docks the group again.
 - A strip that is too crowded shows icons, with the names as tooltips. So does the tab bar of a docked group, where the selected tab keeps its name.
 
-Folded groups and the arrows are saved with the layout, and Reset Layout docks them again. Floating windows have no auto hide, and tabs can't be dragged onto or out of a strip. The slide can be turned off in Settings > Interface > Panels ("Animate Auto Hide").
+Folded groups and the arrows are saved with the layout, and Reset Layout docks them again. Floating windows have no auto hide, and tabs can't be dragged onto or out of a strip. The slide follows the Editor Animations setting (below).
 
 A tool palette anchored to a panel is drawn as part of it: whatever covers the panel covers the palette, and it is cut off at the panel's edges.
+
+### Game view while playing
+The arrow beside Play picks how the game is shown when it plays in the editor. The choice is remembered with the project's layout.
+
+- **Normal**: in the Game panel where it is.
+- **Expanded**: the Game panel fills the editor; the menu, the play buttons and the status bar stay.
+- **Fullscreen**: the game covers the whole screen. The keys that lead back show at the top for 4 seconds, and while paused. Esc is left to the game.
+
+Shift+F11 leaves the big view while the game keeps running, and goes back to it, without changing the choice. Stop puts the panels, the selected tab and the window back. The arrow is hidden while playing. A Game panel in a floating window of its own can't be expanded; Fullscreen works, but other floating windows stay in front of it.
+
+### Editor animations
+Settings > Interface > Animation > Editor Animations turns off everything that moves in the editor's own UI: panels that slide or grow, the play buttons, blinking highlights, spinners and the Scene camera's glide. It is per user, for every project, and doesn't change the game.
+
+Any new editor animation, whatever its kind, follows this setting: use `xg.imui.UIAnimation` (`Enabled`, `Step`, `EaseOut`; native `XG_ImUIAreAnimationsEnabled`) and show the end state at once when it is off.
 
 From code, `Gui.StripTabs` draws a panel's own vertical tabs into the strip; `SideTabs` and `Ribbon` already do it.
 

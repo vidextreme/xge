@@ -36,10 +36,16 @@ namespace xgEditor.CoreCLR
         {
             System.Text.Json.Nodes.JsonObject state = new();
             DebugView.Save(state);
+            state["playView"] = GameView.Mode.ToString();
             return state;
         }
 
-        public void LoadState(System.Text.Json.Nodes.JsonObject state) => DebugView.Load(state);
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            DebugView.Load(state);
+            if (state["playView"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out string? name) && Enum.TryParse(name, out GameViewMode mode) && Enum.IsDefined(mode))
+                GameView.Mode = mode;
+        }
 
         public override string Title => "Game";
         public override string? MenuPath => "General/Game";
@@ -57,6 +63,42 @@ namespace xgEditor.CoreCLR
         protected override float OverlayBottom => 30.0f;
         protected override bool ClickSelects => PlayMode.State != PlayState.Playing;
 
+        // Set by GameView: the size to render at while the picture grows, and whether GameCover shows the view instead.
+        internal Vector2? FixedSize { get; set; }
+        internal bool Covered { get; set; }
+        private bool _inCover;
+
+        // Whether the picture fills the panel (the camera has no viewport of its own).
+        internal bool FillsPanel => Viewport.x <= 0.0f && Viewport.y <= 0.0f && Viewport.z >= 1.0f && Viewport.w >= 1.0f;
+
+        protected override Vector2? RenderSize => FixedSize;
+        protected override bool PictureOnly => _inCover;
+
+        protected override void OnGUI()
+        {
+            if (!Covered || _inCover)
+                base.OnGUI();
+        }
+
+        internal void DrawInCover()
+        {
+            _inCover = true;
+            try
+            {
+                OnGUI();
+            }
+            finally
+            {
+                _inCover = false;
+            }
+        }
+
+        protected override void OnPicture(Rect rect)
+        {
+            Vector2 origin = Gui.WindowOrigin;
+            UILink.GameView = (ViewId, origin.x + rect.min.x, origin.y + rect.min.y, rect.Width, rect.Height);
+        }
+
         protected override void UpdateView()
         {
             ActorID main = Camera.Main;
@@ -68,8 +110,7 @@ namespace xgEditor.CoreCLR
 
         protected override void DrawOverlay(Rect rect)
         {
-            Vector2 origin = Gui.WindowOrigin;
-            UILink.GameView = (ViewId, origin.x + rect.min.x, origin.y + rect.min.y, rect.Width, rect.Height);
+            OnPicture(rect);
             string text = _hasCamera ? ActorTree.GetName(CameraActor) : "No main camera (showing a fixed view)";
             Vector2 size = Gui.MeasureText(text);
             Painter draw = Gui.Draw;

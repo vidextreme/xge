@@ -525,6 +525,8 @@ namespace xg {
 
     int WindowSDL::HitTestPoint(int x, int y) const noexcept
     {
+        if (IsFullscreen())
+            return SDL_HITTEST_NORMAL;
         if (!IsMaximized())
         {
             int width = 0, height = 0;

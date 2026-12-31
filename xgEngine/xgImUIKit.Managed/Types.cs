@@ -29,7 +29,26 @@ namespace xg.imui
         // A floating tool palette: no title bar, never docked, resizable. The content draws its own header and moves the
         // window with Gui.WindowDragArea (ApiVersion 33).
         Palette = 1 << 4,
+        // With FillViewport: covers the whole main window, with its bars, and shows in front of its panels (ApiVersion 68).
+        Cover = 1 << 5,
     }
+
+    // Mirrors xg::imui::PanelPlace (ApiVersion 68).
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePanelPlace
+    {
+        public uint Size;
+        public uint Docked;
+        public Rect Content;
+        public Rect Fullscreen;
+        public Vector2 Viewport;
+        public nint Shown;
+    }
+
+    // Where a panel is in the main window, relative to the window's top left corner. Content is the room under the tabs of
+    // its dock group and Fullscreen the one it would fill as a fullscreen panel, both only while it is Docked in the main
+    // dock area. Shown is the panel whose tab shows in that group.
+    public readonly record struct PanelPlace(bool Docked, Rect Content, Rect Fullscreen, Vector2 Viewport, Panel? Shown);
 
     // Mirrors xg::imui::FontStyle. Order is part of the ABI: append only.
     public enum FontStyle

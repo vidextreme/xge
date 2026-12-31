@@ -64,7 +64,7 @@ namespace xgEditor.CoreCLR
             if (!_owner.EnsureRibbon(!_owner.IsOpen))
                 return;
             long left = _pingUntil - Environment.TickCount64;
-            bool highlight = left > 0 && (left / BlinkMilliseconds) % 2 == 0;
+            bool highlight = left > 0 && (!UIAnimation.Enabled || (left / BlinkMilliseconds) % 2 == 0);
             _owner.Ribbon.DrawPalette(_owner.FindGroup(Key) ?? _missing, _state, highlight);
             SetSizeLimits(_state.MinSize, _state.MaxSize);
             SetFrameAlpha(_state.FrameAlpha);

@@ -1057,9 +1057,7 @@ namespace xg.imui
                 state.IdleSince = now;
             else if (state.FrameShown && now - state.IdleSince > FrameFadeDelay)
                 state.FrameShown = false;
-            float target = state.FrameShown ? 1.0f : 0.0f;
-            float step = dt / FrameFadeTime;
-            state.FrameAlpha = state.FrameAlpha < target ? MathF.Min(target, state.FrameAlpha + step) : MathF.Max(target, state.FrameAlpha - step);
+            state.FrameAlpha = UIAnimation.Step(state.FrameAlpha, state.FrameShown, FrameFadeTime, dt);
         }
 
         // Turns compact mode on or off for the palette drawn now: on keeps the current window size to restore and picks

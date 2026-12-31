@@ -502,8 +502,9 @@ namespace
     void DrawFillViewportPanel(PanelEntry* entry)
     {
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(viewport->WorkPos);
-        ImGui::SetNextWindowSize(viewport->WorkSize);
+        const bool cover = HasFlag(entry->Flags, PanelFlags::Cover);
+        ImGui::SetNextWindowPos(cover ? viewport->Pos : viewport->WorkPos);
+        ImGui::SetNextWindowSize(cover ? viewport->Size : viewport->WorkSize);
         ImGui::SetNextWindowViewport(viewport->ID);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -513,6 +514,8 @@ namespace
             | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
         const bool visible = ImGui::Begin(entry->WindowName.c_str(), nullptr, flags);
         ImGui::PopStyleVar(3);
+        if (cover && ImGui::IsWindowAppearing())
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         if (visible)
             DrawPanelBody(entry);
         ImGui::End();
@@ -909,7 +912,9 @@ namespace
     // Between the strips: where an opened panel goes.
     ImRect _stripArea;
     bool _stripsShown = false;
-    bool _panelAnimation = true;
+    bool _animations = true;
+    // The main window's dock area with the strips' room.
+    ImRect _dockArea;
     PanelEntry* _opened = nullptr;
     bool _openedFullscreen = false;
     bool _openedFocus = false;
@@ -1372,7 +1377,7 @@ namespace
                 tabs.Gap = gap(i);
             }
         }
-        strip.Progress = _panelAnimation ? (std::min)(strip.Progress + ImGui::GetIO().DeltaTime / StripSlideTime, 1.0f) : 1.0f;
+        strip.Progress = _animations ? (std::min)(strip.Progress + ImGui::GetIO().DeltaTime / StripSlideTime, 1.0f) : 1.0f;
         const float left = 1.0f - strip.Progress;
         const float t = 1.0f - left * left * left;
         strip.Pad = ImLerp(strip.PadFrom, strip.PadTo, t);
@@ -1946,6 +1951,7 @@ namespace
         ImVec2 AppliedPos;
         ImVec2 AppliedSize;
         int Frame = 0;
+        bool OwnWindow = false;
     };
 
     std::vector<std::pair<ImGuiID, ExpandState>> _expanded;
@@ -1964,9 +1970,9 @@ namespace
             _expanded.end());
     }
 
-    void ExpandArea(ImGuiWindow* target, ImVec2& pos, ImVec2& size)
+    void ExpandArea(ImGuiWindow* target, bool ownWindow, ImVec2& pos, ImVec2& size)
     {
-        if (target->ViewportOwned && target->Viewport)
+        if (ownWindow && target->Viewport)
             if (const ImGuiPlatformMonitor* monitor = ImGui::GetViewportPlatformMonitor(target->Viewport))
             {
                 pos = monitor->WorkPos;
@@ -1988,7 +1994,7 @@ namespace
     void ApplyExpand(ImGuiWindow* target, ExpandState& state)
     {
         ImVec2 pos, size;
-        ExpandArea(target, pos, size);
+        ExpandArea(target, state.OwnWindow, pos, size);
         ImGui::SetWindowPos(target, pos, ImGuiCond_Always);
         ImGui::SetWindowSize(target, size, ImGuiCond_Always);
         state.AppliedPos = pos;
@@ -2008,6 +2014,7 @@ namespace
         state.RestorePos = target->Pos;
         state.RestoreSize = target->SizeFull;
         state.Frame = ImGui::GetFrameCount();
+        state.OwnWindow = target->ViewportOwned;
         ApplyExpand(target, state);
         _expanded.emplace_back(key, state);
     }
@@ -2041,7 +2048,7 @@ namespace
         if (!SameRect(target->Pos, state->AppliedPos) || !SameRect(target->SizeFull, state->AppliedSize))
         {
             ImVec2 pos, size;
-            ExpandArea(target, pos, size);
+            ExpandArea(target, state->OwnWindow, pos, size);
             const bool areaChanged = !SameRect(pos, state->AppliedPos) || !SameRect(size, state->AppliedSize);
             if (!areaChanged || g.MovingWindow || g.ActiveId != 0)
             {
@@ -2262,7 +2269,7 @@ namespace
         ImVec2 pos = rect.Min;
         if (opened)
         {
-            const float left = _panelAnimation ? 1.0f - (std::min)(_openedTime / OpenSlideTime, 1.0f) : 0.0f;
+            const float left = _animations ? 1.0f - (std::min)(_openedTime / OpenSlideTime, 1.0f) : 0.0f;
             const float offset = ImTrunc(OpenSlideDistance * left * left * left);
             _openedTime += ImGui::GetIO().DeltaTime;
             switch (group.Side)
@@ -2712,6 +2719,7 @@ namespace xg::imui::detail
         for (PanelStrip& strip : _strips)
             strip.Items.clear();
         _stripsShown = false;
+        _dockArea = ImRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
         ApplyFoldRequests();
         RefreshFolded();
         if (_folded.empty())
@@ -2993,6 +3001,54 @@ namespace xg
         return XG_ImUIIsPanelFullscreen(panel);
     }
 
+    XG_MODULE_EXPORT bool XG_ImUIGetPanelPlace(imui::PanelHandle panel, imui::PanelPlace* place)
+    {
+        if (!place || place->Size < sizeof(imui::PanelPlace) || !IsRegistered(panel) || !ImGui::GetCurrentContext())
+            return false;
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const auto local = [viewport](const ImVec2& min, const ImVec2& max) {
+            return Rect(Vec2(min.x - viewport->Pos.x, min.y - viewport->Pos.y), Vec2(max.x - viewport->Pos.x, max.y - viewport->Pos.y));
+        };
+        place->Docked = 0;
+        place->Content = Rect();
+        place->Fullscreen = Rect();
+        place->Viewport = Vec2(viewport->Size.x, viewport->Size.y);
+        place->Shown = nullptr;
+        const ImGuiWindow* window = ImGui::FindWindowByName(panel->WindowName.c_str());
+        if (!window)
+            return false;
+        ImGuiDockNode* node = window->DockNode;
+        if (!panel->Open || !node)
+            return true;
+        const ImGuiWindow* shown = node->VisibleWindow;
+        if (shown)
+            for (PanelEntry* entry : _panels)
+                if (!entry->Removed && ImHashStr(entry->WindowName.c_str()) == shown->ID)
+                    place->Shown = entry;
+        if (ImGui::DockNodeGetRootNode(node)->ID != imui::detail::_mainDockspace)
+            return true;
+        const float tabs = node->TabBar ? node->TabBar->BarRect.GetHeight() : ImGui::GetFrameHeight();
+        place->Docked = 1;
+        place->Content = local(ImVec2(node->Pos.x, node->Pos.y + tabs), ImVec2(node->Pos.x + node->Size.x, node->Pos.y + node->Size.y));
+        place->Fullscreen = local(ImVec2(_dockArea.Min.x, _dockArea.Min.y + tabs), _dockArea.Max);
+        if (shown)
+            place->Content = local(shown->InnerRect.Min, shown->InnerRect.Max);
+        return true;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUIDrawOverlayTexture(uint64_t textureId, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 outline)
+    {
+        if (textureId == 0 || !rect || !uv0 || !uv1 || !ImGui::GetCurrentContext())
+            return;
+        ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const Rect r = LoadRect(rect);
+        const ImVec2 lo(viewport->Pos.x + r.min.x, viewport->Pos.y + r.min.y), hi(viewport->Pos.x + r.max.x, viewport->Pos.y + r.max.y);
+        ImDrawList* draw = ImGui::GetForegroundDrawList(viewport);
+        draw->AddImage(ImTextureRef(static_cast<ImTextureID>(textureId)), lo, hi, ToImVec2(LoadVec2(uv0)), ToImVec2(LoadVec2(uv1)));
+        if (const ImU32 color = ToImU32(outline); (color & IM_COL32_A_MASK) != 0)
+            draw->AddRect(lo, hi, color);
+    }
+
     XG_MODULE_EXPORT void XG_ImUIDockPanel(imui::PanelHandle panel)
     {
         if (!IsRegistered(panel))
@@ -3111,9 +3167,14 @@ namespace xg
         imui::detail::_iconTints = enabled;
     }
 
-    XG_MODULE_EXPORT void XG_ImUISetPanelAnimation(bool enabled)
+    XG_MODULE_EXPORT void XG_ImUISetAnimations(bool enabled)
     {
-        _panelAnimation = enabled;
+        _animations = enabled;
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUIAreAnimationsEnabled()
+    {
+        return _animations;
     }
 
     XG_MODULE_EXPORT void XG_ImUIResetLayout()

@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 67;
+    inline constexpr uint32_t ApiVersion = 68;
 
     struct Context;
     struct PanelEntry;
@@ -71,6 +71,8 @@ namespace xg::imui
         // A floating tool palette (ApiVersion 33): no title bar, never docked, resizable; the content draws its own header
         // and moves the window with XG_ImUIWindowDragArea.
         Palette      = 1 << 4,
+        // With FillViewport (ApiVersion 68): covers the whole main window, with its bars, and shows in front of its panels.
+        Cover        = 1 << 5,
     };
     XG_ENABLE_FLAGS(PanelFlags)
 
@@ -500,6 +502,19 @@ namespace xg::imui
         Vec2 Offset;
     };
 
+    // Where a panel is in the main window (ApiVersion 68), relative to the window's top left corner. Content is the room
+    // under the tabs of the dock node it is in and Fullscreen the one it would fill as a fullscreen panel, both only while
+    // it is Docked in the main dock area. Shown is the panel whose tab shows in that node, or null.
+    struct PanelPlace
+    {
+        uint32_t Size = sizeof(PanelPlace);
+        uint32_t Docked = 0;
+        Rect Content;
+        Rect Fullscreen;
+        Vec2 Viewport;
+        PanelHandle Shown = nullptr;
+    };
+
     // Where the current panel is, in screen coordinates. DockNode is the panel's own dock node and DockSpace the root
     // node of its dock tree (both equal to Window when floating), so comparing them tells which side it is docked on.
     struct PanelPlacement
@@ -539,6 +554,11 @@ namespace xg
     // focuses the panel; both return whether it is fullscreen now.
     XG_MODULE_EXPORT bool XG_ImUIIsPanelFullscreen(imui::PanelHandle panel);
     XG_MODULE_EXPORT bool XG_ImUISetPanelFullscreen(imui::PanelHandle panel, bool fullscreen);
+    // Where a panel is in the main window (ApiVersion 68); see PanelPlace. False when it has no window yet.
+    XG_MODULE_EXPORT bool XG_ImUIGetPanelPlace(imui::PanelHandle panel, imui::PanelPlace* place);
+    // Draws a renderer texture over everything in the main window this frame (ApiVersion 68). rect is relative to the main
+    // window; an outline with a zero alpha isn't drawn. Takes no input. Call it inside a frame.
+    XG_MODULE_EXPORT void XG_ImUIDrawOverlayTexture(uint64_t textureId, const Rect* rect, const Vec2* uv0, const Vec2* uv1, Color32 outline);
     XG_MODULE_EXPORT void XG_ImUIRequestRepaint(imui::PanelHandle panel);
     // Floating panels (ApiVersion 39): size limits applied every frame (a max component <= 0 = no limit; all zero clears
     // them), and a size applied once on the next frame.
@@ -569,8 +589,10 @@ namespace xg
     // Whether a docked panel alone in its dock area hides its tab behind a grip bar (ApiVersion 34; default true). False
     // keeps the usual tab strip.
     XG_MODULE_EXPORT void XG_ImUISetLonePanelGrip(bool enabled);
-    // Whether panels and vertical tabs of Auto Hide slide open (ApiVersion 67; default true).
-    XG_MODULE_EXPORT void XG_ImUISetPanelAnimation(bool enabled);
+    // The one switch for every animation of the editor's UI (ApiVersion 68; default true). Off, anything that would move, fade
+    // or pulse shows its end state at once. Every new animation must ask it.
+    XG_MODULE_EXPORT void XG_ImUISetAnimations(bool enabled);
+    XG_MODULE_EXPORT bool XG_ImUIAreAnimationsEnabled();
     // Whether icons drawn in the plain StyleColor::Icon take their own colour (ApiVersion 58; default true).
     XG_MODULE_EXPORT void XG_ImUISetIconTints(bool enabled);
 

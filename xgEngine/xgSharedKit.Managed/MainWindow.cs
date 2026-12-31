@@ -65,6 +65,13 @@ namespace xg
             return XG_SetMainWindowState(ScriptRuntime.EnginePtr, &abi);
         }
 
+        // Covers the display with the window, or puts it back the way it was before (maximized or its old size).
+        public static void SetFullscreen(bool fullscreen)
+        {
+            if (ScriptRuntime.EnginePtr != 0)
+                XG_SetMainWindowFullscreen(ScriptRuntime.EnginePtr, fullscreen);
+        }
+
         // While held, the user's close requests don't close the window; poll TakeCloseRequest and call
         // ScriptRuntime.RequestQuit to close it.
         public static void HoldCloseRequests(bool hold)
@@ -111,6 +118,9 @@ namespace xg
         [LibraryImport(NativeLib, EntryPoint = "XG_SetMainWindowState")]
         [return: MarshalAs(UnmanagedType.U1)]
         private static partial bool XG_SetMainWindowState(nint engine, StateAbi* state);
+
+        [LibraryImport(NativeLib, EntryPoint = "XG_SetMainWindowFullscreen")]
+        private static partial void XG_SetMainWindowFullscreen(nint engine, [MarshalAs(UnmanagedType.U1)] bool fullscreen);
 
         [LibraryImport(NativeLib, EntryPoint = "XG_HoldCloseRequests")]
         private static partial void XG_HoldCloseRequests(nint engine, [MarshalAs(UnmanagedType.U1)] bool hold);

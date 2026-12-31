@@ -17,7 +17,9 @@ namespace xgEditor.CoreCLR
         internal const string HideLonePanelTabsKey = "hideLonePanelTabs";
         internal const string ShowShortcutHintsKey = "showShortcutHints";
         internal const string TintIconsKey = "tintIcons";
-        internal const string AnimatePanelsKey = "animatePanels";
+        internal const string AnimationsKey = "editorAnimations";
+        // The key of the setting while it was only for Auto Hide.
+        private const string OldAnimationsKey = "animatePanels";
 
         private sealed class Driver : SettingsFileDriver
         {
@@ -38,11 +40,13 @@ namespace xgEditor.CoreCLR
         private static void ApplyToEditor(SettingsFile file)
         {
             ImUI.SetLonePanelGrip(file.GetBool(HideLonePanelTabsKey, true));
-            ImUI.SetPanelAnimation(file.GetBool(AnimatePanelsKey, true));
+            ImUI.SetAnimations(Animations(file));
             Ribbon.ShowShortcutHints = file.GetBool(ShowShortcutHintsKey, true);
             ImUI.SetIconTints(file.GetBool(TintIconsKey, true));
             ScriptEditor.Kind = ScriptEditor.Parse(file.GetString(ScriptEditor.SettingKey, "auto"));
         }
+
+        private static bool Animations(SettingsFile file) => file.GetBool(AnimationsKey, file.GetBool(OldAnimationsKey, true));
 
         public ISettingsDriver CreateDriver(SettingsPageContext context)
         {
@@ -64,14 +68,15 @@ namespace xgEditor.CoreCLR
                     on => file.Set(HideLonePanelTabsKey, on),
                     "A panel alone in its dock area hides its tab and shows a grip bar; hovering the grip shows the tab",
                     "tab grip dock panel lone single hide"))
-                .Add(Setting.Toggle(AnimatePanelsKey, "Animate Auto Hide", () => file.GetBool(AnimatePanelsKey, true),
-                    on => file.Set(AnimatePanelsKey, on),
-                    "Panels on auto hide and their vertical tabs slide open; off shows them at once",
-                    "animation slide auto hide panel fold strip motion"))
                 .Add(Setting.Toggle(ShowShortcutHintsKey, "Show Shortcut Hints", () => file.GetBool(ShowShortcutHintsKey, true),
                     on => file.Set(ShowShortcutHintsKey, on),
                     "Tool buttons and toggles show their keyboard shortcut in small text at the bottom-right; tooltips always name it",
                     "shortcut key keyboard hint hotkey ribbon button"));
+            SettingsCard motion = new SettingsCard("Animation", SettingsScope.Global, driver.Label) { Icon = Icon.Play }
+                .Add(Setting.Toggle(AnimationsKey, "Editor Animations", () => Animations(file),
+                    on => file.Set(AnimationsKey, on),
+                    "The editor's own UI moves: panels slide and grow, highlights blink and the Scene camera glides. Off shows the result at once. It doesn't change the game",
+                    "animation animate motion reduce slide auto hide panel play fullscreen expand fade blink camera"));
             SettingsCard tools = new SettingsCard("External Tools", SettingsScope.Global, driver.Label) { Icon = Icon.Code }
                 .Add(new Setting(ScriptEditor.SettingKey, "External Script Editor", () =>
                 {
@@ -85,7 +90,7 @@ namespace xgEditor.CoreCLR
                     Tooltip = "Opens scripts and shaders (double-click, Open Script) in this editor with the project's solution",
                     Keywords = "ide visual studio code rider script editor external open solution",
                 });
-            return [icons, panels, tools];
+            return [icons, panels, motion, tools];
         }
     }
 

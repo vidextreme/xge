@@ -59,7 +59,7 @@ namespace xg::imui::detail
                 ImGui::PopStyleColor();
             }
 
-            if (ImGui::IsMouseHoveringRect(drag.Min, drag.Max) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            if (!window->IsFullscreen() && ImGui::IsMouseHoveringRect(drag.Min, drag.Max) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
             {
                 if (maximized) window->Restore(); else window->Maximize();
             }
@@ -159,7 +159,7 @@ namespace xg::imui::detail
 
     static void DrawWindowOutline(Window* mainWindow)
     {
-        if (!mainWindow || !mainWindow->HasCustomFrame() || mainWindow->IsMaximized())
+        if (!mainWindow || !mainWindow->HasCustomFrame() || mainWindow->IsMaximized() || mainWindow->IsFullscreen())
             return;
         ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::GetForegroundDrawList(viewport)->AddRect(viewport->Pos,

@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 67;
+        public const uint ApiVersion = 68;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -65,6 +65,12 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIIsPanelFullscreen")]
         public static partial byte IsPanelFullscreen(nint panel);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIGetPanelPlace")]
+        public static partial byte GetPanelPlace(nint panel, NativePanelPlace* place);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIDrawOverlayTexture")]
+        public static partial void DrawOverlayTexture(ulong textureId, Rect* rect, Vector2* uv0, Vector2* uv1, Color32 outline);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelFullscreen")]
         public static partial byte SetPanelFullscreen(nint panel, byte fullscreen);
@@ -108,8 +114,11 @@ namespace xg.imui
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetLonePanelGrip")]
         public static partial void SetLonePanelGrip(byte enabled);
 
-        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelAnimation")]
-        public static partial void SetPanelAnimation(byte enabled);
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetAnimations")]
+        public static partial void SetAnimations(byte enabled);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIAreAnimationsEnabled")]
+        public static partial byte AreAnimationsEnabled();
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIBeginStripTabs")]
         public static partial StripTabsPlace BeginStripTabs(nint ctx, StripTabsDesc* desc, StripTabsInfo* info);

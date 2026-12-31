@@ -204,6 +204,7 @@ namespace xgEditor.CoreCLR
             EditorLayoutFile layout = new();
             if (MainWindow.TryGet(out MainWindow.State state))
             {
+                state = GameView.WindowBefore ?? state;
                 if (!state.Maximized && !state.Fullscreen)
                     _restored = state;
                 MainWindow.State rect = _restored ?? state;

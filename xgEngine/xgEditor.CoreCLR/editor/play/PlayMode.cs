@@ -43,6 +43,9 @@ namespace xgEditor.CoreCLR
         public static double Time => _time;
         public static long Frames => _frames;
 
+        // Seconds the last editor frame took.
+        public static float FrameSeconds { get; private set; }
+
         public static bool CanPlay => true;
 
         // Edit mode runs no component updates in any module.
@@ -100,6 +103,7 @@ namespace xgEditor.CoreCLR
                 _frames = 0;
                 SetRunning(true);
                 SetState(PlayState.Playing);
+                GameView.OnPlay();
             });
         }
 
@@ -152,6 +156,7 @@ namespace xgEditor.CoreCLR
                 _editorSnapshot = null;
                 _transforms = null;
                 SetState(PlayState.Edit);
+                GameView.OnStop();
                 xg.Time.Scale = 1.0f;
                 ChoreoScripts.StopAll();
                 foreach (ScriptModuleInfo module in ScriptModules.Snapshot())
@@ -200,6 +205,7 @@ namespace xgEditor.CoreCLR
         // Per editor frame (main thread).
         public static void Update(float dt)
         {
+            FrameSeconds = dt;
             if (State == PlayState.Playing)
             {
                 _frames++;
@@ -264,6 +270,10 @@ namespace xgEditor.CoreCLR
                 case "resume": Resume(); break;
                 case "step": Step(); Debug.Log($"[Play] Step requested (frame {_frames})"); break;
                 case "stop": Stop(); break;
+                case "still": ImUI.SetAnimations(false); break;
+                case "normal": GameView.Mode = GameViewMode.Normal; break;
+                case "expanded": GameView.Mode = GameViewMode.Expanded; break;
+                case "fullscreen": GameView.Mode = GameViewMode.Fullscreen; break;
                 case "frames": Debug.Log($"[Play] {State}: frame {_frames}, {_time:F2} s"); break;
                 case "state":
                     Debug.Log($"[Play] {State} editor state: {ReloadState.Capture()}");

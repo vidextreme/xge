@@ -97,12 +97,18 @@ namespace xg.imui
                 Native.SetLonePanelGrip(enabled ? (byte)1 : (byte)0);
         }
 
-        // Whether panels and vertical tabs of Auto Hide slide open (default true).
-        public static void SetPanelAnimation(bool enabled)
+        // The one switch for every animation of the editor's UI (Settings > Interface > Editor Animations). Code that animates
+        // uses UIAnimation, which asks it.
+        public static void SetAnimations(bool enabled)
         {
             if (EnsureCompatible())
-                Native.SetPanelAnimation(enabled ? (byte)1 : (byte)0);
+                Native.SetAnimations(enabled ? (byte)1 : (byte)0);
         }
+
+        // Draws a renderer texture over everything in the main window this frame, without taking input. rect is relative to
+        // the main window (PanelPlace); an outline with a zero alpha isn't drawn. Call it inside a GUI callback.
+        public static unsafe void DrawOverlay(ulong textureId, Rect rect, Vector2 uv0, Vector2 uv1, Color32 outline) =>
+            Native.DrawOverlayTexture(textureId, &rect, &uv0, &uv1, outline);
 
         public static bool IconTints { get; private set; } = true;
 

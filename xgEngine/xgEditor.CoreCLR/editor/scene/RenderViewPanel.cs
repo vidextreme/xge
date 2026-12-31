@@ -90,6 +90,20 @@ namespace xgEditor.CoreCLR
         // Whether a click on a box of the density analysis selects its actor (the Scene view selects by its own click).
         protected virtual bool ClickSelects => false;
 
+        // The size to render at instead of the panel's, while the picture is shown somewhere else (pixels).
+        protected virtual Vector2? RenderSize => null;
+
+        // Whether the view shows only its picture: no outline, options or other overlays.
+        protected virtual bool PictureOnly => false;
+
+        // The picture was drawn at rect (draw space).
+        protected virtual void OnPicture(Rect rect)
+        {
+        }
+
+        // The size the view renders at.
+        internal Vector2 ViewSize => new(_width, _height);
+
         // Draws over the view (rect = the view in draw space).
         protected virtual void DrawOverlay(Rect rect)
         {
@@ -116,7 +130,11 @@ namespace xgEditor.CoreCLR
         {
             _state.TextureId = _view;
             Vector4 viewport = Viewport;
-            if (viewport.x <= 0.0f && viewport.y <= 0.0f && viewport.z >= 1.0f && viewport.w >= 1.0f)
+            if (PictureOnly)
+            {
+                DrawPicture(viewport);
+            }
+            else if (viewport.x <= 0.0f && viewport.y <= 0.0f && viewport.z >= 1.0f && viewport.w >= 1.0f)
             {
                 Gui.SceneView("##render_view", ref _state, "No 3D renderer (RendererModule is empty)");
                 Rect viewRect = Gui.ItemRect;
@@ -134,6 +152,8 @@ namespace xgEditor.CoreCLR
 
             int width = _state.PixelWidth;
             int height = _state.PixelHeight;
+            if (RenderSize is { } fixedSize)
+                (width, height) = ((int)fixedSize.x, (int)fixedSize.y);
             if (SceneViews.HasRenderer() == 0 || width <= 0 || height <= 0)
                 return;
 
@@ -408,17 +428,39 @@ namespace xgEditor.CoreCLR
                 + $"split {(debug.Split ? $"view {panel._splitView} at {debug.SplitPosition:0.00} B {debug.B.Describe()}" : "off")}");
         }
 
+        private static Rect ViewportRect(Vector4 viewport, Vector2 size)
+        {
+            float x = Math.Clamp(viewport.x, 0.0f, 1.0f) * size.x;
+            float y = Math.Clamp(viewport.y, 0.0f, 1.0f) * size.y;
+            float w = MathF.Max(Math.Clamp(viewport.z, 0.0f, 1.0f) * size.x, 8.0f);
+            float h = MathF.Max(Math.Clamp(viewport.w, 0.0f, 1.0f) * size.y, 8.0f);
+            return Rect.FromXYWH(x, y, MathF.Min(w, size.x - x), MathF.Min(h, size.y - y));
+        }
+
+        private void DrawPicture(Vector4 viewport)
+        {
+            Vector2 size = Gui.AvailableSize;
+            using var canvas = Gui.Canvas("##picture", size);
+            canvas.Draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, size.x, size.y), new Color32(0, 0, 0, 255));
+            Rect rect = ViewportRect(viewport, size);
+            if (_view != 0)
+                canvas.Draw.ExternalImage(_view, rect);
+            _state.PixelSize = rect.Size;
+            _state.MousePosition = Gui.MousePosition;
+            _state.DragLeft = _state.DragRight = _state.DragMiddle = default;
+            _state.Wheel = 0.0f;
+            _state.Flags = SceneViewFlags.None;
+            ViewRect = rect;
+            OnPicture(rect);
+        }
+
         // The view inside a part of the panel; the rest is a dark letterbox.
         private void DrawViewport(Vector4 viewport)
         {
             Vector2 size = Gui.AvailableSize;
             using var canvas = Gui.Canvas("##viewport_area", size);
             canvas.Draw.RectFilled(Rect.FromXYWH(0.0f, 0.0f, size.x, size.y), new Color32(14, 15, 17, 255));
-            float x = Math.Clamp(viewport.x, 0.0f, 1.0f) * size.x;
-            float y = Math.Clamp(viewport.y, 0.0f, 1.0f) * size.y;
-            float w = MathF.Max(Math.Clamp(viewport.z, 0.0f, 1.0f) * size.x, 8.0f);
-            float h = MathF.Max(Math.Clamp(viewport.w, 0.0f, 1.0f) * size.y, 8.0f);
-            Rect rect = Rect.FromXYWH(x, y, MathF.Min(w, size.x - x), MathF.Min(h, size.y - y));
+            Rect rect = ViewportRect(viewport, size);
             using var region = Gui.Region("##viewport", rect, out _);
             if (!region.IsOpen)
                 return;

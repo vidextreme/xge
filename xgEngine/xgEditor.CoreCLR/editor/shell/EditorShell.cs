@@ -25,6 +25,8 @@ namespace xgEditor.CoreCLR
         private const float IconPillWidth = 26.0f;
         private const float ChevronWidth = 14.0f;
         private const float ChevronRounding = 7.0f;
+        private const float PlayArrowWidth = 18.0f;
+        private const float ExpandSeconds = 0.14f;
         private const float StandaloneWidth = IconPillWidth + 1.0f + ChevronWidth;
         private const float TaskBarWidth = 90.0f;
         private const float TaskPanelWidth = 330.0f;
@@ -79,6 +81,7 @@ namespace xgEditor.CoreCLR
             BarLabel("##project_name", project?.Name ?? "No project");
             float left = Gui.ItemRect.min.x;
             DrawSceneName();
+            GameView.OnGUI();
             float capsuleWidth = PlayCapsuleWidth();
             float used = Gui.ItemRect.max.x - left + ButtonGap;
             Gui.Space(MathF.Max(MathF.Floor((full - CollapsedCapsuleWidth) * 0.5f - used), 0.0f));
@@ -129,33 +132,47 @@ namespace xgEditor.CoreCLR
             if (openLayout)
                 LayoutMenu.Open();
 
-            StandaloneMenu.OnGUI(new Vector2(chevron.max.x - StandaloneWidth, chevron.max.y + CapsulePad + 3.0f));
+            GameViewMenu.Arrow.OnGUI(new Vector2(chevron.max.x - CollapsedCapsuleWidth + CapsulePad * 2.0f, chevron.max.y + CapsulePad + 3.0f));
+            StandaloneMenu.Arrow.OnGUI(new Vector2(chevron.max.x - StandaloneWidth, chevron.max.y + CapsulePad + 3.0f));
 
             LayoutMenu.OnGUI(new Vector2(actions.max.x - ContextMenu.Width, actions.max.y - ButtonTop + 3.0f));
         }
 
-        private const float CollapsedCapsuleWidth = CapsulePad + RoundSize + PillGap + StandaloneWidth + CapsulePad;
+        // How far the capsule is open for play mode (0..1), and the timer it shows while it closes.
+        private static float _capsuleOpen;
+        private static string _capsuleTimer = string.Empty;
+
+        private const float CollapsedCapsuleWidth = CapsulePad + RoundSize + 1.0f + PlayArrowWidth + PillGap + StandaloneWidth + CapsulePad;
 
         private static float PlayCapsuleWidth()
         {
-            float width = CollapsedCapsuleWidth;
-            if (PlayMode.State == PlayState.Edit)
-                return width;
+            bool session = PlayMode.State != PlayState.Edit;
+            _capsuleOpen = UIAnimation.Step(_capsuleOpen, session, ExpandSeconds, PlayMode.FrameSeconds);
+            if (session)
+                _capsuleTimer = PlayMode.TimerText;
+            if (_capsuleOpen <= 0.0f)
+                return CollapsedCapsuleWidth;
             float timerWidth;
             using (Gui.Font(FontStyle.Mono, TimerFontSize))
-                timerWidth = MathF.Ceiling(Gui.MeasureText(PlayMode.TimerText).x);
-            return width + StepWidth + PillGap + IconPillWidth + 6.0f + timerWidth + 6.0f + 1.0f + PillGap;
+                timerWidth = MathF.Ceiling(Gui.MeasureText(_capsuleTimer).x);
+            float open = CapsulePad + RoundSize + PillGap + StepWidth + PillGap + IconPillWidth + 6.0f + timerWidth + 6.0f + 1.0f + PillGap + StandaloneWidth + CapsulePad;
+            float shown = CapsuleShown(session);
+            return MathF.Round(CollapsedCapsuleWidth + (open - CollapsedCapsuleWidth) * shown);
         }
+
+        // Fast at the start in both directions.
+        private static float CapsuleShown(bool session) =>
+            session ? UIAnimation.EaseOut(_capsuleOpen) : 1.0f - UIAnimation.EaseOut(1.0f - _capsuleOpen);
 
         // The transport capsule. Its edit-mode form is centred on the toolbar (after the scene name when there isn't
         // room), and play mode keeps its left edge, so Play/Pause stays under the cursor and the timer never shifts it.
-        // Edit mode: [Play] [Standalone|v]. Play mode expands it to the right:
+        // Edit mode: [Play|v] [Standalone|v]. Play mode expands it to the right, without Play's arrow (GameViewMenu):
         // [Pause/Resume] [+1] [Stop] timer | [Standalone|v], tinted green while playing and amber while paused.
         private static void DrawPlayCapsule(float width)
         {
             PlayState state = PlayMode.State;
             bool session = state != PlayState.Edit;
-            string timer = session ? PlayMode.TimerText : string.Empty;
+            float shown = CapsuleShown(session);
 
             using var canvas = Gui.Canvas("##play_capsule", new Vector2(width, CapsuleHeight));
             Painter draw = canvas.Draw;
@@ -174,7 +191,7 @@ namespace xgEditor.CoreCLR
                 PlayState.Playing => "Pause",
                 PlayState.Paused => "Resume",
                 _ => "Play in editor",
-            } + PlayCommands.ShortcutSuffix(PlayCommands.PlayPauseId));
+            } + PlayCommands.ShortcutSuffix(PlayCommands.PlayPauseId) + (session ? string.Empty : $"\nGame view: {GameView.Mode}"));
             bool hovered = canToggle && hit.Hovered();
             Vector2 center = new(round.min.x + RoundSize * 0.5f, round.min.y + RoundSize * 0.5f);
             Color32 fill;
@@ -187,7 +204,12 @@ namespace xgEditor.CoreCLR
             {
                 fill = Style.Color(hovered ? StyleColor.ButtonHover : StyleColor.Button);
             }
-            draw.CircleFilled(center, RoundSize * 0.5f, fill);
+            if (shown < 1.0f)
+                DrawPlayArrow(draw, Rect.FromXYWH(round.max.x + 1.0f, top, PlayArrowWidth, RoundSize), !session, 1.0f - shown);
+            if (shown <= 0.0f && !session)
+                HalfPill(draw, round, true, fill);
+            else
+                draw.CircleFilled(center, RoundSize * 0.5f, fill);
             if (session)
                 draw.Circle(center, RoundSize * 0.5f - 0.5f, tint, 1.0f);
             Color32 glyph = !canToggle ? Dim() : session ? tint : Style.Color(ImUI.IconTints ? StyleColor.Icon : StyleColor.Text);
@@ -196,37 +218,39 @@ namespace xgEditor.CoreCLR
             if (canToggle && hit.Clicked())
                 PlayMode.TogglePlayPause();
             x += RoundSize + PillGap;
+            float standaloneLeft = width - CapsulePad - StandaloneWidth;
 
             float pillTop = (CapsuleHeight - RoundSize) * 0.5f;
-            if (session)
+            if (shown > 0.0f)
             {
+                draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, MathF.Max(standaloneLeft - 2.0f, 0.0f), CapsuleHeight));
                 bool paused = state == PlayState.Paused;
                 Rect step = Rect.FromXYWH(x, pillTop, StepWidth, RoundSize);
-                if (Pill(draw, "##play_step", step, (paused ? "Step one frame" : "Step one frame (pause first)") + PlayCommands.ShortcutSuffix(PlayCommands.StepId), paused))
+                if (Pill(draw, "##play_step", step, (paused ? "Step one frame" : "Step one frame (pause first)") + PlayCommands.ShortcutSuffix(PlayCommands.StepId), paused, session, shown))
                     PlayMode.Step();
                 Vector2 plusSize = Gui.MeasureText("+1");
                 draw.Text(new Vector2(MathF.Round(step.min.x + (StepWidth - plusSize.x) * 0.5f), MathF.Round(step.min.y + (RoundSize - plusSize.y) * 0.5f)),
-                    paused ? Style.Color(StyleColor.Text) : Dim(), "+1");
+                    Faded(paused ? Style.Color(StyleColor.Text) : Dim(), shown), "+1");
                 x += StepWidth + PillGap;
 
                 Rect stop = Rect.FromXYWH(x, pillTop, IconPillWidth, RoundSize);
-                if (Pill(draw, "##play_stop", stop, "Stop" + PlayCommands.ShortcutSuffix(PlayCommands.StopId), true))
+                if (Pill(draw, "##play_stop", stop, "Stop" + PlayCommands.ShortcutSuffix(PlayCommands.StopId), true, session, shown))
                     PlayMode.Stop();
                 Vector2 stopCenter = new(stop.min.x + IconPillWidth * 0.5f, stop.min.y + RoundSize * 0.5f);
-                draw.RectFilled(Rect.FromXYWH(stopCenter.x - 5.0f, stopCenter.y - 5.0f, 10.0f, 10.0f), Style.Color(StyleColor.Text), 1.0f);
+                draw.RectFilled(Rect.FromXYWH(stopCenter.x - 5.0f, stopCenter.y - 5.0f, 10.0f, 10.0f), Faded(Style.Color(StyleColor.Text), shown), 1.0f);
                 x += IconPillWidth + 6.0f;
 
                 using (Gui.Font(FontStyle.Mono, TimerFontSize))
                 {
                     float lineHeight = Gui.MeasureText("0").y;
-                    draw.Text(new Vector2(x, MathF.Round((CapsuleHeight - lineHeight) * 0.5f)), Style.Color(StyleColor.TextDim), timer);
+                    draw.Text(new Vector2(x, MathF.Round((CapsuleHeight - lineHeight) * 0.5f)), Faded(Style.Color(StyleColor.TextDim), shown), _capsuleTimer);
                 }
-                x = width - CapsulePad - StandaloneWidth - PillGap - 1.0f;
-                draw.Line(new Vector2(x + 0.5f, 6.0f), new Vector2(x + 0.5f, CapsuleHeight - 6.0f), Style.Color(StyleColor.Border), 1.0f);
-                x += 1.0f + PillGap;
+                x = standaloneLeft - PillGap - 1.0f;
+                draw.Line(new Vector2(x + 0.5f, 6.0f), new Vector2(x + 0.5f, CapsuleHeight - 6.0f), Faded(Style.Color(StyleColor.Border), shown), 1.0f);
+                draw.PopClip();
             }
 
-            Rect standalone = Rect.FromXYWH(x, pillTop, IconPillWidth, RoundSize);
+            Rect standalone = Rect.FromXYWH(standaloneLeft, pillTop, IconPillWidth, RoundSize);
             int running = StandaloneLauncher.RunningCount;
             string? blocked = StandaloneMenu.Blocked;
             bool canLaunch = blocked is null;
@@ -244,18 +268,41 @@ namespace xgEditor.CoreCLR
             Result more = Gui.HitArea("##play_standalone_menu", chevron);
             Gui.Tooltip(blocked ?? "More ways to play standalone");
             if (canLaunch)
-                StandaloneMenu.Chevron(more);
-            bool open = StandaloneMenu.IsOpen;
+                StandaloneMenu.Arrow.Press(more);
+            bool open = StandaloneMenu.Arrow.IsOpen;
             HalfPill(draw, chevron, false, Style.Color(open ? StyleColor.Accent : canLaunch && more.Hovered() ? StyleColor.ButtonHover : StyleColor.Button));
             Vector2 tip = new(chevron.min.x + ChevronWidth * 0.5f - 1.0f, chevron.min.y + RoundSize * 0.5f);
             draw.TriangleFilled(new Vector2(tip.x - 4.0f, tip.y - 2.0f), new Vector2(tip.x + 4.0f, tip.y - 2.0f), new Vector2(tip.x, tip.y + 3.0f),
                 !canLaunch ? Dim() : Style.Color(open ? StyleColor.Text : StyleColor.TextDim));
         }
 
-        // One part of a button split in two: round on its outer side, with softer corners on the chevron's.
-        private static void HalfPill(Painter draw, Rect rect, bool left, Color32 color)
+        // The arrow beside Play: how the game is shown. Round, and gone while playing.
+        private static void DrawPlayArrow(Painter draw, Rect rect, bool enabled, float alpha)
         {
-            float rounding = left ? rect.Height * 0.5f : ChevronRounding;
+            Result hit = Result.None;
+            if (enabled)
+            {
+                hit = Gui.HitArea("##play_view_menu", rect);
+                Gui.Tooltip("How the game is shown");
+                GameViewMenu.Arrow.Press(hit);
+            }
+            bool open = GameViewMenu.Arrow.IsOpen;
+            HalfPill(draw, rect, false, Faded(Style.Color(open ? StyleColor.Accent : hit.Hovered() ? StyleColor.ButtonHover : StyleColor.Button), alpha), rect.Height * 0.5f);
+            Vector2 tip = new(rect.min.x + rect.Width * 0.5f - 1.5f, rect.min.y + rect.Height * 0.5f);
+            draw.TriangleFilled(new Vector2(tip.x - 4.0f, tip.y - 2.0f), new Vector2(tip.x + 4.0f, tip.y - 2.0f), new Vector2(tip.x, tip.y + 3.0f),
+                Faded(Style.Color(open ? StyleColor.Text : StyleColor.TextDim), alpha));
+        }
+
+        private static Color32 Faded(Color32 color, float alpha)
+        {
+            color.a = (byte)(color.a * Math.Clamp(alpha, 0.0f, 1.0f));
+            return color;
+        }
+
+        // One part of a button split in two: round on its outer side, with softer corners on the chevron's.
+        private static void HalfPill(Painter draw, Rect rect, bool left, Color32 color, float rightRounding = ChevronRounding)
+        {
+            float rounding = left ? rect.Height * 0.5f : rightRounding;
             draw.PushClip(rect);
             draw.RectFilled(Rect.FromXYWH(left ? rect.min.x : rect.min.x - rounding, rect.min.y, rect.Width + rounding, rect.Height), color, rounding);
             draw.PopClip();
@@ -274,12 +321,16 @@ namespace xgEditor.CoreCLR
         }
 
         // A round-ended button inside the capsule; returns whether it was clicked.
-        private static bool Pill(Painter draw, string id, Rect rect, string tooltip, bool enabled)
+        private static bool Pill(Painter draw, string id, Rect rect, string tooltip, bool enabled, bool live, float alpha)
         {
-            Result hit = Gui.HitArea(id, rect);
-            Gui.Tooltip(tooltip);
+            Result hit = Result.None;
+            if (live)
+            {
+                hit = Gui.HitArea(id, rect);
+                Gui.Tooltip(tooltip);
+            }
             bool hovered = enabled && hit.Hovered();
-            draw.RectFilled(rect, Style.Color(hovered ? StyleColor.ButtonHover : StyleColor.Button), rect.Height * 0.5f);
+            draw.RectFilled(rect, Faded(Style.Color(hovered ? StyleColor.ButtonHover : StyleColor.Button), alpha), rect.Height * 0.5f);
             return enabled && hit.Clicked();
         }
 
@@ -488,7 +539,7 @@ namespace xgEditor.CoreCLR
         private static void DrawSpinner(Painter draw, Vector2 center, float radius)
         {
             const int Segments = 12;
-            float start = Environment.TickCount64 % 1000 / 1000.0f * MathF.Tau;
+            float start = UIAnimation.Enabled ? Environment.TickCount64 % 1000 / 1000.0f * MathF.Tau : 0.0f;
             Span<Vector2> points = stackalloc Vector2[Segments + 1];
             for (int i = 0; i <= Segments; i++)
             {

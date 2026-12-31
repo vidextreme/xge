@@ -352,7 +352,7 @@ namespace xgEditor.CoreCLR
             if (!_animating)
                 return;
             _animTime += dt;
-            float t = MathF.Min(_animTime / AnimationSeconds, 1.0f);
+            float t = UIAnimation.Enabled ? MathF.Min(_animTime / AnimationSeconds, 1.0f) : 1.0f;
             float s = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
             _pivot = Vector3.Lerp(_animFrom.Pivot, _animTo.Pivot, s);
             _yaw = _animFrom.Yaw + (_animTo.Yaw - _animFrom.Yaw) * s;
