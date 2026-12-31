@@ -1286,6 +1286,16 @@ namespace xg::imui::detail
             p.Box(-7.2f, -4.4f, 7.2f, 4.4f, 1.0f);
             p.Path({ p.On(-4.0f, -2.2f), p.On(-4.0f, 2.4f) });
             break;
+        case Icon::Fullscreen:
+            for (float x : { -1.0f, 1.0f })
+                for (float y : { -1.0f, 1.0f })
+                    p.Path({ p.On(x * 6.6f, y * 2.4f), p.On(x * 6.6f, y * 6.6f), p.On(x * 2.4f, y * 6.6f) });
+            break;
+        case Icon::FullscreenExit:
+            for (float x : { -1.0f, 1.0f })
+                for (float y : { -1.0f, 1.0f })
+                    p.Path({ p.On(x * 2.4f, y * 6.6f), p.On(x * 2.4f, y * 2.4f), p.On(x * 6.6f, y * 2.4f) });
+            break;
         }
     }
 }

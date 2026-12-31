@@ -127,7 +127,7 @@ namespace xg::imui::detail
         if (window->DockIsActive)
         {
             ImGuiDockNode* node = window->DockNode;
-            if (!node || !node->HostWindow || !node->TabBar || node->IsHiddenTabBar() || node->IsNoTabBar())
+            if (!node || !node->IsVisible || !node->HostWindow || !node->TabBar || node->IsHiddenTabBar() || node->IsNoTabBar())
                 return;
             const ImRect tab = window->DC.DockTabItemRect;
             if (tab.GetWidth() <= 0.0f)

@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 65;
+    inline constexpr uint32_t ApiVersion = 66;
 
     struct Context;
     struct PanelEntry;
@@ -150,6 +150,8 @@ namespace xg::imui
         // ApiVersion 63: a UI Document, a UI Theme, a font and the elements of UI Documents.
         UIDocument, UITheme, Font, UICanvas, UIRow, UIColumn, UIGrid, UIStack, UIScroll, UIList,
         UIText, UIButton, UIProgress, UISlider, UIToggle, UIInput,
+        // ApiVersion 66: four corners pointing out (Fullscreen) and in (FullscreenExit).
+        Fullscreen, FullscreenExit,
         Count
     };
 
@@ -501,6 +503,11 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUIFocusPanel(imui::PanelHandle panel);
     // Opens the panel docked into its slot on the next frame, even when the layout file remembers it floating (ApiVersion 19).
     XG_MODULE_EXPORT void XG_ImUIDockPanel(imui::PanelHandle panel);
+    // Fullscreen for a docked panel (ApiVersion 66): its dock node fills the main dock area, or the floating window it is
+    // docked in, until it is turned off. Only in the editor shell, and only while the window has other dock nodes. Set
+    // focuses the panel; both return whether it is fullscreen now.
+    XG_MODULE_EXPORT bool XG_ImUIIsPanelFullscreen(imui::PanelHandle panel);
+    XG_MODULE_EXPORT bool XG_ImUISetPanelFullscreen(imui::PanelHandle panel, bool fullscreen);
     XG_MODULE_EXPORT void XG_ImUIRequestRepaint(imui::PanelHandle panel);
     // Floating panels (ApiVersion 39): size limits applied every frame (a max component <= 0 = no limit; all zero clears
     // them), and a size applied once on the next frame.

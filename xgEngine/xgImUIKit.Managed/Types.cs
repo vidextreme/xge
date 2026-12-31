@@ -114,6 +114,8 @@ namespace xg.imui
         // ApiVersion 63: a UI Document, a UI Theme, a font and the elements of UI Documents.
         UIDocument, UITheme, Font, UICanvas, UIRow, UIColumn, UIGrid, UIStack, UIScroll, UIList,
         UIText, UIButton, UIProgress, UISlider, UIToggle, UIInput,
+        // ApiVersion 66: four corners pointing out (Fullscreen) and in (FullscreenExit).
+        Fullscreen, FullscreenExit,
     }
 
     // Mirrors xg::imui::TextFieldFlags.

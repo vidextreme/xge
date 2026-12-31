@@ -46,6 +46,7 @@ namespace xg::imui
         bool TabRevealed = false;
         ImGuiID RevealTabId = 0;
         ImGuiID RevealCloseId = 0;
+        ImGuiID RevealFullscreenId = 0;
         float ResizeGrab = 0.0f;
         // The floating window this panel draws the expand button for (itself, or its dock node's host), from the
         // last frame: the expanded state is kept up to date through it before the next Begin.
@@ -632,6 +633,115 @@ namespace
         return node && node->IsLeafNode() && node->Windows.Size == 1 && ImGui::DockNodeGetRootNode(const_cast<ImGuiDockNode*>(node))->IsDockSpace();
     }
 
+    // The dock node of a docked panel that fills its window (the main dock area or a floating window), at most one per
+    // dock tree. The other nodes of the tree are taken out while ImGui lays it out and put back right after, so the
+    // tree, its sizes and the saved layout never change. Runtime only.
+    struct FullscreenState
+    {
+        ImGuiID Node = 0;
+        ImVec2 RestoreSize;
+    };
+
+    struct HiddenNode
+    {
+        ImGuiDockNode* Node = nullptr;
+        ImVector<ImGuiWindow*> Windows;
+        bool Central = false;
+    };
+
+    struct HiddenTree
+    {
+        ImGuiDockNode* Root = nullptr;
+        ImGuiDockNode* CentralNode = nullptr;
+        std::vector<HiddenNode> Nodes;
+    };
+
+    std::vector<FullscreenState> _fullscreen;
+    std::vector<HiddenTree> _hiddenTrees;
+
+    ImGuiDockNode* FullscreenIn(ImGuiDockNode* root)
+    {
+        for (const FullscreenState& state : _fullscreen)
+            if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(state.Node); node && ImGui::DockNodeGetRootNode(node) == root)
+                return node;
+        return nullptr;
+    }
+
+    bool IsFullscreen(const ImGuiDockNode* node)
+    {
+        return node && std::any_of(_fullscreen.begin(), _fullscreen.end(), [node](const FullscreenState& s) { return s.Node == node->ID; });
+    }
+
+    int CountVisibleLeaves(const ImGuiDockNode* node)
+    {
+        if (!node || !node->IsVisible)
+            return 0;
+        return node->IsLeafNode() ? 1 : CountVisibleLeaves(node->ChildNodes[0]) + CountVisibleLeaves(node->ChildNodes[1]);
+    }
+
+    // Only a panel that shares its window with other dock nodes has something to fill.
+    bool CanFullscreen(ImGuiDockNode* node)
+    {
+        return node && node->IsLeafNode() && !node->IsRootNode()
+            && (IsFullscreen(node) || CountVisibleLeaves(ImGui::DockNodeGetRootNode(node)) > 1);
+    }
+
+    void DropFullscreen(ImGuiDockNode* root)
+    {
+        if (const ImGuiDockNode* node = FullscreenIn(root))
+            std::erase_if(_fullscreen, [node](const FullscreenState& s) { return s.Node == node->ID; });
+    }
+
+    void ToggleFullscreen(ImGuiWindow* window)
+    {
+        ImGuiDockNode* node = window ? window->DockNode : nullptr;
+        if (!CanFullscreen(node))
+            return;
+        const bool on = !IsFullscreen(node);
+        DropFullscreen(ImGui::DockNodeGetRootNode(node));
+        if (on)
+            _fullscreen.push_back({ node->ID, node->Size });
+        ImGui::ClearActiveID();
+        ImGui::FocusWindow(window);
+    }
+
+    // False once every panel of the node closes in the layout update that comes next. ImGui deletes the node then.
+    bool KeepsWindow(const ImGuiDockNode* node, bool beforeNewFrame)
+    {
+        if (node->WantCloseAll)
+            return false;
+        return std::any_of(node->Windows.begin(), node->Windows.end(), [&](const ImGuiWindow* window) {
+            return (beforeNewFrame ? window->Active : window->WasActive) && !window->DockTabWantClose && node->WantCloseTabId != window->TabId;
+        });
+    }
+
+    void HideLeaves(ImGuiDockNode* node, const ImGuiDockNode* keep, HiddenTree& tree)
+    {
+        if (!node || node == keep)
+            return;
+        if (!node->IsLeafNode())
+        {
+            HideLeaves(node->ChildNodes[0], keep, tree);
+            HideLeaves(node->ChildNodes[1], keep, tree);
+            return;
+        }
+        HiddenNode& hidden = tree.Nodes.emplace_back();
+        hidden.Node = node;
+        hidden.Windows.swap(node->Windows);
+        hidden.Central = node->IsCentralNode();
+        if (hidden.Central)
+            node->SetLocalFlags(node->LocalFlags & ~ImGuiDockNodeFlags_CentralNode);
+    }
+
+    // Leaves fullscreen when a panel hidden by it gets the focus (opened, or asked for by a command).
+    void ShowFocusedPanel()
+    {
+        const ImGuiWindow* focused = GImGui->NavWindow ? GImGui->NavWindow->RootWindow : nullptr;
+        if (!focused || !focused->DockNode || IsFullscreen(focused->DockNode))
+            return;
+        DropFullscreen(ImGui::DockNodeGetRootNode(focused->DockNode));
+    }
+
     bool TabRevealForced()
     {
         static const bool _forced = xg::EnvEquals("XG_UI_TEST_TAB_REVEAL", "1");
@@ -795,6 +905,39 @@ namespace
         return frame;
     }
 
+    float TabButtonSlot() { return GImGui->FontSize + GImGui->Style.FramePadding.x; }
+
+    // A button at the right end of a tab bar; index counts from the right.
+    bool TabBarButton(ImGuiID id, const ImRect& bar, int index, imui::detail::Icon icon, bool on, const char* tooltip)
+    {
+        const ImGuiStyle& style = GImGui->Style;
+        const float size = GImGui->FontSize;
+        const float x = bar.Max.x - style.FramePadding.x * 0.5f - size - static_cast<float>(index) * TabButtonSlot();
+        const float y = ImFloor(bar.GetCenter().y - size * 0.5f);
+        const ImRect bb(ImVec2(x, y), ImVec2(x + size, y + size));
+        bool pressed = false, hovered = false, held = false;
+        if (ImGui::ItemAdd(bb, id, nullptr, ImGuiItemFlags_NoNav))
+            pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const bool lit = hovered || held;
+        if (lit && on)
+            dl->AddRectFilled(bb.Min, bb.Max, imui::detail::AccentHover, 2.0f);
+        else if (lit)
+            dl->AddRectFilled(bb.Min, bb.Max, ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), 2.0f);
+        const ImU32 color = lit ? (on ? imui::detail::TextOnAccent : ImGui::GetColorU32(ImGuiCol_Text))
+            : imui::detail::WithAlpha(on ? imui::detail::AccentHover : imui::detail::IconColor, on ? 0.6f : 0.35f);
+        imui::detail::DrawIcon(dl, icon, ImVec2(ImFloor(bb.GetCenter().x), ImFloor(bb.GetCenter().y)), 10.0f, color);
+        if (hovered)
+            ImGui::SetTooltip("%s", tooltip);
+        return pressed;
+    }
+
+    bool FullscreenButton(ImGuiID id, const ImRect& bar, int index, bool on)
+    {
+        return TabBarButton(id, bar, index, on ? imui::detail::Icon::FullscreenExit : imui::detail::Icon::Fullscreen, on,
+            on ? "Exit Fullscreen" : "Fullscreen");
+    }
+
     // The tab of a panel alone in its dock node: hidden, shown when the mouse is over the grip bar (over the grip, or under
     // it when the grip lines resize) and kept while the mouse is over the grip and the strip. It focuses, closes
     // (also with a middle click) and undocks the panel like the real tab.
@@ -806,7 +949,8 @@ namespace
         const ImRect bar(ImVec2(window->Pos.x + LoneEdge, barTop), ImVec2(window->Pos.x + window->Size.x - LoneEdge, barTop + barHeight));
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         const ImGuiID active = ImGui::GetActiveID();
-        const bool ownActive = active != 0 && (active == entry->RevealTabId || active == entry->RevealCloseId);
+        const bool ownActive = active != 0
+            && (active == entry->RevealTabId || active == entry->RevealCloseId || active == entry->RevealFullscreenId);
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && mouse.x >= bar.Min.x && mouse.x < bar.Max.x
             && mouse.y >= frame.GripTop;
         if (ownActive)
@@ -828,7 +972,9 @@ namespace
             const ImGuiStyle& style = ImGui::GetStyle();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 size = ImGui::TabItemCalcSize(window);
-            const ImRect tab(bar.Min, ImVec2((std::min)(bar.Min.x + size.x, bar.Max.x), bar.Max.y));
+            const bool canFullscreen = CanFullscreen(window->DockNode);
+            const float tabsRight = canFullscreen ? bar.Max.x - TabButtonSlot() : bar.Max.x;
+            const ImRect tab(bar.Min, ImVec2((std::max)((std::min)(bar.Min.x + size.x, tabsRight), bar.Min.x + 1.0f), bar.Max.y));
             dl->AddRectFilled(tab.Min, tab.Max, ImGui::GetColorU32(ImGuiCol_TabSelected), style.TabRounding, ImDrawFlags_RoundCornersTop);
             dl->AddLine(ImVec2(bar.Min.x, bar.Max.y - 0.5f), ImVec2(bar.Max.x, bar.Max.y - 0.5f), imui::detail::GapBg);
 
@@ -856,8 +1002,12 @@ namespace
                 ImGui::FocusWindow(window);
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
                 ImGui::StartMouseMovingWindowOrNode(window, window->DockNode, true);
+            const bool doubleClicked = ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
             if (window->HasCloseButton && ImGui::IsWindowHovered() && tab.Contains(mouse) && ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
                 open = false;
+            entry->RevealFullscreenId = ImGui::GetID("##fullscreen");
+            if ((canFullscreen && FullscreenButton(entry->RevealFullscreenId, bar, 0, false)) || doubleClicked)
+                ToggleFullscreen(window);
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
@@ -1043,41 +1193,58 @@ namespace
         return node;
     }
 
-    // The expand button of a floating dock node: a trailing tab button on the tab bar of its top-right leaf, acting
-    // on the whole floating window. Submitted by the leaf's visible window, after its End.
-    void TabBarExpandButton(ImGuiWindow* window)
+    // True on the frame a docked panel's tab is double-clicked, outside its close button.
+    bool TabDoubleClicked(const ImGuiWindow* window)
+    {
+        const ImGuiContext& g = *GImGui;
+        const ImGuiDockNode* node = window->DockNode;
+        if (!node || !node->TabBar || node->VisibleWindow != window || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)
+            || g.HoveredWindow != node->HostWindow)
+            return false;
+        ImRect tab = window->DC.DockTabItemRect;
+        if (window->HasCloseButton)
+            tab.Max.x -= g.FontSize + g.Style.FramePadding.x;
+        return (window->DC.DockTabItemStatusFlags & ImGuiItemStatusFlags_HoveredRect) != 0 && tab.Contains(g.IO.MousePos);
+    }
+
+    // The trailing buttons of a dock node's tab bar: fullscreen for this node, and on the top-right node of a floating
+    // window the expand button of the whole window. Submitted by the node's visible window, after its End.
+    void TabBarButtons(ImGuiWindow* window)
     {
         ImGuiDockNode* leaf = window->DockNode;
         ImGuiDockNode* root = ImGui::DockNodeGetRootNode(leaf);
         ImGuiWindow* host = root->HostWindow;
-        if (!host || leaf != TopRightLeaf(root) || leaf->VisibleWindow != window || leaf->IsNoTabBar())
+        if (!host || leaf->VisibleWindow != window || leaf->IsNoTabBar())
             return;
-        const bool expanded = FindExpand(root->ID) != nullptr;
-        bool pressed = false;
+        const bool canExpand = !root->IsDockSpace() && leaf == TopRightLeaf(root);
+        const bool canFullscreen = CanFullscreen(leaf);
+        if (!canExpand && !canFullscreen)
+            return;
+        bool expand = false;
+        bool fullscreen = canFullscreen && TabDoubleClicked(window);
         if (ImGui::DockNodeBeginAmendTabBar(leaf))
         {
-            ImGuiContext& g = *GImGui;
-            const float size = g.FontSize;
-            const float slot = size + g.Style.FramePadding.x;
-            ImGui::TabItemSpacing("##expandslot", ImGuiTabItemFlags_Trailing, slot);
+            const int count = (canExpand ? 1 : 0) + (canFullscreen ? 1 : 0);
+            ImGui::TabItemSpacing("##buttonslot", ImGuiTabItemFlags_Trailing, static_cast<float>(count) * TabButtonSlot());
             const ImRect bar = leaf->TabBar->BarRect;
-            const float x = bar.Max.x - g.Style.FramePadding.x * 0.5f - size;
-            const float y = ImFloor(bar.GetCenter().y - size * 0.5f);
-            const ImRect bb(ImVec2(x, y), ImVec2(x + size, y + size));
-            const ImGuiID id = ImGui::GetID("##expand");
-            bool hovered = false, held = false;
-            if (ImGui::ItemAdd(bb, id, nullptr, ImGuiItemFlags_NoNav))
-                pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            if (hovered || held)
-                dl->AddRectFilled(bb.Min, bb.Max, ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered), 2.0f);
-            DrawExpandIcon(dl, bb, expanded, hovered ? ImGui::GetColorU32(ImGuiCol_Text) : imui::detail::IconColor);
-            if (hovered)
-                ImGui::SetTooltip(expanded ? "Restore" : "Expand");
+            if (canExpand)
+            {
+                const bool expanded = FindExpand(root->ID) != nullptr;
+                expand = TabBarButton(ImGui::GetID("##expand"), bar, 0,
+                    expanded ? imui::detail::Icon::WinRestore : imui::detail::Icon::WinMaximize, false, expanded ? "Restore Window" : "Expand Window");
+            }
+            if (canFullscreen && FullscreenButton(ImGui::GetID("##fullscreen"), bar, canExpand ? 1 : 0, IsFullscreen(leaf)))
+                fullscreen = true;
             ImGui::DockNodeEndAmendTabBar();
         }
-        if (pressed)
+        if (expand)
+        {
             ToggleExpand(root->ID, host);
+            ImGui::ClearActiveID();
+            ImGui::FocusWindow(window);
+        }
+        if (fullscreen)
+            ToggleFullscreen(window);
     }
 
     void ExpandTest(PanelEntry* entry, ImGuiWindow* window);
@@ -1110,7 +1277,8 @@ namespace
         }
 
         const bool shellStyle = imui::detail::HostEditorShell();
-        const bool lone = shellStyle && !palette && IsLoneDocked(ImGui::FindWindowByName(entry->WindowName.c_str()));
+        const ImGuiWindow* existing = ImGui::FindWindowByName(entry->WindowName.c_str());
+        const bool lone = shellStyle && !palette && IsLoneDocked(existing) && !IsFullscreen(existing->DockNode);
         if (!lone)
             entry->TabRevealed = false;
         if (shellStyle && !palette)
@@ -1241,8 +1409,8 @@ namespace
             {
                 entry->ExpandKey = root->ID;
                 entry->ExpandTarget = root->HostWindow->ID;
-                TabBarExpandButton(window);
             }
+            TabBarButtons(window);
         }
         if (expandable)
             ExpandTest(entry, window);
@@ -1341,8 +1509,61 @@ namespace xg::imui::detail
                 DrawPanel(entry);
         }
         PruneExpand();
+        ShowFocusedPanel();
         _drawing = false;
         FlushRemoved();
+    }
+
+    void PrepareFullscreen()
+    {
+        const bool redocking = GImGui->DockContext.Requests.Size > 0 || GImGui->DockContext.WantFullRebuild;
+        std::erase_if(_fullscreen, [redocking](const FullscreenState& state) {
+            ImGuiDockNode* node = ImGui::DockBuilderGetNode(state.Node);
+            if (!node || !node->IsLeafNode() || node->IsRootNode() || !KeepsWindow(node, true))
+                return true;
+            if (!redocking)
+                return false;
+            node->Size = state.RestoreSize;
+            for (ImGuiWindow* window : node->Windows)
+                window->Size = window->SizeFull = state.RestoreSize;
+            return true;
+        });
+    }
+
+    void HideBehindFullscreen(bool mainDockspace)
+    {
+        for (const FullscreenState& state : _fullscreen)
+        {
+            ImGuiDockNode* node = ImGui::DockBuilderGetNode(state.Node);
+            ImGuiDockNode* root = node ? ImGui::DockNodeGetRootNode(node) : nullptr;
+            if (!root || root == node || root->IsDockSpace() != mainDockspace || !KeepsWindow(node, !mainDockspace))
+                continue;
+            HiddenTree& tree = _hiddenTrees.emplace_back();
+            tree.Root = root;
+            tree.CentralNode = root->CentralNode;
+            HideLeaves(root, node, tree);
+        }
+    }
+
+    void RestoreBehindFullscreen()
+    {
+        for (HiddenTree& tree : _hiddenTrees)
+        {
+            for (HiddenNode& hidden : tree.Nodes)
+            {
+                hidden.Node->Windows.swap(hidden.Windows);
+                hidden.Node->VisibleWindow = nullptr;
+                if (hidden.Central)
+                    hidden.Node->SetLocalFlags(hidden.Node->LocalFlags | ImGuiDockNodeFlags_CentralNode);
+            }
+            tree.Root->CentralNode = tree.CentralNode;
+        }
+        _hiddenTrees.clear();
+    }
+
+    void LeaveFullscreen()
+    {
+        _fullscreen.clear();
     }
 
     void DockRegisteredPanels(ImGuiID center, ImGuiID left, ImGuiID right, ImGuiID bottom)
@@ -1543,6 +1764,23 @@ namespace xg
         panel->FocusRequest = true;
     }
 
+    XG_MODULE_EXPORT bool XG_ImUIIsPanelFullscreen(imui::PanelHandle panel)
+    {
+        if (!IsRegistered(panel) || !panel->Open || !ImGui::GetCurrentContext())
+            return false;
+        const ImGuiWindow* window = ImGui::FindWindowByName(panel->WindowName.c_str());
+        return window && IsFullscreen(window->DockNode);
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUISetPanelFullscreen(imui::PanelHandle panel, bool fullscreen)
+    {
+        if (!IsRegistered(panel) || !panel->Open || !ImGui::GetCurrentContext() || !imui::detail::HostEditorShell())
+            return false;
+        if (XG_ImUIIsPanelFullscreen(panel) != fullscreen)
+            ToggleFullscreen(ImGui::FindWindowByName(panel->WindowName.c_str()));
+        return XG_ImUIIsPanelFullscreen(panel);
+    }
+
     XG_MODULE_EXPORT void XG_ImUIDockPanel(imui::PanelHandle panel)
     {
         if (!IsRegistered(panel))
@@ -1690,6 +1928,7 @@ namespace xg
     {
         if (!ImGui::GetCurrentContext() || !text || !*text)
             return;
+        imui::detail::LeaveFullscreen();
         ImGui::LoadIniSettingsFromMemory(text);
         imui::detail::_resetLayout = false;
     }

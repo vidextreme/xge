@@ -156,6 +156,11 @@ Tools > Scene > Edit holds Select, Move, Rotate and Scale, the selection command
 - `GizmoPainter` projects shaded shapes and paints them over the view, so gizmos stay on top, keep their size and have smooth edges with every renderer. The math (`ViewProjector`, `GizmoMath`) is in `xgEditorKit.Managed/SceneGizmos.cs`.
 - A left click in the Scene view that the active tool didn't use selects a light or a camera by its marker or its range or frustum lines, unless a model hides them there, or else the nearest actor by its model boxes (`ScenePicking`); empty space clears the selection. `SelectionBoxes` outlines the selected models.
 
+### Fullscreen panels
+A docked panel can fill its window for a while. In the main window it covers everything between the toolbar and the status bar; in a floating window with several docked panels it covers that window. Click the button at the right end of the panel's tab bar (on a panel without tabs it is in the tab that shows when the mouse is over its grip), double-click the tab, or press Shift+F11 for the focused panel. Do the same to go back; every panel returns to its place. Focusing a hidden panel or dragging a tab out also ends it. It isn't remembered: the editor always starts in the normal layout.
+
+From code: `Panel.IsFullscreen` and `Panel.SetFullscreen(bool)` (`XG_ImUIIsPanelFullscreen` / `XG_ImUISetPanelFullscreen`).
+
 ### Remembered editor UI
 
 The editor keeps each user's UI in `UserSettings/EditorLayout.json` inside the project (never committed; the project template ignores `UserSettings/`), or in `%USERPROFILE%\ExtremeFocusGames\XGE\UserSettings\` without a project:

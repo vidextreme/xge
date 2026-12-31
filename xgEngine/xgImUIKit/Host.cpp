@@ -180,7 +180,10 @@ namespace xg
             return;
 
         imui::detail::platform::NewFrame(deltaTime);
+        imui::detail::PrepareFullscreen();
+        imui::detail::HideBehindFullscreen(false);
         ImGui::NewFrame();
+        imui::detail::RestoreBehindFullscreen();
         imui::detail::platform::ApplyClickCounts();
 
         if (EditorShell())

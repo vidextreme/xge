@@ -554,6 +554,8 @@ namespace xg::imui
         void Focus() const { XG_ImUIFocusPanel(_handle); }
         void Dock() const { XG_ImUIDockPanel(_handle); }
         void Repaint() const { XG_ImUIRequestRepaint(_handle); }
+        bool IsFullscreen() const { return XG_ImUIIsPanelFullscreen(_handle); }
+        bool SetFullscreen(bool fullscreen) const { return XG_ImUISetPanelFullscreen(_handle, fullscreen); }
         void SetSizeLimits(const xg::Vec2& minSize, const xg::Vec2& maxSize) const { XG_ImUISetPanelSizeLimits(_handle, &minSize, &maxSize); }
         void SetSize(const xg::Vec2& size) const { XG_ImUISetPanelSize(_handle, &size); }
         void SetFrameAlpha(float alpha) const { XG_ImUISetPanelFrameAlpha(_handle, alpha); }

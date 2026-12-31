@@ -76,6 +76,7 @@ namespace xg::imui::detail
         s.PopupBorderSize = 1.0f;
         s.FrameBorderSize = 0.0f;
         s.TabBorderSize = 0.0f;
+        s.TabMinWidthShrink = 60.0f;
         s.TabCloseButtonMinWidthSelected = 0.0f;
         s.TabCloseButtonMinWidthUnselected = 0.0f;
 

@@ -119,6 +119,10 @@ namespace xg.imui
         public void Focus() { if (_handle != 0) Native.FocusPanel(_handle); }
         // Docks the panel into its slot on the next frame, even when the layout file remembers it floating.
         public void Dock() { if (_handle != 0) Native.DockPanel(_handle); }
+        // A docked panel fills the main dock area, or the floating window it is docked in, while this is true.
+        public bool IsFullscreen => _handle != 0 && Native.IsPanelFullscreen(_handle) != 0;
+        // Returns whether the panel is fullscreen now: one that doesn't share its window with docked panels can't be.
+        public bool SetFullscreen(bool fullscreen) => _handle != 0 && Native.SetPanelFullscreen(_handle, fullscreen ? (byte)1 : (byte)0) != 0;
         public void Repaint() { if (_handle != 0) Native.RequestRepaint(_handle); }
 
         // Limits the floating window's size every frame (a max component <= 0 = no limit; all zero clears them).

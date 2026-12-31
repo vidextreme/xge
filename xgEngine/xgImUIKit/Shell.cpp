@@ -297,11 +297,14 @@ namespace xg::imui::detail
                 ImVec2(dockPos.x + dockSize.x + 1.0f, dockPos.y + dockSize.y + 1.0f), detail::_dockOutline, 3.0f, 0, 2.0f);
         ImGui::SetCursorScreenPos(dockPos);
         CollapseEmptyCentralNode(dockspaceID);
+        HideBehindFullscreen(true);
         ImGui::DockSpace(dockspaceID, dockSize, ImGuiDockNodeFlags_None);
+        RestoreBehindFullscreen();
 
         if (detail::_resetLayout)
         {
             detail::_resetLayout = false;
+            LeaveFullscreen();
             ImGui::DockBuilderRemoveNode(dockspaceID);
             ImGui::DockBuilderAddNode(dockspaceID, ImGuiDockNodeFlags_DockSpace);
             ImGui::DockBuilderSetNodeSize(dockspaceID, dockSize);

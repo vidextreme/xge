@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 65;
+        public const uint ApiVersion = 66;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -62,6 +62,12 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelSizeLimits")]
         public static partial void SetPanelSizeLimits(nint panel, Vector2* minSize, Vector2* maxSize);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUIIsPanelFullscreen")]
+        public static partial byte IsPanelFullscreen(nint panel);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelFullscreen")]
+        public static partial byte SetPanelFullscreen(nint panel, byte fullscreen);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelSize")]
         public static partial void SetPanelSize(nint panel, Vector2* size);
