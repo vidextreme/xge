@@ -37,7 +37,7 @@ namespace xgMCP.CoreCLR
                     ("limit", "integer", "overlap, contacts: how many results at most (default 100, up to 500).")),
                 Get));
             host.Add(new MCPTool("physics_edit",
-                "Changes the project's physics settings (ProjectSettings/Physics.json, shared with the team). The editor applies them within a second. Only what is given changes.",
+                "Changes the project's physics settings (ProjectSettings/Physics.json; layer names in Layers.json; shared with the team). The editor applies them within a second. Only what is given changes.",
                 CommandKind.AssetEdit, MCPTool.Arguments(
                     ("gravity", "array", "[x,y,z] in m/s^2."),
                     ("fixedUpdateHz", "integer", "Fixed steps per second, 1 to 1000."),
@@ -57,6 +57,19 @@ namespace xgMCP.CoreCLR
             return file.Error is null ? file : throw new MCPException($"ProjectSettings/Physics.json can't be read: {file.Error}");
         }
 
+        private static (SettingsFile File, LayerProjectSettings Layers) OpenLayers(SettingsFile physics)
+        {
+            SettingsFile file = new(LayerProjectSettings.PathIn(ProjectService.Current?.Root ?? throw new MCPException("No project is open.")));
+            return file.Error is null ? (file, LayerProjectSettings.FromJSON(file.Draft, physics.Draft))
+                : throw new MCPException($"ProjectSettings/Layers.json can't be read: {file.Error}");
+        }
+
+        private static JsonObject Settings()
+        {
+            SettingsFile file = Open();
+            return Settings(PhysicsProjectSettings.FromJSON(file.Draft), OpenLayers(file).Layers);
+        }
+
         // ------------------------------------------------------------
         // Reading
         // ------------------------------------------------------------
@@ -66,7 +79,7 @@ namespace xgMCP.CoreCLR
             switch (action)
             {
                 case "settings":
-                    return Settings(PhysicsProjectSettings.FromJSON(Open().Draft));
+                    return Settings();
                 case "status":
                     (int bodies, int active, int steps, float ms) = Physics.Stats;
                     return new JsonObject
@@ -133,17 +146,17 @@ namespace xgMCP.CoreCLR
             }
         }
 
-        private static JsonObject Settings(PhysicsProjectSettings settings)
+        private static JsonObject Settings(PhysicsProjectSettings settings, LayerProjectSettings names)
         {
             JsonObject layers = new();
             JsonArray apart = new();
             for (int a = 0; a < PhysicsProjectSettings.LayerCount; a++)
             {
-                if (settings.Layers[a].Length > 0)
-                    layers[a.ToString(CultureInfo.InvariantCulture)] = settings.Layers[a];
+                if (names.IsListed(a))
+                    layers[a.ToString(CultureInfo.InvariantCulture)] = names.Name(a);
                 for (int b = a; b < PhysicsProjectSettings.LayerCount; b++)
                     if (!settings.Collides(a, b))
-                        apart.Add((JsonNode)new JsonArray(settings.LayerName(a), settings.LayerName(b)));
+                        apart.Add((JsonNode)new JsonArray(names.Name(a), names.Name(b)));
             }
             return new JsonObject
             {
@@ -162,13 +175,15 @@ namespace xgMCP.CoreCLR
         // ------------------------------------------------------------
         // Changing
         // ------------------------------------------------------------
-        private static (SettingsFile File, string Text, List<string> Changes) Change(MCPArguments arguments)
+        private static (SettingsFile[] Files, string Text, List<string> Changes) Change(MCPArguments arguments)
         {
             if (PlayMode.IsActive)
                 throw new MCPException("The editor is in play mode. Settings can only be changed after it stops.");
             SettingsFile file = Open();
             PhysicsProjectSettings settings = PhysicsProjectSettings.FromJSON(file.Draft);
+            (SettingsFile layerFile, LayerProjectSettings names) = OpenLayers(file);
             List<string> changes = new();
+            int renamed = 0;
             void Changed(string name, string old, string now)
             {
                 if (old != now)
@@ -217,42 +232,49 @@ namespace xgMCP.CoreCLR
                 if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int layer) || layer >= PhysicsProjectSettings.LayerCount)
                     throw SceneEditCommands.Wrong("layers", "{\"0\" to \"31\": name}");
                 string text = name is null ? string.Empty : SceneEditCommands.Plain(JSONRPC.Text(name) ?? throw SceneEditCommands.Wrong("layers", "names by number"), "a layer name").Trim();
-                int used = System.Array.FindIndex(settings.Layers, l => string.Equals(l, text, StringComparison.OrdinalIgnoreCase));
+                int used = names.Find(text);
                 if (text.Length > 0 && used >= 0 && used != layer)
                     throw new MCPException($"layer {used} is already named {text}.");
-                Changed($"layer {layer}", SceneEditCommands.Quote(settings.Layers[layer]), SceneEditCommands.Quote(text));
-                settings.Layers[layer] = text;
+                int before = changes.Count;
+                Changed($"layer {layer}", SceneEditCommands.Quote(names.Labels[layer].Name), SceneEditCommands.Quote(text));
+                renamed += changes.Count - before;
+                names.Labels[layer].Name = text;
             }
             foreach (JsonNode? item in arguments.Node("collisions") as JsonArray ?? new JsonArray())
             {
                 if (item is not JsonObject pair || pair["collide"] is not JsonValue flag || !flag.TryGetValue(out bool collide) || pair.Any(p => p.Key is not ("a" or "b" or "collide")))
                     throw SceneEditCommands.Wrong("collisions", "a list of {a, b, collide}");
-                int a = Layer(pair["a"], settings), b = Layer(pair["b"], settings);
-                Changed($"{settings.LayerName(a)} and {settings.LayerName(b)} collide", Text(settings.Collides(a, b)), Text(collide));
+                int a = Layer(pair["a"], names), b = Layer(pair["b"], names);
+                Changed($"{names.Name(a)} and {names.Name(b)} collide", Text(settings.Collides(a, b)), Text(collide));
                 settings.SetCollides(a, b, collide);
             }
             if (changes.Count == 0)
                 throw new MCPException("nothing to change. physics_get with settings shows the values.");
-            settings.WriteTo(file.Draft);
+            if (changes.Count > renamed)
+                settings.WriteTo(file.Draft);
+            if (renamed > 0)
+                names.WriteTo(layerFile.Draft);
             StringBuilder lines = new();
             lines.AppendLine("Physics settings of the project:");
             foreach (string change in changes)
                 lines.AppendLine(change);
-            return (file, lines.ToString(), changes);
+            return ([file, layerFile], lines.ToString(), changes);
         }
 
         private static JsonNode Edit(MCPArguments arguments)
         {
-            (SettingsFile file, _, List<string> changes) = Change(arguments);
+            (SettingsFile[] files, _, List<string> changes) = Change(arguments);
             try
             {
-                AssetUndo.File("Edit Physics Settings", file.Path, () => file.Apply());
+                using IDisposable? group = AssetUndo.Group("Edit Physics Settings");
+                foreach (SettingsFile file in files)
+                    AssetUndo.File("Edit Physics Settings", file.Path, () => file.Apply());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new MCPException($"ProjectSettings/Physics.json couldn't be written: {e.Message}");
+                throw new MCPException($"The project's settings couldn't be written: {e.Message}");
             }
-            JsonObject result = Settings(PhysicsProjectSettings.FromJSON(Open().Draft));
+            JsonObject result = Settings();
             result["changed"] = new JsonArray(changes.Select(c => (JsonNode)c).ToArray());
             return result;
         }
@@ -260,18 +282,18 @@ namespace xgMCP.CoreCLR
         // ------------------------------------------------------------
         // Values
         // ------------------------------------------------------------
-        private static int Layer(JsonNode? node, PhysicsProjectSettings settings)
+        private static int Layer(JsonNode? node, LayerProjectSettings names)
         {
             string text = (JSONRPC.Text(node) ?? node?.ToJsonString() ?? string.Empty).Trim();
             if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int layer))
                 return layer < PhysicsProjectSettings.LayerCount ? layer : throw new MCPException("a layer must be a number from 0 to 31 or a name.");
-            int found = text.Length > 0 ? System.Array.FindIndex(settings.Layers, l => string.Equals(l, text, StringComparison.OrdinalIgnoreCase)) : -1;
+            int found = names.Find(text);
             return found >= 0 ? found
-                : throw new MCPException($"there is no layer {SceneEditCommands.Quote(SceneEditCommands.Plain(text, "a layer"))}. Named layers: {string.Join(", ", settings.Layers.Where(l => l.Length > 0))}.");
+                : throw new MCPException($"there is no layer {SceneEditCommands.Quote(SceneEditCommands.Plain(text, "a layer"))}. Named layers: {string.Join(", ", names.Labels.Where(l => l.IsNamed).Select(l => l.Name))}.");
         }
 
         private static uint Mask(MCPArguments arguments) => arguments.Node("layers") is JsonArray layers
-            ? layers.Aggregate(0u, (mask, layer) => mask | 1u << Layer(layer, PhysicsProjectSettings.Active))
+            ? layers.Aggregate(0u, (mask, layer) => mask | 1u << Layer(layer, LayerProjectSettings.Active))
             : Physics.AllLayers;
 
         private static float Positive(JsonNode node, string name)

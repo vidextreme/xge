@@ -20,8 +20,6 @@ namespace xgEditor.CoreCLR
             {
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label(name);
-                Gui.FlexibleSpace();
-                context.DrawLock();
             }
             Gui.Space(2.0f);
         }

@@ -47,7 +47,6 @@ namespace xgEditor.CoreCLR
                 Gui.FlexibleSpace();
                 if (readOnly)
                     Gui.Label("read only");
-                context.DrawLock();
             }
             Gui.Space(2.0f);
             if (readOnly)

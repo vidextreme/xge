@@ -15,13 +15,12 @@ namespace xg.editor
 
     public sealed class InspectorToolContext
     {
-        public InspectorToolContext(ToolSelection selection, IToolDriver? driver, ToolView view, bool locked, Action drawLock, Action lockAndFocus)
+        public InspectorToolContext(ToolSelection selection, IToolDriver? driver, ToolView view, bool locked, Action lockAndFocus)
         {
             Selection = selection;
             Driver = driver;
             View = view;
             Locked = locked;
-            DrawLock = drawLock;
             LockAndFocus = lockAndFocus;
         }
 
@@ -32,7 +31,9 @@ namespace xg.editor
         // This Inspector's state for this tool.
         public ToolView View { get; }
         public bool Locked { get; }
-        public Action DrawLock { get; }
+        // Does nothing: the lock is on the Inspector's tab.
+        [Obsolete("The lock is on the Inspector's tab. Remove the call.")]
+        public Action DrawLock { get; } = static () => { };
         public Action LockAndFocus { get; }
     }
 

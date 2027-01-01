@@ -27,6 +27,8 @@ namespace xg
         // physics finds the collision of Collider Meshes; without it they are left out.
         NavigationSystemImpl(ComponentDataRegistry* registry, TransformSystem* transforms, PhysicsSystem* physics, JobSystem* jobs, uint32_t ownerModuleId);
         ~NavigationSystemImpl() override;
+        // Where the actors' layers and traits come from.
+        void SetEngine(ScriptEngine* engine) { _engine = engine; }
 
         void Shutdown() override;
 
@@ -137,7 +139,7 @@ namespace xg
         NavigationGeometry Collect(const NavmeshDesc& desc, int32_t& colliders, int32_t& missing) const;
         // The colliders Collect reads.
         using ColliderVisitor = std::function<void(ActorID actor, const ColliderShapeData* shape, const ColliderMeshData* mesh)>;
-        void VisitColliders(uint32_t layerMask, const ColliderVisitor& visit) const;
+        void VisitColliders(uint32_t layerMask, NodeTraits ignoredTraits, const ColliderVisitor& visit) const;
         // Every active Nav Area and Nav Link.
         NavigationMarks CollectMarks(const NavmeshDesc& desc) const;
         const void* Active(DataTypeID type, const ActorID** owners, uint32_t* count) const;
@@ -167,6 +169,7 @@ namespace xg
         PhysicsSystem* _physics = nullptr;
         JobSystem* _jobs = nullptr;
         uint32_t _ownerModuleId = 0;
+        ScriptEngine* _engine = nullptr;
 
         ModuleHandle _module = nullptr;
         NavigationBackend* _backend = nullptr;

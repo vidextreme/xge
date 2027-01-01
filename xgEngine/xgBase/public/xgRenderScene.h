@@ -122,8 +122,12 @@ namespace xg
         // The render texture asset the camera draws into when Target is RenderTexture.
         XG_FIELD(type = AssetReference, asset = rendertexture)
         ResourceGUID TargetTexture;
+        // The layers it doesn't draw, one bit each (Actor.Layer): 0 draws all. Their actors still light and cast shadows.
+        uint32_t IgnoredLayers;
+        XG_FIELD(hide)
+        uint32_t Reserved;
     };
-    static_assert(sizeof(CameraData) == 88, "CameraData is mirrored in managed code");
+    static_assert(sizeof(CameraData) == 96, "CameraData is mirrored in managed code");
 
     inline constexpr const char* CameraDataKey = "xg.Camera";
 

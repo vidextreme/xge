@@ -213,6 +213,28 @@ namespace xg
         return static_cast<SceneDrawFlags>(flags);
     }
 
+    void MeshRenderSystemImpl::TakeLayerChanges(const SceneGraph* graph)
+    {
+        if (graph != _graph)
+        {
+            _graph = graph;
+            _layerChanges = 0;
+        }
+        if (!graph)
+            return;
+        uint64_t next = 0;
+        const uint32_t count = graph->GetLayerChanges(_layerChanges, nullptr, 0, &next);
+        if (count == UINT32_MAX)
+            _layersUnknown = true;
+        else if (count != 0)
+        {
+            const size_t before = _flagChanges.size();
+            _flagChanges.resize(before + count);
+            graph->GetLayerChanges(_layerChanges, _flagChanges.data() + before, count, nullptr);
+        }
+        _layerChanges = next;
+    }
+
     void MeshRenderSystemImpl::FreeDraws(SlotState& state)
     {
         _freed.insert(_freed.end(), state.Draws.begin(), state.Draws.end());
@@ -245,7 +267,7 @@ namespace xg
         return model && model->Parts ? model : nullptr;
     }
 
-    void MeshRenderSystemImpl::BuildDraws(const MeshRendererData& data, const ModelResourceInfo& model, const float* world, SceneDrawFlags flags, std::vector<SceneDraw>& draws) const
+    void MeshRenderSystemImpl::BuildDraws(const MeshRendererData& data, const ModelResourceInfo& model, const float* world, SceneDrawFlags flags, uint32_t layer, std::vector<SceneDraw>& draws) const
     {
         const uint32_t submeshes = (std::min)(data.SubmeshCount, MeshRendererMaxSubmeshes);
         const ResourceGUID* items = submeshes != 0 ? GetModelPartItems(&model) : nullptr;
@@ -266,6 +288,7 @@ namespace xg
             draw.Mesh = model.Parts[part].Mesh;
             draw.Material = material;
             draw.Flags = flags;
+            draw.Layer = layer;
             Multiply(model.Parts[part].World, world, draw.World);
             draws.push_back(draw);
         }
@@ -300,7 +323,7 @@ namespace xg
             float world[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
             if (_transforms && _transforms->Has(owner))
                 _transforms->GetWorldMatrix(owner, world);
-            BuildDraws(data, *model, world, EditorFlagsOf(owner), _draws);
+            BuildDraws(data, *model, world, EditorFlagsOf(owner), LayerOf(owner), _draws);
         }
         AssignDraws(list, state, data, owner, model != nullptr, _draws.data(), _draws.size());
     }
@@ -340,7 +363,7 @@ namespace xg
                 }
                 kind = BuiltKind::Drawn;
                 const size_t before = built.Draws.size();
-                BuildDraws(data, *model, world, EditorFlagsOf(owners[slot]), built.Draws);
+                BuildDraws(data, *model, world, EditorFlagsOf(owners[slot]), LayerOf(owners[slot]), built.Draws);
                 built.Counts[i - begin] = static_cast<uint32_t>(built.Draws.size() - before);
             }
         });
@@ -391,9 +414,10 @@ namespace xg
             _materialType = _resources->FindType(MaterialResourceType);
 
         const uint64_t resourceVersion = _resources->GetChangeVersion();
-        const bool all = _updateAll || resourceVersion != _resourceVersion;
+        const bool all = _updateAll || _layersUnknown || resourceVersion != _resourceVersion;
         _resourceVersion = resourceVersion;
         _updateAll = false;
+        _layersUnknown = false;
         ++_pass;
 
         const ActorID* owners = nullptr;

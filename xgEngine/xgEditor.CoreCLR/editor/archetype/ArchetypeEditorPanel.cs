@@ -147,7 +147,7 @@ namespace xgEditor.CoreCLR
             selection.ActiveObject is AssetRef asset ? new ArchetypeToolDriver(asset.Path) : null;
 
         public void OnInspectorGUI(InspectorToolContext context) =>
-            context.View.State<ArchetypeInspectorViewState>().View.OnCompactGUI(context.Driver as ArchetypeToolDriver, context.DrawLock);
+            context.View.State<ArchetypeInspectorViewState>().View.OnCompactGUI(context.Driver as ArchetypeToolDriver);
     }
 
     // Per-Inspector state of the Archetype tool: its own Archetype Editor view (preview, tree, tab, pickers).

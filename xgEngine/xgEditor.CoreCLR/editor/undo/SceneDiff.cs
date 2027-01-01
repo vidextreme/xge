@@ -2,8 +2,10 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using xg;
 using xg.editor;
 
 namespace xgEditor.CoreCLR
@@ -35,6 +37,9 @@ namespace xgEditor.CoreCLR
                 return DescribeActor(changed[0].Was, changed[0].Now);
             if (changed.Count > 1)
             {
+                List<string?> labels = changed.Select(p => LabelChange(p.Was, p.Now)).Distinct().ToList();
+                if (labels is [string label])
+                    return $"{label} {changed.Count} Actors";
                 if (changed.All(p => OnlyTransform(p.Was, p.Now)))
                     return $"Move {changed.Count} Actors";
                 if (changed.All(p => p.Was.Parent != p.Now.Parent || p.Was.Group != p.Now.Group || p.Was.Order != p.Now.Order))
@@ -65,6 +70,8 @@ namespace xgEditor.CoreCLR
             }
             if (was.Active != now.Active)
                 return now.Active ? $"Activate {name}" : $"Deactivate {name}";
+            if (LabelChange(was, now) is string label)
+                return $"{label} {name}";
             if (was.Hidden != now.Hidden)
                 return now.Hidden ? $"Hide {name}" : $"Show {name}";
             if (was.Locked != now.Locked)
@@ -77,6 +84,19 @@ namespace xgEditor.CoreCLR
                 return overrides;
             return DescribeComponents(was, now, name);
         }
+
+        // "Add Flammable to" or "Set Layer Props on" when one trait or the layer changed.
+        private static string? LabelChange(SceneActorAsset was, SceneActorAsset now)
+        {
+            uint traits = (uint)((was.Traits ^ now.Traits) & ActorTree.Settable);
+            if (was.Layer != now.Layer)
+                return traits == 0 ? $"Set Layer {LayerProjectSettings.Active.Name((int)now.Layer)} on" : null;
+            return BitOperations.PopCount(traits) == 1 ? TraitChange(BitOperations.TrailingZeroCount(traits), ((uint)now.Traits & traits) != 0) : traits == 0 ? null : "Edit Traits of";
+        }
+
+        private static string TraitChange(int trait, bool set) => (NodeTraits)(1u << trait) == NodeTraits.IgnoreNavigation
+            ? set ? "Remove Navmesh from" : "Add Navmesh to"
+            : set ? $"Add {TraitProjectSettings.Active.Name(trait)} to" : $"Remove {TraitProjectSettings.Active.Name(trait)} from";
 
         // A prefab instance's own override list changed (its members' edits are stored there, not in its components).
         private static string? DescribeOverrides(SceneActorAsset was, SceneActorAsset now, string name)
@@ -102,6 +122,10 @@ namespace xgEditor.CoreCLR
                 List<string> named = materials.Where(m => m.Length > 0).ToList();
                 return named.Count == 1 ? $"Set Material of {name} to {named[0]}" : $"Change Materials of {name}";
             }
+            if (added.Count == 1 && added[0].Op == PrefabOps.Trait && PrefabOverride.TraitOf(added[0]) is not NodeTraits.None and var trait)
+                return $"{TraitChange(BitOperations.TrailingZeroCount((uint)trait), added[0].Value is JsonValue flag && flag.TryGetValue(out bool set) && set)} {name}";
+            if (added.Count == 1 && added[0].Op == PrefabOps.Layer && PrefabOverride.LayerValue(added[0]) is uint layer)
+                return $"Set Layer {LayerProjectSettings.Active.Name((int)layer)} on {name}";
             if (added.Count == 1 && removed == 0 && added[0].Field.Length > 0)
                 return $"Override {added[0].Field.Split('.').Last()} on {name}";
             return $"Edit Overrides of {name}";

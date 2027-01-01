@@ -154,6 +154,7 @@
     <ClInclude Include="public\xgPhysics.h" />
     <ClInclude Include="public\xgPhysicsBackend.h" />
     <ClInclude Include="public\xgNavigation.h" />
+    <ClInclude Include="public\xgNodeTraits.h" />
     <ClInclude Include="public\xgNavigationBackend.h" />
     <ClInclude Include="public\xgAudio.h" />
     <ClInclude Include="public\xgAudioBackend.h" />

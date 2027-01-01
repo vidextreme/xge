@@ -89,6 +89,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="ActorTests.cpp" />
     <ClCompile Include="AudioTests.cpp" />
     <ClCompile Include="DrawTests.cpp" />
     <ClCompile Include="FrameStepTests.cpp" />

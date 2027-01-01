@@ -9,7 +9,10 @@ namespace xgEditor.CoreCLR
 {
     // Hook XG_UI_TEST_UNDO=<step>,<step>,...: one step every 40 frames from frame 300, the state logged 30 frames after
     // each. Steps: select:<actor>, rename:<actor>=<name>, create:<name>, destroy:<actor>, move:<actor>=x;y;z,
-    // scenemood:<mood path> (the active scene's mood), undo, redo, run:Undo|Redo (the ribbon commands), jump=<cursor>, clear, open (the History panel), quit.
+    // scenemood:<mood path> (the active scene's mood), traits:<actor>=<bits>, layer:<actor>=<layer>,
+    // label:traits.<number>=<name>[;<icon>;<#rrggbb>] (also layers.; its Project Settings page is open), applysettings,
+    // header:toggle|menu|layermenu|press.<trait>|remove.<trait>|toggle.<trait>|set.<layer> (the Inspector's actor header),
+    // state:<actor> (logs its traits, layer and Active), undo, redo, run:Undo|Redo (the ribbon commands), jump=<cursor>, clear, open (the History panel), quit.
     // Drafts: asset:<path> (selects it), roundtrip (puts back the state of every open draft and compares), set:<draft name>/<member>.<member>=<JSON value> (edits one), save:<draft name>, openasset:<path>, openkits,
     // newbus:<bus>, renamebus:<bus>=<name>, savemixer, saveevents.
     // Files: newmaterial:<path>, newfolder:<path>, renameasset:<path>=<name>, tag|untag:<path>=<tag>, bookmark:<path>, addprofile:<name>,
@@ -83,6 +86,37 @@ namespace xgEditor.CoreCLR
                         local.Position = new xg.math.Vector3(p[0], p[1], p[2]);
                         Transform.Of(moved).Local = local;
                     }
+                    break;
+                case "traits":
+                    if (rest.Split('=') is [string marked, string bits] && Find(marked) is ActorID marks)
+                        ActorTree.SetTraits(marks, ActorTree.Settable, (NodeTraits)uint.Parse(bits));
+                    break;
+                case "layer":
+                    if (rest.Split('=') is [string placed, string layer] && Find(placed) is ActorID layered)
+                        ActorTree.SetLayer(layered, uint.Parse(layer));
+                    break;
+                case "header":
+                    NodeHeader.Hook = rest;
+                    break;
+                case "applysettings":
+                    ProjectSettingsDialog.ApplyAll();
+                    break;
+                case "label":
+                    if (rest.Split('=') is [string labelled, string label] && labelled.Split('.') is [string labels, string number]
+                        && UndoDrafts.All.OfType<NodeLabelPage.Driver>().FirstOrDefault(d => d.Read().Key == labels) is { } page)
+                        page.Change(int.Parse(number), l =>
+                        {
+                            string[] parts = label.Split(';');
+                            l.Name = parts[0];
+                            if (parts.Length == 3)
+                                l.EditorIcon = new EditorIcon(parts[1], parts[2]);
+                        });
+                    else
+                        Debug.LogWarning($"[Undo] Test: no open settings page for {rest}");
+                    break;
+                case "state":
+                    if (Find(rest) is ActorID shown)
+                        Debug.Log($"[Undo] Test: {rest} traits {(uint)(ActorTree.GetTraits(shown) & ActorTree.Settable)}, layer {ActorTree.GetLayer(shown)}, active {ActorTree.IsActiveSelf(shown)}");
                     break;
                 case "material":
                     if (rest.Split('=') is [string target, string material] && Find(target) is ActorID painted)

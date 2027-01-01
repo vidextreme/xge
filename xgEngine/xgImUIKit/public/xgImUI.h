@@ -26,7 +26,7 @@ namespace xg
 
 namespace xg::imui
 {
-    inline constexpr uint32_t ApiVersion = 69;
+    inline constexpr uint32_t ApiVersion = 70;
 
     struct Context;
     struct PanelEntry;
@@ -574,6 +574,13 @@ namespace xg
     XG_MODULE_EXPORT void XG_ImUISetPanelSize(imui::PanelHandle panel, const Vec2* size);
     // Palettes: alpha of the frame (0..1); buttons and other content stay opaque.
     XG_MODULE_EXPORT void XG_ImUISetPanelFrameAlpha(imui::PanelHandle panel, float alpha);
+    // A button on the panel's tab, after its name (ApiVersion 70): faint until hovered, clear while on. Icon::None removes it.
+    // Take returns true once after a click, which also shows the panel. Only in the editor shell.
+    XG_MODULE_EXPORT void XG_ImUISetPanelTabButton(imui::PanelHandle panel, imui::Icon icon, bool on, const char* tooltip);
+    XG_MODULE_EXPORT bool XG_ImUITakePanelTabButton(imui::PanelHandle panel);
+    // Marks a panel (ApiVersion 70): its tab in this colour, a 1 px line around its content below the tab bar (around the
+    // whole panel when it is docked alone) and a faint wash over the content. A zero alpha removes it.
+    XG_MODULE_EXPORT void XG_ImUISetPanelTint(imui::PanelHandle panel, Color32 color);
     // Palettes (ApiVersion 40): attach to a panel (see PanelAttach), or detach with attach = null. Dragging an attached palette and
     // dropping it over another panel attaches it there.
     XG_MODULE_EXPORT void XG_ImUISetPanelAttach(imui::PanelHandle panel, const imui::PanelAttach* attach);

@@ -104,6 +104,7 @@ namespace xgEditor.CoreCLR
         private static readonly string[] _bounds = { "All Colliders", "Box" };
         private static readonly string[] _cells = { "Auto", "Custom" };
         private readonly LayerMaskField _layers = new();
+        private readonly TraitMaskField _traits = new();
 
         public string DataType => typeof(NavSurfaceData).FullName!;
 
@@ -122,6 +123,9 @@ namespace xgEditor.CoreCLR
             uint layers = ~surface.IgnoredLayers;
             if (_layers.Draw("layers", "Layers", ref layers, "Collision layers that are read"))
                 surface.IgnoredLayers = ~layers;
+            NodeTraits traits = surface.IgnoredTraits;
+            if (_traits.Draw("traits", "Ignored Traits", ref traits, "Actors with any of these project traits are left out of this surface's bake"))
+                surface.IgnoredTraits = traits;
             float standard = (NavigationProjectSettings.Active.AgentType(surface.AgentType)?.Radius ?? 0.4f) / 3.0f;
             if (NavigationFields.Radio("Cell Size", ref custom, _cells, "Smaller cells follow walls more closely and take longer to bake"))
                 surface.CellSize = custom == 0 ? 0.0f : MathF.Round(standard, 3);

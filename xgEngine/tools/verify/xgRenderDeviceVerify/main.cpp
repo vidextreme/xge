@@ -404,6 +404,7 @@ namespace {
                 draw.World[12 + axis] = unit(random) * 40.0f;
             draw.World[15] = 1.0f;
             draw.Flags = random() % 10 == 0 ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
+            draw.Layer = static_cast<uint32_t>(&draw - draws.data()) % 32;
         }
         return draws;
     }
@@ -439,11 +440,12 @@ namespace {
             rg::BuildCullPlanes(viewProjection, constants.Planes);
             constants.SlotCount = count;
             constants.BinCount = static_cast<uint32_t>(bins.size());
-            constants.SkipFlags = round == 0 ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u;
+            const rg::DrawFilter filtered = { round == 0, round == 0 ? 0u : 0x80000401u };
+            constants.SkipLayers = filtered.Layers;
             const uint32_t argumentBytes = static_cast<uint32_t>(rg::CullArgumentBytes(constants.BinCount));
             rg::CullBufferStore::Buffers target;
             XG_CHECK(buffers.Acquire(1, rg::CullWorkBytes(count), argumentBytes, target) && target.Created == (round == 0));
-            constants.Instances = scene.BufferIndex();
+            constants.Instances = scene.BufferIndex() | (filtered.Hidden ? shaders::CullSkipHidden : 0u);
             constants.Slots = scene.SlotBufferIndex();
             constants.Bins = scene.BinBufferIndex();
             constants.Work = device.BufferIndex(target.Work);
@@ -493,7 +495,7 @@ namespace {
             {
                 const RenderMesh* mesh = resources.FindMesh(draws[i].Mesh);
                 rg::GpuScene::BuildInstance(draws[i], mesh, nullptr, instances[i]);
-                if ((instances[i].Flags & constants.SkipFlags) == 0
+                if (!filtered.Skips(instances[i].Flags)
                     && (!mesh->HasBounds || !rg::OutsidePlanes(constants.Planes, instances[i].BoundsMin, instances[i].BoundsMax)))
                     for (size_t b = 0; b < bins.size(); ++b)
                         if (bins[b].Count != 0 && bins[b].Mesh == draws[i].Mesh && bins[b].Material == draws[i].Material)
@@ -582,8 +584,9 @@ namespace {
             rg::BuildCullPlanes(viewProjection, constants.Planes);
             constants.SlotCount = count;
             constants.BinCount = static_cast<uint32_t>(scene.Bins().size());
-            constants.SkipFlags = static_cast<uint32_t>(SceneDrawFlags::EditorHidden);
-            constants.Instances = scene.BufferIndex();
+            const rg::DrawFilter filtered = { true, 0x00010002u };
+            constants.SkipLayers = filtered.Layers;
+            constants.Instances = scene.BufferIndex() | (filtered.Hidden ? shaders::CullSkipHidden : 0u);
             constants.Slots = scene.SlotBufferIndex();
             constants.Bins = scene.BinBufferIndex();
             const uint32_t argumentBytes = static_cast<uint32_t>(rg::CullArgumentBytes(constants.BinCount));
@@ -696,7 +699,7 @@ namespace {
             for (uint32_t i = 0; i < count; ++i)
             {
                 const bool bounded = resources.FindMesh(draws[i].Mesh)->HasBounds;
-                const bool inView = (instances[i].Flags & constants.SkipFlags) == 0
+                const bool inView = !filtered.Skips(instances[i].Flags)
                     && (!bounded || !rg::OutsidePlanes(constants.Planes, instances[i].BoundsMin, instances[i].BoundsMax));
                 const bool behind = inView && bounded && rg::BehindPyramid(test, expected.data(), instances[i].BoundsMin, instances[i].BoundsMax);
                 const bool early = inView && (round == 0 || remembered[i] == 1);
@@ -761,6 +764,9 @@ namespace {
     // Which pictures DrawPictures makes. Balls: detailed meshes with meshlets among the boxes; Boxes: the town itself.
     struct PictureOptions
     {
+        // Every draw gets a layer. The camera leaves IgnoredLayers out; Omit: their draws are taken away instead.
+        uint32_t IgnoredLayers = 0;
+        bool Omit = false;
         const char* Base = "xg.Forward";
         bool Orthographic = false;
         bool Occlusion = true;
@@ -1046,6 +1052,12 @@ namespace {
             draw.Flags = i % 20 == 7 ? SceneDrawFlags::EditorHidden : SceneDrawFlags::None;
             draws.push_back(draw);
         }
+        for (uint32_t i = 0; i < draws.size(); ++i)
+        {
+            draws[i].Layer = i % 32;
+            if (options.Omit && (options.IgnoredLayers >> draws[i].Layer & 1u) != 0)
+                draws[i] = {};
+        }
         std::vector<uint32_t> slots(draws.size());
         for (uint32_t i = 0; i < slots.size(); ++i)
             slots[i] = i;
@@ -1064,6 +1076,7 @@ namespace {
             camera.NearZ = 0.1f;
             camera.FarZ = 200.0f;
             camera.ClearColor = Color(0.1f, 0.2f, 0.3f, 1.0f);
+            camera.IgnoredLayers = options.Omit ? 0u : options.IgnoredLayers;
             renderer.SetRenderViewCamera(view, &camera);
             std::vector<uint32_t> moved;
             std::vector<SceneDraw> changed;
@@ -1130,6 +1143,41 @@ namespace {
             XG_CHECK(off.Occluded == 0 && on.Occluded > 0 && on.Drawn < off.Drawn);
         }
         XG_CHECK(_problems == problems);
+    }
+
+    // A camera that leaves layers out draws what it would without their draws: culled on the GPU (with and without occlusion
+    // culling) and on the CPU, forward and deferred.
+    template <typename DeviceType, typename... Arguments>
+    void TestCameraLayers(const char* name, int only, Arguments&&... arguments)
+    {
+        for (int variant = 0; variant < 4; ++variant)
+        {
+            if (only >= 0 && only != variant)
+                continue;
+            PictureOptions options;
+            options.Base = variant == 1 ? "xg.Deferred" : "xg.Forward";
+            options.Occlusion = variant < 2;
+            options.Balls = options.Meshlets = variant == 0;
+            if (variant == 3)
+                _putenv_s("XG_RENDER_GPU_CULLING", "0");
+            const Pictures all = DrawPictures<DeviceType>(name, options, arguments...);
+            options.IgnoredLayers = 0x8000F00Fu;
+            const Pictures left = DrawPictures<DeviceType>(name, options, arguments...);
+            options.Omit = true;
+            const Pictures without = DrawPictures<DeviceType>(name, options, arguments...);
+            _putenv_s("XG_RENDER_GPU_CULLING", "");
+            uint32_t different = 0;
+            uint32_t changed = 0;
+            for (size_t i = 0; i < (std::min)(left.Hashes.size(), without.Hashes.size()); ++i)
+            {
+                different += left.Hashes[i] == without.Hashes[i] ? 0 : 1;
+                changed += left.Hashes[i] == all.Hashes[i] ? 0 : 1;
+            }
+            std::printf("  %s %s: %u of %zu frames differ from the scene without those layers, %u from the whole one\n", options.Base,
+                variant == 3 ? "CPU culling" : options.Occlusion ? "occlusion culling" : "GPU culling", different, left.Hashes.size(), changed);
+            XG_CHECK(left.Hashes.size() == PictureFrames && different == 0 && changed > PictureFrames * 3 / 4);
+            XG_CHECK(variant == 3 ? left.Lists == 0 : left.Lists == 1);
+        }
     }
 
     // The pixels that differ between two runs, and the most any channel does.
@@ -3408,6 +3456,8 @@ int main(int argc, char** argv)
             TestHeldShadows<rhi::DX12Device>("RendererDX12", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1);
         if (!software && (only.empty() || only.rfind("sun", 0) == 0))
             TestSunShadows<rhi::DX12Device>("RendererDX12", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1);
+        if (!software && (only.empty() || only.rfind("layers", 0) == 0))
+            TestCameraLayers<rhi::DX12Device>("RendererDX12", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1);
         if (!software && runs("moods"))
             TestMoodPictures<rhi::DX12Device>("RendererDX12");
         if (!software && runs("cascadeview"))
@@ -3452,6 +3502,8 @@ int main(int argc, char** argv)
             TestHeldShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 4 ? std::atoi(only.c_str() + 4) : -1, window);
         if (!software && (only.empty() || only.rfind("sun", 0) == 0))
             TestSunShadows<rhi::VulkanDevice>("RendererVulkan", only.size() > 3 ? std::atoi(only.c_str() + 3) : -1, window);
+        if (!software && (only.empty() || only.rfind("layers", 0) == 0))
+            TestCameraLayers<rhi::VulkanDevice>("RendererVulkan", only.size() > 6 ? std::atoi(only.c_str() + 6) : -1, window);
         if (!software && runs("moods"))
             TestMoodPictures<rhi::VulkanDevice>("RendererVulkan", window);
         if (!software && runs("cascadeview"))

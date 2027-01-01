@@ -152,7 +152,7 @@ namespace xgEditor.CoreCLR
 
         // The Inspector layout: one column (title with the host's lock, Tools, preview, Objects tree, the selected
         // Object's cards, Tags) with the property tabs beside it. A different driver starts with a fresh tree selection.
-        public void OnCompactGUI(ArchetypeToolDriver? driver, Action? drawLock)
+        public void OnCompactGUI(ArchetypeToolDriver? driver)
         {
             if (!ReferenceEquals(driver, _shown))
             {
@@ -182,7 +182,7 @@ namespace xgEditor.CoreCLR
                     if (area.IsOpen)
                     {
                         FillBackground();
-                        DrawCompactTitle(driver, drawLock);
+                        DrawCompactTitle(driver);
                         if (driver is null)
                             Gui.Label("Select an archetype (.xco) to edit it.");
                         else if (driver.Error is not null)
@@ -205,7 +205,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawCompactTitle(ArchetypeToolDriver? driver, Action? drawLock)
+        private static void DrawCompactTitle(ArchetypeToolDriver? driver)
         {
             using (Gui.Horizontal(EditorStyle.BarGap))
             {
@@ -230,8 +230,6 @@ namespace xgEditor.CoreCLR
                         Gui.Tooltip(string.Join("\n", problems));
                     }
                 }
-                Gui.FlexibleSpace();
-                drawLock?.Invoke();
             }
             if (driver is null)
                 return;

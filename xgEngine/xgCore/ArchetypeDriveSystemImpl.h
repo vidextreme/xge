@@ -104,7 +104,7 @@ namespace xg
         SceneGraph* Graph() const;
         void ReleaseState(SlotState& state);
         void UpdateDriver(SceneDrawList& list, ActorID actor, const MeshRenderSystemImpl* meshes);
-        void CollectDraws(const SlotState& state, const ArchetypeResourceData& object, ActorID owner, SceneDrawFlags flags);
+        void CollectDraws(const SlotState& state, const ArchetypeResourceData& object, ActorID owner, SceneDrawFlags flags, uint32_t layer);
         void Track(SlotState& state, const ArchetypeDriverData& data);
         void RefreshPart(PartState& part, const ResourceGUID& model, const ResourceGUID& material);
         void ResetAll();

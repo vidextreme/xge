@@ -6,9 +6,8 @@ using System.Text.Json.Nodes;
 namespace xg.editor
 {
     // The project's physics settings (ProjectSettings/Physics.json): gravity, the fixed update clock, solver steps,
-    // sleeping, the default physics material and the 32 collision layers (names and which pairs collide). The editor
-    // applies them while a project is open; a player build gets them as the config's "PhysicsSettings" table (the same
-    // keys without the layer names).
+    // sleeping, the default physics material and which of the 32 layers collide (LayerProjectSettings names them). The editor
+    // applies them while a project is open; a player build gets them as the config's "PhysicsSettings" table.
     public sealed class PhysicsProjectSettings
     {
         public const string Id = "Physics";
@@ -20,7 +19,6 @@ namespace xg.editor
         public const string PositionStepsKey = "positionSteps";
         public const string AllowSleepKey = "allowSleep";
         public const string DefaultMaterialKey = "defaultMaterial";
-        public const string LayersKey = "layers";
         public const string CollisionMatrixKey = "collisionMatrix";
 
         public float[] Gravity = { 0.0f, -9.81f, 0.0f };
@@ -30,24 +28,12 @@ namespace xg.editor
         public int PositionSteps = 2;
         public bool AllowSleep = true;
         public string DefaultMaterial = string.Empty;
-        public readonly string[] Layers = DefaultLayers();
         public readonly uint[] CollisionMatrix = Enumerable.Repeat(~0u, LayerCount).ToArray();
 
         // The open project's settings (the editor's PhysicsRuntime keeps it current).
         public static PhysicsProjectSettings Active { get; set; } = new();
 
         public static string PathIn(string projectRoot) => System.IO.Path.Combine(projectRoot, "ProjectSettings", Id + ".json");
-
-        public static string[] DefaultLayers()
-        {
-            string[] layers = new string[LayerCount];
-            Array.Fill(layers, string.Empty);
-            layers[0] = "Default";
-            return layers;
-        }
-
-        // "Layer 5" for an unnamed layer.
-        public string LayerName(int layer) => layer >= 0 && layer < LayerCount && Layers[layer].Length > 0 ? Layers[layer] : $"Layer {layer}";
 
         public bool Collides(int a, int b) => (CollisionMatrix[a] & (1u << b)) != 0;
 
@@ -81,9 +67,6 @@ namespace xg.editor
                 settings.AllowSleep = allow;
             if (root[DefaultMaterialKey] is JsonValue material && material.TryGetValue(out string? guid))
                 settings.DefaultMaterial = guid ?? string.Empty;
-            if (root[LayersKey] is JsonArray layers)
-                for (int i = 0; i < LayerCount && i < layers.Count; i++)
-                    settings.Layers[i] = layers[i] is JsonValue name && name.TryGetValue(out string? text) ? text ?? string.Empty : string.Empty;
             if (root[CollisionMatrixKey] is JsonArray matrix)
                 for (int i = 0; i < LayerCount && i < matrix.Count; i++)
                     settings.CollisionMatrix[i] = TryNumber(matrix[i], out double bits) ? unchecked((uint)(long)bits) : ~0u;
@@ -95,7 +78,7 @@ namespace xg.editor
         }
 
         // Writes every key into root (keys it doesn't own stay); defaults are written too, so the file says what runs.
-        public void WriteTo(JsonObject root, bool includeLayerNames = true)
+        public void WriteTo(JsonObject root)
         {
             root[GravityKey] = new JsonArray(Gravity.Select(g => (JsonNode?)JsonValue.Create((double)g)).ToArray());
             root[FixedUpdateHzKey] = FixedUpdateHz;
@@ -107,11 +90,6 @@ namespace xg.editor
                 root[DefaultMaterialKey] = DefaultMaterial;
             else
                 root.Remove(DefaultMaterialKey);
-            if (includeLayerNames)
-            {
-                int last = Array.FindLastIndex(Layers, name => name.Length > 0);
-                root[LayersKey] = new JsonArray(Layers.Take(last + 1).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
-            }
             root[CollisionMatrixKey] = new JsonArray(CollisionMatrix.Select(mask => (JsonNode?)JsonValue.Create((long)mask)).ToArray());
         }
 
@@ -119,7 +97,7 @@ namespace xg.editor
         public JsonObject ToConfigTable()
         {
             JsonObject table = new();
-            WriteTo(table, includeLayerNames: false);
+            WriteTo(table);
             return table;
         }
 

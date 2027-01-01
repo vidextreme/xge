@@ -43,7 +43,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         if (((bit < 32 ? mask.x >> bit : mask.y >> (bit - 32)) & 1) != 0)
         {
             uint instance = XGBuffers[XGCull.Slots].Load(slot * 4);
-            uint bin = XGBuffers[XGCull.Instances].Load(instance * XGCullInstanceStride + 140);
+            uint bin = XGBuffers[XGCullInstances()].Load(instance * XGCullInstanceStride + 140);
             uint first = XGBuffers[XGCull.Bins].Load(bin * XGCullBinStride);
             uint place = first + VisibleBefore(slot) - VisibleBefore(first);
             XGRWBuffers[XGCull.Work].Store(place * 4, instance);

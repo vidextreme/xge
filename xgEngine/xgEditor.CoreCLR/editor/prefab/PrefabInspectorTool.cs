@@ -47,7 +47,6 @@ namespace xgEditor.CoreCLR
                 if (Gui.IconButton("##open", Icon.Prefab, 0.0f, color))
                     PrefabEditorPanel.Open(driver.Path);
                 Gui.Tooltip("Open in the Prefab Editor");
-                context.DrawLock();
             }
             using (Gui.Font(FontStyle.Mono))
             {

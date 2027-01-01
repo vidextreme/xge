@@ -50,13 +50,7 @@ namespace xgEditor.CoreCLR
         public static string Label(EditorIcon? icon) => icon?.Name ?? "default";
 
         // "#RRGGBB" (the # optional) as an opaque colour, or null.
-        public static Color32? ParseColor(string? hex)
-        {
-            string text = hex?.TrimStart('#') ?? string.Empty;
-            if (text.Length != 6 || !uint.TryParse(text, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint value))
-                return null;
-            return new Color32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);
-        }
+        public static Color32? ParseColor(string? hex) => ComponentIcons.ParseColor(hex);
 
         // Whether the actor's icon can change: not a Composition Actor, not effectively locked.
         public static bool CanEdit(ActorID actor) =>

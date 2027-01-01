@@ -33,8 +33,8 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint index
         {
             bool drawn = take && (XGOcclusion.TakeAll != 0 || XGRWBuffers[XGOcclusion.History].Load(instance * 4) == 1);
             bool hidden = false;
-            if (take && (XGBuffers[XGCull.Instances].Load(base + 136) & XGCullNoBounds) == 0)
-                hidden = XGHidden(asfloat(XGBuffers[XGCull.Instances].Load3(base + 96)), asfloat(XGBuffers[XGCull.Instances].Load3(base + 112)));
+            if (take && (XGBuffers[XGCullInstances()].Load(base + 136) & XGCullNoBounds) == 0)
+                hidden = XGHidden(asfloat(XGBuffers[XGCullInstances()].Load3(base + 96)), asfloat(XGBuffers[XGCullInstances()].Load3(base + 112)));
             XGRWBuffers[XGOcclusion.History].Store(instance * 4, take && !hidden ? 1 : 0);
             if (hidden && !drawn)
                 InterlockedAdd(_hidden, 1);

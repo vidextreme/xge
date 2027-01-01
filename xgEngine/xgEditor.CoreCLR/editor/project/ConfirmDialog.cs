@@ -33,7 +33,8 @@ namespace xgEditor.CoreCLR
         private const string ModalId = "xg_confirm";
         private const float Width = 380.0f;
         private const float PreviewSize = 48.0f;
-        private const float ButtonWidth = 72.0f;
+        private const float MaxWidth = 560.0f;
+        private const float MinButtonWidth = 72.0f;
 
         private static ConfirmRequest? _pending;
         private static int _delay;
@@ -53,6 +54,15 @@ namespace xgEditor.CoreCLR
             _delay = Math.Max(delayFrames, 0);
         }
 
+        private static float ButtonWidth(string label) => MathF.Max(MathF.Ceiling(Gui.MeasureText(label).x) + 20.0f, MinButtonWidth);
+
+        // Wide enough for the message on one line.
+        private static float WidthOf(ConfirmRequest request)
+        {
+            using (Gui.Font(FontStyle.Bold))
+                return Math.Clamp(MathF.Ceiling(Gui.MeasureText(request.Message).x) + PreviewSize + 40.0f, Width, MaxWidth);
+        }
+
         public static void OnGUI()
         {
             if (_pending is not null && (_delay <= 0 || --_delay == 0))
@@ -67,7 +77,7 @@ namespace xgEditor.CoreCLR
                 _open = false;
                 Gui.OpenPopup(ModalId);
             }
-            using var modal = Gui.Modal(ModalId, _request?.Title ?? "Confirm", new Vector2(Width, 0.0f));
+            using var modal = Gui.Modal(ModalId, _request?.Title ?? "Confirm", new Vector2(_request is null ? Width : WidthOf(_request), 0.0f));
             if (!modal.IsOpen)
             {
                 _request = null;
@@ -107,15 +117,16 @@ namespace xgEditor.CoreCLR
                     yes = Gui.KeyPressed(Key.Enter, false);
                     no = Gui.KeyPressed(Key.Escape, false);
                     bool hasAlt = request.AltLabel is not null && request.Alt is not null;
-                    float width = MathF.Max(Gui.AvailableSize.x, ButtonWidth * (hasAlt ? 3.0f : 2.0f) + (hasAlt ? 8.0f : 4.0f));
+                    float altWidth = hasAlt ? ButtonWidth(request.AltLabel!) : 0.0f, noWidth = ButtonWidth(request.NoLabel), yesWidth = ButtonWidth(request.YesLabel);
+                    float width = MathF.Max(Gui.AvailableSize.x, altWidth + noWidth + yesWidth + (hasAlt ? 8.0f : 4.0f));
                     using var buttons = Gui.Canvas("##confirm_buttons", new Vector2(width, 22.0f));
                     Painter painter = buttons.Draw;
                     if (hasAlt)
-                        alt = ToggleButton.Draw(painter, "##confirm_alt", Rect.FromXYWH(width - ButtonWidth * 3.0f - 8.0f, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
+                        alt = ToggleButton.Draw(painter, "##confirm_alt", Rect.FromXYWH(width - yesWidth - noWidth - altWidth - 8.0f, 0.0f, altWidth, 22.0f), Icon.None, null,
                             request.AltLabel, null, null, false, true, ToggleDot.None).Clicked();
-                    no |= ToggleButton.Draw(painter, "##confirm_no", Rect.FromXYWH(width - ButtonWidth * 2.0f - 4.0f, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
+                    no |= ToggleButton.Draw(painter, "##confirm_no", Rect.FromXYWH(width - yesWidth - noWidth - 4.0f, 0.0f, noWidth, 22.0f), Icon.None, null,
                         request.NoLabel, null, null, false, true, ToggleDot.None).Clicked();
-                    yes |= ToggleButton.Draw(painter, "##confirm_yes", Rect.FromXYWH(width - ButtonWidth, 0.0f, ButtonWidth, 22.0f), Icon.None, null,
+                    yes |= ToggleButton.Draw(painter, "##confirm_yes", Rect.FromXYWH(width - yesWidth, 0.0f, yesWidth, 22.0f), Icon.None, null,
                         request.YesLabel, null, null, true, true, ToggleDot.None).Clicked();
                 }
             }

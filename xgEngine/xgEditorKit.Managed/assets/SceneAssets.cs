@@ -78,6 +78,10 @@ namespace xg.editor
         public string Group { get; set; } = string.Empty;
         // The actor's own active flag (saved only when false); inactive actors and their subtrees don't update or draw.
         public bool Active { get; set; } = true;
+        // The actor's own traits (Active isn't among them) and its layer; each saved only when set. A prefab instance's
+        // entry has none: its root's are overrides.
+        public NodeTraits Traits { get; set; }
+        public uint Layer { get; set; }
         // Hierarchy display order among the actor's siblings (editor-only; runtime child order is unchanged); null = not set.
         public int? Order { get; set; }
         public bool Hidden { get; set; }
@@ -97,7 +101,7 @@ namespace xg.editor
         {
             SceneActorAsset copy = new()
             {
-                Id = Id, Name = Name, Parent = Parent, Group = Group, Active = Active, Order = Order, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
+                Id = Id, Name = Name, Parent = Parent, Group = Group, Active = Active, Traits = Traits, Layer = Layer, Order = Order, Hidden = Hidden, Locked = Locked, Icon = Icon, IconColor = IconColor, Extra = Extra.DeepClone().AsObject(),
                 HasTransform = HasTransform,
                 Position = (float[])Position.Clone(), Rotation = (float[])Rotation.Clone(), Scale = (float[])Scale.Clone(),
             };
@@ -201,9 +205,10 @@ namespace xg.editor
     {
         public const int CurrentVersion = 1;
         public const string Extension = ".xcs";
+        public const string ColliderLayerField = "Layer";
 
         private static readonly HashSet<string> _known = new(StringComparer.Ordinal) { "version", AssetMetaStore.EmbeddedKey, "editor", "settings", "groups", "folders", "actors" };
-        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "order", "active", "editor", "transform", "components", "compositions" };
+        private static readonly HashSet<string> _knownActor = new(StringComparer.Ordinal) { "id", "name", "parent", "group", "folder", "order", "active", "traits", "layer", "editor", "transform", "components", "compositions" };
 
         public int Version { get; set; } = CurrentVersion;
         public JsonObject? Meta { get; set; }
@@ -329,6 +334,7 @@ namespace xg.editor
         {
             SceneActorAsset actor = new() { Id = Text(json["id"]), Name = Text(json["name"]), Parent = Text(json["parent"]), Group = Text(json["group"] ?? json["folder"]), Order = Int(json["order"]) };
             actor.Active = !(json["active"] is JsonValue active && active.TryGetValue(out bool on) && !on);
+            (actor.Traits, actor.Layer) = ActorTree.ReadTraits(json);
             (actor.Hidden, actor.Locked) = EditorFlags(json["editor"]);
             (actor.Icon, actor.IconColor) = EditorIcon(json["editor"]);
             foreach ((string key, JsonNode? value) in json)
@@ -359,8 +365,24 @@ namespace xg.editor
                     actor.Compositions.Add(entry);
                 }
             }
+            foreach (SceneComponentAsset component in actor.Components)
+                TakeColliderLayer(component);
             return actor;
         }
+
+        // Older files kept the layer on the colliders. Removes it from one and returns it; null when it has none.
+        public static uint? TakeColliderLayer(SceneComponentAsset component)
+        {
+            if (!ActorTree.IsCollider(component.Type, out _) || component.Data.Count == 0 || !component.Data[0].ContainsKey(ColliderLayerField))
+                return null;
+            uint? layer = ActorTree.SavedLayer(component.Data[0][ColliderLayerField]);
+            component.Data[0].Remove(ColliderLayerField);
+            return layer;
+        }
+
+        // True when a collider's layer is the actor's: a Collider Shape's comes before a Collider Mesh's.
+        public static bool DecidesLayer(SceneActorAsset actor, SceneComponentAsset component) =>
+            ActorTree.IsCollider(component.Type, out bool shape) && (shape || !actor.Components.Any(c => ActorTree.IsCollider(c.Type, out bool other) && other));
 
         public static SceneComponentAsset ParseComponent(JsonObject json)
         {
@@ -442,6 +464,7 @@ namespace xg.editor
                 json["order"] = order;
             if (!actor.Active)
                 json["active"] = false;
+            ActorTree.WriteTraits(json, actor.Traits, actor.Layer);
             if (EditorJSON(actor.Hidden, actor.Locked, actor.Icon, actor.IconColor) is JsonObject flags)
                 json["editor"] = flags;
             if (actor.HasTransform)

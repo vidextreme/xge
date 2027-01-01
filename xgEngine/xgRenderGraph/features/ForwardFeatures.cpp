@@ -29,6 +29,8 @@
 
 namespace xg {
 
+    using rg::DrawFilter;
+
     namespace
     {
         // Ambient light of a scene-lit view without any ambient light or environment.
@@ -295,6 +297,12 @@ namespace xg {
             return clip[3] > 1e-6f ? clip[2] / clip[3] : 0.0f;
         }
 
+        // What a view leaves out of the scene's draws.
+        DrawFilter FilterOf(const RenderViewState& view)
+        {
+            return { HasFlag(view.Flags, RenderViewFlags::HideEditorHidden), view.Camera.IgnoredLayers };
+        }
+
         bool EditorHidden(const SceneDraw& draw)
         {
             return (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0;
@@ -394,7 +402,7 @@ namespace xg {
         // sorted by pipeline, material, mesh and depth.
         template <typename Classify>
         const std::vector<rg::DrawItem>& CollectDraws(RenderResources& resources, const std::vector<SceneDraw>& draws, const float* viewProjection,
-            bool skipEditorHidden, Classify&& classify, uint32_t& drawn, uint32_t& culled)
+            const DrawFilter& filtered, Classify&& classify, uint32_t& drawn, uint32_t& culled)
         {
             DrawScratch& scratch = ThreadDrawScratch();
             std::vector<rg::DrawItem>& items = scratch.Items;
@@ -402,7 +410,7 @@ namespace xg {
             for (uint32_t i = 0; i < draws.size(); ++i)
             {
                 const SceneDraw& draw = draws[i];
-                if (skipEditorHidden && EditorHidden(draw))
+                if (filtered.Skips(rg::InstanceFlagsOf(draw)))
                     continue;
                 const RenderMesh* mesh = resources.FindMesh(draw.Mesh);
                 if (!mesh)
@@ -492,7 +500,7 @@ namespace xg {
         // its instances from culled, where the early one counted them, to drawn. A bin that can be drawn by meshlet gets both of
         // its draws (begin's last argument: by meshlet); the arguments leave one of them empty.
         template <typename Classify, typename Begin>
-        void RecordBins(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
+        void RecordBins(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, const DrawFilter& filtered,
             const DrawCounts& counts, const char* event, Classify&& classify, Begin&& begin, uint32_t& drawn, uint32_t& culled)
         {
             DrawScratch& scratch = ThreadDrawScratch();
@@ -510,7 +518,7 @@ namespace xg {
             for (uint32_t b = 0; b < bins.size(); ++b)
             {
                 const rg::InstanceBin& bin = bins[b];
-                const uint32_t tested = bin.Count - (skipEditorHidden ? bin.Hidden : 0u);
+                const uint32_t tested = bin.Count - (filtered.Hidden ? bin.Hidden : 0u);
                 if (tested == 0 || !resources.FindMesh(bin.Mesh))
                     continue;
                 const DrawClass sort = classify(drawOf(bin));
@@ -572,15 +580,15 @@ namespace xg {
         // same(a, b). begin as in RecordBatches; event names the GPU event around the draws. cullMatrix: what to cull against, when it isn't
         // viewProjection.
         template <typename Classify, typename Same, typename Begin>
-        void RecordList(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
+        void RecordList(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, const DrawFilter& filtered,
             const DrawCounts& counts, const char* event, Classify&& classify, Same&& same, Begin&& begin, uint32_t& drawn, uint32_t& culled, const float* cullMatrix = nullptr)
         {
             if (list.Culled.Work)
             {
-                RecordBins(resources, commands, list, viewProjection, skipEditorHidden, counts, event, classify, begin, drawn, culled);
+                RecordBins(resources, commands, list, viewProjection, filtered, counts, event, classify, begin, drawn, culled);
                 return;
             }
-            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, cullMatrix ? cullMatrix : viewProjection, skipEditorHidden, classify, drawn, culled);
+            const std::vector<rg::DrawItem>& items = CollectDraws(resources, list.Draws, cullMatrix ? cullMatrix : viewProjection, filtered, classify, drawn, culled);
             Event drawsEvent(commands, "%s (%u)", event, static_cast<uint32_t>(items.size()));
             RecordBatches(resources, commands, list, items, viewProjection, counts, same, begin);
         }
@@ -651,7 +659,7 @@ namespace xg {
         }
 
         // with: draws every surface with this pipeline, whatever its material.
-        void RecordSceneDraws(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, bool skipEditorHidden,
+        void RecordSceneDraws(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection, const DrawFilter& filtered,
             RenderViewState& counts, const ShadowBinding& shadow, DrawMode mode = DrawMode::Forward, rhi::PipelineHandle with = {})
         {
             if (list.Draws.empty() || !resources.LitPipeline)
@@ -664,7 +672,7 @@ namespace xg {
             rhi::PipelineHandle bound;
             PassSet passSet = PassSet::None;
             const char* event = mode == DrawMode::GBuffer ? "G-Buffer Draws" : "Scene Draws";
-            RecordList(resources, commands, list, viewProjection, skipEditorHidden, counts, event, [&](const SceneDraw& draw) {
+            RecordList(resources, commands, list, viewProjection, filtered, counts, event, [&](const SceneDraw& draw) {
                 DrawClass sort;
                 if (!InMode(resources, draw, mode))
                     return sort;
@@ -1063,7 +1071,7 @@ namespace xg {
 
         // The constants and buffers of a list's culling: false when the CPU has to cull it.
         bool PlanCull(RenderResources& resources, rg::RenderGraph& graph, uint64_t key, const char* name, const std::vector<SceneDraw>& draws,
-            const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, shaders::CullConstants& constants)
+            const rg::GpuScene& instances, const float* viewProjection, const DrawFilter& filtered, CulledList& list, shaders::CullConstants& constants)
         {
             if (!instances.Binned() || instances.Instances() != draws.size())
                 return false;
@@ -1081,7 +1089,9 @@ namespace xg {
             constants.Bins = instances.BinBufferIndex();
             constants.Work = resources.Device->BufferIndex(buffers.Work);
             constants.Arguments = resources.Device->BufferIndex(buffers.Arguments);
-            constants.SkipFlags = skipFlags;
+            constants.SkipLayers = filtered.Layers;
+            if (filtered.Hidden)
+                constants.Instances |= shaders::CullSkipHidden;
             char label[48];
             std::snprintf(label, sizeof(label), "%s Instances", name);
             list.Work = graph.ImportBuffer(label, buffers.Work, buffers.WorkBytes,
@@ -1267,7 +1277,7 @@ namespace xg {
                 const ViewData& view = *setup.View.Find<ViewData>();
                 RenderViewState& state = *view.View;
                 const RenderWorld& world = _resources.WorldOf(state);
-                const uint32_t skip = HasFlag(state.Flags, RenderViewFlags::HideEditorHidden) ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u;
+                const DrawFilter skip = FilterOf(state);
                 ViewCulls culls;
                 ViewOcclusion occlusion;
                 std::vector<CullJob> jobs;
@@ -1280,7 +1290,7 @@ namespace xg {
                     jobs.push_back(job);
                 }
                 job = {};
-                if (Plan(setup, state, CullKey(state.Id, CullListKind::Materials), "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, 0, culls.Materials, job))
+                if (Plan(setup, state, CullKey(state.Id, CullListKind::Materials), "Cull Materials", state.MaterialDraws, state.Instances, view.ViewProjection, {}, culls.Materials, job))
                     jobs.push_back(job);
                 std::vector<SunPart>& parts = PlanSun(setup, _resources, state).Parts;
                 uint32_t number = 0;
@@ -1288,7 +1298,7 @@ namespace xg {
                 {
                     number = i > 0 && parts[i - 1].Cascade == parts[i].Cascade ? number + 1 : 0;
                     job = {};
-                    if (Plan(setup, state, SunShadowKey(state.Id, parts[i].Cascade, number), "Cull Shadow", world.Draws, world.Instances, parts[i].CullMatrix, skip, parts[i].Culled, job))
+                    if (Plan(setup, state, SunShadowKey(state.Id, parts[i].Cascade, number), "Cull Shadow", world.Draws, world.Instances, parts[i].CullMatrix, { skip.Hidden }, parts[i].Culled, job))
                         jobs.push_back(job);
                 }
                 if (jobs.empty())
@@ -1311,9 +1321,9 @@ namespace xg {
 
         private:
             bool Plan(rg::ViewSetup& setup, RenderViewState& state, uint64_t key, const char* name, const std::vector<SceneDraw>& draws,
-                const rg::GpuScene& instances, const float* viewProjection, uint32_t skipFlags, CulledList& list, CullJob& job)
+                const rg::GpuScene& instances, const float* viewProjection, const DrawFilter& filtered, CulledList& list, CullJob& job)
             {
-                if (!PlanCull(_resources, setup.Graph, key, name, draws, instances, viewProjection, skipFlags, list, job.Constants))
+                if (!PlanCull(_resources, setup.Graph, key, name, draws, instances, viewProjection, filtered, list, job.Constants))
                     return false;
                 job.List = &list;
                 ++state.GpuCulledLists;
@@ -1344,7 +1354,7 @@ namespace xg {
                     buffers.HistoryCreated ? rhi::BufferState::Undefined : rhi::BufferState::ShaderRead, rhi::BufferState::ShaderRead);
                 if (test.History == rhi::InvalidBindless || test.Pyramid == rhi::InvalidBindless
                     || !PlanCull(_resources, setup.Graph, CullKey(state.Id, CullListKind::SceneLate), "Cull Scene Late", world.Draws, world.Instances, view.ViewProjection,
-                        job.Constants.SkipFlags, occlusion.Late, occlusion.Cull))
+                        FilterOf(state), occlusion.Late, occlusion.Cull))
                     return false;
                 occlusion.Late.Late = true;
                 job.Occlusion = true;
@@ -1423,13 +1433,13 @@ namespace xg {
         }
 
         // Records the shadow casters of a world: every draw but those whose shader leaves out that pass.
-        void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderWorld& world, bool skipEditorHidden, const DrawCounts& counts,
+        void RecordShadowCasters(RenderResources& resources, rhi::CommandList& commands, const RenderWorld& world, const DrawFilter& filtered, const DrawCounts& counts,
             const float* viewProjection, const CulledDraws& culls, const float* cullMatrix = nullptr)
         {
             uint32_t drawn = 0;
             uint32_t culled = 0;
             rhi::PipelineHandle bound;
-            RecordList(resources, commands, DrawList{ world.Draws, world.Instances, culls }, viewProjection, skipEditorHidden, counts, "Shadow Casters", [&](const SceneDraw& draw) {
+            RecordList(resources, commands, DrawList{ world.Draws, world.Instances, culls }, viewProjection, filtered, counts, "Shadow Casters", [&](const SceneDraw& draw) {
                 DrawClass sort;
                 if (!resources.CasterPipeline(draw.Material))
                     return sort;
@@ -1725,7 +1735,7 @@ namespace xg {
                         commands.SetViewport(static_cast<float>(tile.Place.X), static_cast<float>(tile.Place.Y), static_cast<float>(tile.Place.Size),
                             static_cast<float>(tile.Place.Size));
                         commands.SetScissor(static_cast<int32_t>(tile.Place.X), static_cast<int32_t>(tile.Place.Y), tile.Place.Size, tile.Place.Size);
-                        RecordShadowCasters(*resources, commands, *world, tile.SkipHidden, resources->LightShadowDraws, tile.Matrix, BindCulled(context, tile.Culled));
+                        RecordShadowCasters(*resources, commands, *world, { tile.SkipHidden }, resources->LightShadowDraws, tile.Matrix, BindCulled(context, tile.Culled));
                     }
                     atlas->Recorded = true;
                 });
@@ -1795,7 +1805,7 @@ namespace xg {
                     const RenderWorld& world = _resources.Worlds[static_cast<size_t>(tile.World)];
                     CullJob job;
                     if (!PlanCull(_resources, graph, tile.Key, "Cull Light Shadow", world.Draws, world.Instances, tile.Matrix,
-                            tile.SkipHidden ? static_cast<uint32_t>(SceneDrawFlags::EditorHidden) : 0u, tile.Culled, job.Constants))
+                            { tile.SkipHidden }, tile.Culled, job.Constants))
                         continue;
                     job.List = &tile.Culled;
                     jobs.push_back(job);
@@ -1863,7 +1873,7 @@ namespace xg {
                         commands.SetViewport(static_cast<float>(piece.ViewportX), static_cast<float>(piece.ViewportY), static_cast<float>(data->Shadow.Size),
                             static_cast<float>(data->Shadow.Size));
                         commands.SetScissor(piece.X, piece.Y, width, height);
-                        RecordShadowCasters(*resources, commands, resources->WorldOf(*target), HasFlag(target->Flags, RenderViewFlags::HideEditorHidden), *target,
+                        RecordShadowCasters(*resources, commands, resources->WorldOf(*target), { HasFlag(target->Flags, RenderViewFlags::HideEditorHidden) }, *target,
                             data->Matrices[part.Cascade], BindCulled(context, part.Culled), part.CullMatrix);
                     }
                     data->Held->Recorded = true;
@@ -2163,7 +2173,7 @@ namespace xg {
                 const CulledList culled = CullsOf(setup).Materials;
                 AddViewPass(setup, "View.Materials", [resources, state, data, culled, mode](rg::PassContext& context, const ShadowBinding& shadow) {
                     RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culled) },
-                        data->ViewProjection, false, *state, shadow, mode);
+                        data->ViewProjection, {}, *state, shadow, mode);
                 }, true, culled);
             }
 
@@ -2191,12 +2201,12 @@ namespace xg {
                 auto draw = [&](const char* name, const CulledList& culled, const CulledList& late) {
                     AddViewPass(setup, name, [resources, state, data, culled, late, mode](rg::PassContext& context, const ShadowBinding& shadow) {
                         const RenderWorld& world = resources->WorldOf(*state);
-                        const bool skipEditorHidden = HasFlag(state->Flags, RenderViewFlags::HideEditorHidden);
+                        const DrawFilter filtered = FilterOf(*state);
                         RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
-                            skipEditorHidden, *state, shadow, mode);
+                            filtered, *state, shadow, mode);
                         if (late)
                             RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, late) },
-                                data->ViewProjection, skipEditorHidden, *state, shadow, mode);
+                                data->ViewProjection, filtered, *state, shadow, mode);
                     }, true, culled, late);
                 };
                 const ViewCulls culls = CullsOf(setup);
@@ -2259,22 +2269,22 @@ namespace xg {
                 pass.SetExecute([resources, data, drawsMaterials, drawsScene, materialList, sceneList](rg::PassContext& context) {
                     const RenderViewState& state = *data->View;
                     if (drawsMaterials)
-                        Record(*resources, context.Commands(), DrawList{ state.MaterialDraws, state.Instances, BindCulled(context, materialList) }, *data, false);
+                        Record(*resources, context.Commands(), DrawList{ state.MaterialDraws, state.Instances, BindCulled(context, materialList) }, *data, {});
                     if (drawsScene)
                     {
                         const RenderWorld& world = resources->WorldOf(state);
                         Record(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, sceneList) }, *data,
-                            HasFlag(state.Flags, RenderViewFlags::HideEditorHidden));
+                            FilterOf(state));
                     }
                 });
             }
 
-            static void Record(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const ViewData& view, bool skipEditorHidden)
+            static void Record(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const ViewData& view, const DrawFilter& filtered)
             {
                 uint32_t drawn = 0;
                 uint32_t culled = 0;
                 rhi::PipelineHandle bound;
-                RecordList(resources, commands, list, view.ViewProjection, skipEditorHidden, *view.View, "Depth Draws", [&](const SceneDraw& draw) {
+                RecordList(resources, commands, list, view.ViewProjection, filtered, *view.View, "Depth Draws", [&](const SceneDraw& draw) {
                     DrawClass sort;
                     sort.Take = InMode(resources, draw, DrawMode::Depth);
                     return sort;
@@ -2377,16 +2387,16 @@ namespace xg {
                 const ShadowBinding none;
                 if (drawsMaterials)
                     RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, materialList) },
-                        data->ViewProjection, false, *state, none, DrawMode::GBuffer);
+                        data->ViewProjection, {}, *state, none, DrawMode::GBuffer);
                 if (scene)
                 {
                     const RenderWorld& world = resources->WorldOf(*state);
-                    const bool skipEditorHidden = HasFlag(state->Flags, RenderViewFlags::HideEditorHidden);
+                    const DrawFilter filtered = FilterOf(*state);
                     RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, sceneList) }, data->ViewProjection,
-                        skipEditorHidden, *state, none, DrawMode::GBuffer);
+                        filtered, *state, none, DrawMode::GBuffer);
                     if (lateList)
                         RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, lateList) }, data->ViewProjection,
-                            skipEditorHidden, *state, none, DrawMode::GBuffer);
+                            filtered, *state, none, DrawMode::GBuffer);
                 }
             });
         }
@@ -2540,12 +2550,12 @@ namespace xg {
                     AddViewPass(setup, "View.LitWireframe", [resources, state, data, culled = culls.Scene](rg::PassContext& context) {
                         const RenderWorld& world = resources->WorldOf(*state);
                         RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culled) }, data->ViewProjection,
-                            HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, {}, DrawMode::Forward, resources->LitWireframePipeline);
+                            FilterOf(*state), *state, {}, DrawMode::Forward, resources->LitWireframePipeline);
                     }, false, culls.Scene);
                 if (materials)
                     AddViewPass(setup, "View.LitWireframe.Materials", [resources, state, data, culled = culls.Materials](rg::PassContext& context) {
                         RecordSceneDraws(*resources, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culled) },
-                            data->ViewProjection, false, *state, {}, DrawMode::Forward, resources->LitWireframePipeline);
+                            data->ViewProjection, {}, *state, {}, DrawMode::Forward, resources->LitWireframePipeline);
                     }, false, culls.Materials);
             }
 
@@ -2586,7 +2596,7 @@ namespace xg {
                 pass.SetExecute([resources, state, data](rg::PassContext& context) {
                     const RenderWorld& world = resources->WorldOf(*state);
                     RecordSceneDraws(*resources, context.Commands(), DrawList{ world.Draws, world.Instances, {} }, data->SteadyViewProjection,
-                        HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, {}, DrawMode::Forward, resources->DensityMeasurePipeline);
+                        FilterOf(*state), *state, {}, DrawMode::Forward, resources->DensityMeasurePipeline);
                 });
                 _resources.Readbacks->Request(setup.Graph, DensityReadbackKey(state->Id), samples, RenderResources::DensityFormat, info.Width, info.Height,
                     0, 0, info.Width, info.Height, "View.Density Readback");
@@ -2968,7 +2978,7 @@ namespace xg {
                 const float forward[3] = { state.Camera.Target.x - eye[0], state.Camera.Target.y - eye[1], state.Camera.Target.z - eye[2] };
                 xgSharedPtr<std::vector<Shown>> shown = xgMakeShared<std::vector<Shown>>();
                 for (const UISurfaceInScene& surface : _resources.UISurfaces)
-                    if (!surface.List.Primitives.empty() && Has(surface, UISurfaceFlags::AffectedByPost) == _post)
+                    if (!surface.List.Primitives.empty() && (state.Camera.IgnoredLayers >> (surface.Place.Layer & 31u) & 1u) == 0 && Has(surface, UISurfaceFlags::AffectedByPost) == _post)
                         Add(*shown, surface, eye, forward, state.OrthographicSize > 0.0f, view.SteadyViewProjection);
                 if (shown->empty())
                     return;
@@ -3276,13 +3286,13 @@ namespace xg {
 
         // The draws of one list that carry any of tags, drawn with material in place of their own when it isn't 0.
         void RecordObjectDraws(RenderResources& resources, rhi::CommandList& commands, const DrawList& list, const float* viewProjection,
-            bool skipEditorHidden, const RenderViewState& view, const ShadowBinding& shadow, ShaderPassTags tags, uint64_t material, PassSet& passSet,
+            const DrawFilter& filtered, const RenderViewState& view, const ShadowBinding& shadow, ShaderPassTags tags, uint64_t material, PassSet& passSet,
             rhi::PipelineHandle& bound, bool selectedOnly = false)
         {
             uint32_t drawn = 0;
             uint32_t culled = 0;
             const RenderMaterial* replacement = material != 0 ? resources.FindMaterial(material) : nullptr;
-            RecordList(resources, commands, list, viewProjection, skipEditorHidden, view, "Object Draws", [&](const SceneDraw& draw) {
+            RecordList(resources, commands, list, viewProjection, filtered, view, "Object Draws", [&](const SceneDraw& draw) {
                 DrawClass sort;
                 if ((static_cast<uint32_t>(TagsOf(resources, draw)) & static_cast<uint32_t>(tags)) == 0)
                     return sort;
@@ -3347,15 +3357,15 @@ namespace xg {
             rhi::PipelineHandle bound;
             if (!selectedOnly)
                 RecordObjectDraws(*shared, context.Commands(), DrawList{ state->MaterialDraws, state->Instances, BindCulled(context, culls.Materials) },
-                    viewProjection, false, *state, binding, filter, material, passSet, bound);
+                    viewProjection, {}, *state, binding, filter, material, passSet, bound);
             if (ShowsSceneDraws(*shared, *state))
             {
                 const RenderWorld& world = shared->WorldOf(*state);
                 RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.Scene) }, viewProjection,
-                    HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound, selectedOnly);
+                    FilterOf(*state), *state, binding, filter, material, passSet, bound, selectedOnly);
                 if (culls.SceneLate)
                     RecordObjectDraws(*shared, context.Commands(), DrawList{ world.Draws, world.Instances, BindCulled(context, culls.SceneLate) },
-                        viewProjection, HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), *state, binding, filter, material, passSet, bound);
+                        viewProjection, FilterOf(*state), *state, binding, filter, material, passSet, bound);
             }
         });
     }

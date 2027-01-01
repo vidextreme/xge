@@ -100,9 +100,8 @@ namespace xg.editor
                 case PrefabOps.Rename:
                     actor!.Name = entry.Name;
                     return null;
-                case PrefabOps.Active:
-                    actor!.Active = PrefabOverride.ActiveValue(entry);
-                    return null;
+                case PrefabOps.Active or PrefabOps.Trait or PrefabOps.Layer:
+                    return PrefabOverride.ApplyState(actor!, entry) ? null : "Unknown trait or layer";
                 case PrefabOps.Reparent:
                     if (string.Equals(entry.Target, prefab.Root, StringComparison.OrdinalIgnoreCase))
                         return "The root can't be moved";
@@ -134,7 +133,8 @@ namespace xg.editor
             overrides.RemoveAll(o => o.Op == entry.Op && string.Equals(o.Target, entry.Target, StringComparison.OrdinalIgnoreCase) && entry.Op switch
             {
                 PrefabOps.Set => string.Equals(o.Component, entry.Component, StringComparison.OrdinalIgnoreCase) && o.Field == entry.Field,
-                PrefabOps.Rename or PrefabOps.Order or PrefabOps.Reparent or PrefabOps.Active => true,
+                PrefabOps.Trait => o.Field == entry.Field,
+                PrefabOps.Rename or PrefabOps.Order or PrefabOps.Reparent or PrefabOps.Active or PrefabOps.Layer => true,
                 _ => false,
             });
             overrides.Add(entry);
@@ -162,9 +162,19 @@ namespace xg.editor
             PrefabOps.AddInstance => $"+ {entry.Instance?.Name ?? "prefab"}",
             PrefabOps.Rename => $"{actorName(entry.Target)} renamed to {entry.Name}",
             PrefabOps.Active => $"{actorName(entry.Target)} {(PrefabOverride.ActiveValue(entry) ? "activated" : "deactivated")}",
+            PrefabOps.Trait => $"{actorName(entry.Target)} {TraitChange(entry)}",
+            PrefabOps.Layer => $"{actorName(entry.Target)} on layer {LayerProjectSettings.Active.Name((int)(PrefabOverride.LayerValue(entry) ?? 0))}",
             PrefabOps.Reparent => $"{actorName(entry.Target)} moved",
             PrefabOps.Order => $"{actorName(entry.Target)} component order",
             _ => entry.Op,
         };
+
+        private static string TraitChange(PrefabOverride entry)
+        {
+            bool on = PrefabOverride.ActiveValue(entry);
+            NodeTraits trait = PrefabOverride.TraitOf(entry);
+            return trait == NodeTraits.IgnoreNavigation ? on ? "left out of the navmesh" : "included in the navmesh"
+                : $"{(on ? "gets" : "loses")} {TraitProjectSettings.Active.Name(System.Numerics.BitOperations.TrailingZeroCount((uint)trait))}";
+        }
     }
 }

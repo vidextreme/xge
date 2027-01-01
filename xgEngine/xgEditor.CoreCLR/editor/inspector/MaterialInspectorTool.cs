@@ -25,7 +25,7 @@ namespace xgEditor.CoreCLR
         {
             MaterialEditorView view = context.View.State<MaterialInspectorViewState>().View;
             view.Driver = context.Driver as MaterialDriver;
-            view.OnCompactGUI(context.DrawLock);
+            view.OnCompactGUI();
         }
     }
 

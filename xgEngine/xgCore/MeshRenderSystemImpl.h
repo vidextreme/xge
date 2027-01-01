@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <vector>
 #include "SceneDrawList.h"
+#include "xgSceneGraph.h"
 #include "xgMeshRenderer.h"
 #include "xgRenderer.h"
 
@@ -42,10 +43,14 @@ namespace xg
         uint32_t GetRuntimeObjectCount(uint32_t module) const override;
         void SetEditorSelected(const ActorID* actors, uint32_t count) override;
         bool IsEditorSelected(ActorID actor) const override { return !_editorSelected.empty() && _editorSelected.count(actor) != 0; }
-        // The editor flags of an actor's scene draws.
+        // The editor flags and the layer of an actor's scene draws.
         SceneDrawFlags EditorFlagsOf(ActorID actor) const;
-        // The actors whose editor flags changed since the last Update.
+        uint32_t LayerOf(ActorID actor) const { return _graph ? _graph->GetLayer(actor) : 0; }
+        // The actors whose editor flags or layer changed since the last Update; AllLayersChanged: any actor's layer may have.
         const std::vector<ActorID>& EditorFlagChanges() const { return _flagChanges; }
+        bool AllLayersChanged() const { return _layersUnknown; }
+        // Takes the layer changes the scene graph noted, before anything draws this frame.
+        void TakeLayerChanges(const SceneGraph* graph);
 
         // The renderer runtime objects are made with; a change destroys them in the old one first (it must still be alive).
         void SetRenderer(Renderer* renderer);
@@ -108,7 +113,7 @@ namespace xg
         void ReleaseState(SlotState& state);
         void FreeDraws(SlotState& state);
         // An element's draws, with the index of their material in SlotState::Materials instead of the material.
-        void BuildDraws(const MeshRendererData& data, const ModelResourceInfo& model, const float* world, SceneDrawFlags flags, std::vector<SceneDraw>& draws) const;
+        void BuildDraws(const MeshRendererData& data, const ModelResourceInfo& model, const float* world, SceneDrawFlags flags, uint32_t layer, std::vector<SceneDraw>& draws) const;
         const ModelResourceInfo* DrawnModel(const SlotState& state, const MeshRendererData& data, bool active) const;
         bool NeedsTrack(const SlotState& state, const MeshRendererData& data) const;
         void UpdateElement(SceneDrawList& list, uint32_t slot, const MeshRendererData& data, ActorID owner, bool active);
@@ -145,6 +150,9 @@ namespace xg
         TransformSystemImpl* _worlds = nullptr;
         std::vector<ActorID> _worldChanges;
         std::vector<ActorID> _flagChanges;
+        const SceneGraph* _graph = nullptr;
+        uint64_t _layerChanges = 0;
+        bool _layersUnknown = false;
         std::vector<ActorID> _changedActors;
         uint64_t _resourceVersion = 0;
         uint64_t _pass = 0;

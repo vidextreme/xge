@@ -183,7 +183,7 @@ namespace xgEditor.CoreCLR
 
         private void Check(Entry entry, bool label)
         {
-            if (!entry.Always && entry.Text.Length > 0 && (!label || LabelOf(ActorTree.GetName(entry.Actor), ActorTree.IsActiveSelf(entry.Actor)) == entry.Label)
+            if (!entry.Always && entry.Text.Length > 0 && (!label || LabelOf(ActorTree.GetName(entry.Actor), ActorTree.IsActiveSelf(entry.Actor), ActorTree.GetTraits(entry.Actor), ActorTree.GetLayer(entry.Actor)) == entry.Label)
                 && TryHash(entry, out ulong hash) && hash == entry.Hash)
                 return;
             _references.Clear();
@@ -193,7 +193,7 @@ namespace xgEditor.CoreCLR
                 PrefabInstances.WriteLink(instance, saved);
             entry.Always = instance is not null || saved.Components.Any(c => c.Type.StartsWith("xg.ArchetypeDriver,", StringComparison.Ordinal));
             entry.References = _references.Count > 0 ? _references.ToArray() : [];
-            entry.Label = LabelOf(saved.Name, saved.Active);
+            entry.Label = LabelOf(ActorTree.GetName(entry.Actor), saved.Active, ActorTree.GetTraits(entry.Actor), ActorTree.GetLayer(entry.Actor));
             entry.Hash = !entry.Always && TryHash(entry, out hash) ? hash : 0;
             string text = SceneAsset.ActorText(saved);
             if (text == entry.Text)
@@ -202,7 +202,8 @@ namespace xgEditor.CoreCLR
             _text = null;
         }
 
-        private static ulong LabelOf(string name, bool active) => ValueHash.Add(ValueHash.Add(ValueHash.Seed, name), active ? 1UL : 0);
+        private static ulong LabelOf(string name, bool active, NodeTraits traits, uint layer) =>
+            ValueHash.Add(ValueHash.Add(ValueHash.Add(ValueHash.Seed, name), active ? 1UL : 0), (uint)(traits & ActorTree.Settable) | (ulong)layer << 32);
 
         // Everything CaptureActor reads except the label. False while a component has no id yet (it was just added or recreated).
         private bool TryHash(Entry entry, out ulong hash)

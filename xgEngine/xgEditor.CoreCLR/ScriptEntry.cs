@@ -700,7 +700,7 @@ namespace xgEditor.CoreCLR
             for (uint a = 0; a < xg.editor.PhysicsProjectSettings.LayerCount; a++)
                 for (uint b = 0; b < xg.editor.PhysicsProjectSettings.LayerCount; b++)
                     matrix &= Physics.GetLayerCollision(a, b) == file.Collides((int)a, (int)b);
-            Check($"layer matrix matches ({file.LayerName(1)} with itself: {Physics.GetLayerCollision(1, 1)})", matrix);
+            Check($"layer matrix matches ({xg.editor.LayerProjectSettings.Active.Name(1)} with itself: {Physics.GetLayerCollision(1, 1)})", matrix);
             PhysicsSettings native = Physics.GetSettings();
             Check($"solver {native.VelocitySteps}/{native.PositionSteps}, sleep {native.AllowSleep}",
                 native.VelocitySteps == file.VelocitySteps && native.PositionSteps == file.PositionSteps && (native.AllowSleep != 0) == file.AllowSleep);
@@ -2840,6 +2840,7 @@ namespace xgEditor.CoreCLR
             PipelineRuntime.Update();
             MoodDraft.UpdateLive();
             MoodPreviewer.Update();
+            NodeLabelRuntime.Update();
             PhysicsRuntime.Update();
             NavigationRuntime.Update();
             NavigationBaker.Update();

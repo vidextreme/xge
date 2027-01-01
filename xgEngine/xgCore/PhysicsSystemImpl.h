@@ -33,6 +33,8 @@ namespace xg
 
         // Knows the Composition Actors, so scripts can move and push the bodies of their Objects. Null lets go of it.
         void SetArchetypes(ArchetypeDriveSystemImpl* archetypes) { _archetypes = archetypes; }
+        // Where the actors' layers come from.
+        void SetEngine(ScriptEngine* engine) { _engine = engine; }
         // Swaps out the drivers whose Objects moved, or went back to their place, since the last call.
         void TakeMovedObjects(std::vector<ActorID>& out);
         // The bodies of a driver's archetype, null when it has none.
@@ -182,7 +184,7 @@ namespace xg
         void SmoothActor(ActorID actor, const TransformData& last, const TransformData& exact, float alpha);
         void DrainContacts();
         bool BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const PhysicsSurface* surfaces, const CollisionInfo* collision,
-            const RigidBodyData* rigidBody, const float* position, const float* rotation, const float* scale);
+            const RigidBodyData* rigidBody, uint32_t layer, const float* position, const float* rotation, const float* scale);
         const void* UseResource(ResourceTypeID type, const ResourceGUID& file, const ResourceGUID& chunk);
         const PhysicsMaterialInfo* UseMaterial(const ResourceGUID& material);
         void ReleaseMaterials(bool unseenOnly);
@@ -210,6 +212,8 @@ namespace xg
         DataTypeID _zoneType = 0;
         std::vector<Zone> _zones;
         uint32_t _ownerModuleId = 0;
+        ScriptEngine* _engine = nullptr;
+        uint64_t _traitsVersion = 0;
         ResourceSystem* _resources = nullptr;
         ResourceTypeID _materialType = 0;
         ResourceTypeID _collisionType = 0;

@@ -21,6 +21,7 @@ namespace xgEditor.CoreCLR
             [FieldOffset(48)] public float FovY;
             [FieldOffset(52)] public float NearZ;
             [FieldOffset(56)] public float FarZ;
+            [FieldOffset(60)] public uint IgnoredLayers;
             [FieldOffset(64)] public Color ClearColor;
         }
 

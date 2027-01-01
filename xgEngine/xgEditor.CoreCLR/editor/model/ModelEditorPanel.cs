@@ -202,7 +202,7 @@ namespace xgEditor.CoreCLR
                     view.Tab = 1;
                 }
             }
-            ModelImportView.OnCompactGUI(context.Driver as ModelImportDriver, view, context.DrawLock);
+            ModelImportView.OnCompactGUI(context.Driver as ModelImportDriver, view);
         }
     }
 }

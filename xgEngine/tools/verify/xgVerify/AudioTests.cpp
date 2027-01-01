@@ -621,7 +621,7 @@ namespace
         wall->Size[0] = width;
         wall->Size[1] = 6.0f;
         wall->Size[2] = 0.2f;
-        wall->Layer = layer;
+        rig.Graph().SetLayer(actor, layer);
         return actor;
     }
 

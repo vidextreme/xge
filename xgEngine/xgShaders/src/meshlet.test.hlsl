@@ -12,9 +12,9 @@ groupshared uint _inView;
 // A cluster's bounding sphere in the world, its radius rounded up. Works with any scale and shear.
 float4 WorldSphere(uint base, float4 sphere)
 {
-    float4 x = asfloat(XGBuffers[XGCull.Instances].Load4(base));
-    float4 y = asfloat(XGBuffers[XGCull.Instances].Load4(base + 16));
-    float4 z = asfloat(XGBuffers[XGCull.Instances].Load4(base + 32));
+    float4 x = asfloat(XGBuffers[XGCullInstances()].Load4(base));
+    float4 y = asfloat(XGBuffers[XGCullInstances()].Load4(base + 16));
+    float4 z = asfloat(XGBuffers[XGCullInstances()].Load4(base + 32));
     float3 center = sphere.x * x.xyz + sphere.y * y.xyz + sphere.z * z.xyz + float3(x.w, y.w, z.w);
     float3 across = abs(float3(dot(x.xyz, y.xyz), dot(y.xyz, z.xyz), dot(z.xyz, x.xyz)));
     float3 scale = float3(dot(x.xyz, x.xyz) + across.x + across.z, dot(y.xyz, y.xyz) + across.x + across.y, dot(z.xyz, z.xyz) + across.y + across.z);
@@ -58,7 +58,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint index
             uint base = XGBuffers[XGCull.Slots].Load(slot * 4) * XGCullInstanceStride;
             uint record = (cluster % bin.MeshletCount) * XGMeshletStride;
             float4 sphere = WorldSphere(base, asfloat(XGBuffers[bin.Meshlets].Load4(record + 16)));
-            take = (XGBuffers[XGCull.Instances].Load(base + 136) & XGCull.SkipFlags) == 0 && InView(sphere);
+            take = !XGCullSkips(XGBuffers[XGCullInstances()].Load(base + 136)) && InView(sphere);
             if (take)
             {
                 triangles = XGBuffers[bin.Meshlets].Load(record + 12);

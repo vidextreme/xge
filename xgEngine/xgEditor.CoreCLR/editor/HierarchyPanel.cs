@@ -15,7 +15,7 @@ namespace xgEditor.CoreCLR
     // attached to an actor (holding some of its children). State columns on
     // the right (lock, then visibility; more can be added to _columns) are pinned while the name column clips and
     // scrolls sideways. A hidden or locked scene, group or actor overrides its descendants, which keep their own state
-    // (shown subdued). The + button and right-click open the scene menu (SceneContextMenu, VisibilityContextMenu).
+    // (shown subdued). Layers, traits and the filter by them are in HierarchyLabels.cs. The + button and right-click open the scene menu (SceneContextMenu, VisibilityContextMenu).
     [PanelTool("Hierarchy", Icon = "Hierarchy", Unique = true, Priority = 10, Tooltip = "Actor tree of the scene")]
     public sealed partial class HierarchyPanel : Panel, IPanelTool, IPersistentPanel
     {
@@ -100,13 +100,18 @@ namespace xgEditor.CoreCLR
         // The actors that hold groups, per scene, while the rows are built.
         private readonly HashSet<ulong> _groupOwners = new();
 
-        public System.Text.Json.Nodes.JsonObject? SaveState() => new()
+        public System.Text.Json.Nodes.JsonObject? SaveState()
         {
-            ["collapsedScenes"] = LayoutState.Array(_collapsedScenes),
-            ["collapsedGroups"] = LayoutState.Array(_collapsedGroups),
-            ["showRemoved"] = _showRemoved,
-            ["overriddenOnly"] = _overriddenOnly,
-        };
+            System.Text.Json.Nodes.JsonObject state = new()
+            {
+                ["collapsedScenes"] = LayoutState.Array(_collapsedScenes),
+                ["collapsedGroups"] = LayoutState.Array(_collapsedGroups),
+                ["showRemoved"] = _showRemoved,
+                ["overriddenOnly"] = _overriddenOnly,
+            };
+            SaveLabelState(state);
+            return state;
+        }
 
         public void LoadState(System.Text.Json.Nodes.JsonObject state)
         {
@@ -116,6 +121,8 @@ namespace xgEditor.CoreCLR
                 _rowsStale |= _collapsedGroups.Add(group);
             _showRemoved = state["showRemoved"]?.GetValue<bool>() ?? true;
             _overriddenOnly = state["overriddenOnly"]?.GetValue<bool>() ?? false;
+            LoadLabelState(state);
+            _rowsStale = true;
         }
 
         private bool _showRemoved = true;
@@ -212,6 +219,7 @@ namespace xgEditor.CoreCLR
 
             UpdateRows();
             UpdateDrag();
+            DrawFilterLine();
             DrawHeader();
             DrawTree();
             UpdateAssetDrop();
@@ -230,6 +238,7 @@ namespace xgEditor.CoreCLR
                 OpenIconHook(iconHook.Search, iconHook.Pick);
             _contextMenu.OnGUI();
             _iconPicker.OnGUI();
+            DrawLabelMenus();
         }
 
         // Opens the icon picker for an actor (the whole selection when the actor is part of it) at the mouse cursor, or
@@ -274,6 +283,7 @@ namespace xgEditor.CoreCLR
                 Gui.SearchField("##hierarchy_search", _search, 0.0f);
                 if (ActorEditorState.ShowHidden)
                     DrawShownChip();
+                DrawLabelButtons();
                 if (Gui.IconButton("##hierarchy_prefab", Icon.Prefab, 22.0f, _overriddenOnly || !_showRemoved ? Style.Color(StyleColor.Accent) : PrefabStyle.Prefab))
                 {
                     _openPrefabFilter = true;
@@ -629,6 +639,8 @@ namespace xgEditor.CoreCLR
                             Debug.Log($"[Debug] Hierarchy created {arg} in group {(createdScene.GroupIdOf(created.ID) is { } id ? createdScene.FindGroup(id)?.Name : "none")}");
                         break;
                     }
+                    case var _ when LabelHook(verb, arg):
+                        break;
                     default:
                         Debug.LogWarning($"[Debug] Hierarchy state hook: nothing done for \"{raw}\"");
                         continue;
@@ -775,11 +787,12 @@ namespace xgEditor.CoreCLR
                     if (group.Parent.Length == 0 && group.Owner != 0)
                         _groupOwners.Add(group.Owner);
             ActorTree.GetRoots(_roots);
+            UpdateFilter();
             if (search.Length > 0)
             {
                 foreach (EditorScene scene in SceneManager.Scenes)
                     foreach (SceneGroup group in scene.Groups)
-                        if (group.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+                        if (!IsFiltering && group.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
                         {
                             (bool parentHidden, bool parentLocked) = scene.GroupState(group.Parent);
                             if (scene.OwnerOf(group) is var owner && owner != 0)
@@ -796,19 +809,19 @@ namespace xgEditor.CoreCLR
             {
                 foreach (EditorScene scene in SceneManager.Scenes)
                 {
-                    bool open = !_collapsedScenes.Contains(scene.Guid);
+                    bool open = IsFiltering || !_collapsedScenes.Contains(scene.Guid);
                     int index = AddRow(new Row { Kind = RowKind.Scene, Depth = 0, HasChildren = true, Scene = scene, Key = scene.Guid });
                     VisitGroup(scene, 0, string.Empty, ByGroup(scene, _roots.Where(scene.Contains)), 1, open, scene.Hidden, scene.Locked);
-                    CloseRow(index);
+                    CloseFiltered(index);
                 }
                 List<ActorID> runtime = _roots.Where(r => !SceneManager.IsMember(r)).ToList();
                 if (runtime.Count > 0)
                 {
-                    bool open = !_collapsedScenes.Contains(RuntimeKey);
+                    bool open = IsFiltering || !_collapsedScenes.Contains(RuntimeKey);
                     int index = AddRow(new Row { Kind = RowKind.Scene, Depth = 0, HasChildren = true, Key = RuntimeKey });
                     foreach (ActorID root in runtime)
                         Visit(root, 1, open, search, false, false);
-                    CloseRow(index);
+                    CloseFiltered(index);
                 }
             }
             if (search.Length == 0)
@@ -905,14 +918,14 @@ namespace xgEditor.CoreCLR
                     continue;
                 }
                 SceneGroup group = (SceneGroup)item;
-                bool open = !_collapsedGroups.Contains(group.Id);
+                bool open = IsFiltering || !_collapsedGroups.Contains(group.Id);
                 bool hasChildren = scene.Groups.Any(f => string.Equals(f.Parent, group.Id, StringComparison.OrdinalIgnoreCase))
                     || actors.Contains(group.Id);
                 int index = visible
                     ? AddRow(new Row { Kind = RowKind.Group, Depth = depth, HasChildren = hasChildren, Scene = scene, Group = group, ParentHidden = parentHidden, ParentLocked = parentLocked })
                     : -1;
                 VisitGroup(scene, owner, group.Id, actors, depth + 1, visible && open, parentHidden || group.Hidden, parentLocked || group.Locked);
-                CloseRow(index);
+                CloseFiltered(index);
             }
         }
 
@@ -923,11 +936,13 @@ namespace xgEditor.CoreCLR
         {
             if (!visible && search.Length == 0 && SkipsHidden)
                 return;
+            if (IsFiltering && _selectName is null && !_filterKept.Contains(id.Value))
+                return;
             List<ActorID> children = ChildList(depth);
             ActorTree.GetChildren(id, children);
             EditorScene? groupScene = search.Length == 0 ? SceneManager.SceneOf(id) : null;
             bool ownsGroups = groupScene is not null && _groupOwners.Contains(id.Value);
-            List<PrefabResolvedActor>? removed = search.Length == 0 && _showRemoved && PrefabInstances.Of(id) is not null ? PrefabHierarchy.RemovedUnder(id) : null;
+            List<PrefabResolvedActor>? removed = search.Length == 0 && _showRemoved && !IsFiltering && PrefabInstances.Of(id) is not null ? PrefabHierarchy.RemovedUnder(id) : null;
             bool hasChildren = children.Count > 0 || ownsGroups || removed is { Count: > 0 };
             if (_expandAll && hasChildren)
                 _expanded.Add(id);
@@ -940,9 +955,9 @@ namespace xgEditor.CoreCLR
                     Select(id);
                     _selectName = null;
                 }
-                if (search.Length > 0 && (PrefabHierarchy.Matches(id, search) ?? name.Contains(search, StringComparison.OrdinalIgnoreCase)))
+                if (search.Length > 0 && (!IsFiltering || PassesFilter(id)) && (PrefabHierarchy.Matches(id, search) ?? MatchesLabel(id, search) ?? name.Contains(search, StringComparison.OrdinalIgnoreCase)))
                     AddRow(new Row { Kind = RowKind.Actor, Id = id, ParentHidden = ActorEditorState.IsHiddenByParent(id), ParentLocked = ActorEditorState.IsLockedByParent(id) });
-                if (search.Length > 0 && PrefabInstances.OfRoot(id) is { } instance)
+                if (search.Length > 0 && !IsFiltering && PrefabInstances.OfRoot(id) is { } instance)
                     foreach (PrefabResolvedActor ghost in PrefabHierarchy.RemovedMatching(instance, search))
                         AddRow(new Row { Kind = RowKind.Ghost, Id = id.Value, Key = ghost.Path });
             }
@@ -951,7 +966,7 @@ namespace xgEditor.CoreCLR
                 ? AddRow(new Row { Kind = RowKind.Actor, Id = id, Depth = depth, HasChildren = hasChildren, ParentHidden = parentHidden, ParentLocked = parentLocked })
                 : -1;
 
-            bool childrenVisible = visible && _expanded.Contains(id);
+            bool childrenVisible = visible && (IsFiltering || _expanded.Contains(id));
             bool hidden = parentHidden || ActorEditorState.IsHidden(id);
             bool locked = parentLocked || ActorEditorState.IsLocked(id);
             ActorID[] list = children.Count > 0 ? children.ToArray() : [];
@@ -966,7 +981,7 @@ namespace xgEditor.CoreCLR
             if (childrenVisible && removed is { Count: > 0 } && PrefabInstances.Of(id) is { } owner)
                 foreach (PrefabResolvedActor ghost in removed)
                     AddRow(new Row { Kind = RowKind.Ghost, Id = owner.Root.Value, Key = ghost.Path, Depth = depth + 1, ParentHidden = hidden, ParentLocked = locked });
-            CloseRow(index);
+            CloseFiltered(index);
         }
 
         private List<ActorID> ChildList(int depth)
@@ -1026,6 +1041,10 @@ namespace xgEditor.CoreCLR
             if (!list.IsOpen)
                 return;
 
+            if (IsFiltering && _rows.Count == 0)
+                using (CanvasScope empty = Gui.Canvas("##no_match", new Vector2(0.0f, RowHeight)))
+                    empty.Draw.Text(new Vector2(8.0f, 2.0f), Style.Color(StyleColor.TextDim), "No actor matches");
+
             _listWidth = Gui.AvailableSize.x;
             float listHeight = size.y;
             int activeRow = SceneManager.Scenes.Count > 1 ? _rows.FindIndex(r => r.Kind == RowKind.Scene && r.Scene is not null && r.Scene == SceneManager.Active) : -1;
@@ -1064,7 +1083,7 @@ namespace xgEditor.CoreCLR
                     RowKind.Group => Selection.Contains(SceneManager.RefOf(row.Scene!, row.Group!)),
                     _ => i == selectedContainerRow,
                 };
-                bool expanded = row.Kind switch
+                bool expanded = IsFiltering || row.Kind switch
                 {
                     RowKind.Actor => _expanded.Contains(row.Id),
                     RowKind.Group => !_collapsedGroups.Contains(row.Group!.Id),
@@ -1309,6 +1328,8 @@ namespace xgEditor.CoreCLR
         private void HandleRowInput(TreeRowScope scope, Row row)
         {
             bool rightClicked = (scope.Interaction & Result.RightClicked) != 0;
+            if (IsFiltering && scope.Toggled)
+                return;
             switch (row.Kind)
             {
                 case RowKind.Actor:
@@ -1467,6 +1488,9 @@ namespace xgEditor.CoreCLR
                 icon = EditorIcons.WithAlpha(icon, inactive ? (byte)80 : (byte)115);
             icon.Draw(draw, new Vector2(x + 7.0f, RowHeight * 0.5f), 13.0f);
             Color32 text = hidden ? Style.Color(StyleColor.TextDim) : Style.Color(selected ? StyleColor.TextSelected : StyleColor.Text);
+            bool context = IsContext(row);
+            if (context)
+                text = Style.Color(StyleColor.TextDim);
             if (inactive)
                 text.a = (byte)(text.a * 45 / 100);
             float width;
@@ -1479,8 +1503,10 @@ namespace xgEditor.CoreCLR
             if (row.Kind == RowKind.Actor)
             {
                 extent = PrefabHierarchy.DrawMarks(draw, new ActorID(row.Id), x, extent, textY, RowHeight, rowHovered);
-                if (row.HasChildren && !_expanded.Contains(row.Id))
+                if (row.HasChildren && !IsFiltering && !_expanded.Contains(row.Id))
                     extent = PrefabHierarchy.DrawCollapsedMark(draw, new ActorID(row.Id), x, extent, textY, RowHeight);
+                using (Gui.Id(index))
+                    extent = DrawLabels(draw, row, x, extent, textY, rowHovered, inactive);
             }
             if (row.Kind == RowKind.Group)
             {
@@ -1552,7 +1578,7 @@ namespace xgEditor.CoreCLR
             float width;
             using (Gui.Font(FontStyle.Bold))
             {
-                draw.Text(new Vector2(x + 18.0f, textY), Style.Color(scene is null || scene.Hidden ? StyleColor.TextDim : StyleColor.Text), label);
+                draw.Text(new Vector2(x + 18.0f, textY), Style.Color(scene is null || scene.Hidden || IsContext(row) ? StyleColor.TextDim : StyleColor.Text), label);
                 width = Gui.MeasureText(label).x;
             }
             float extent = 18.0f + width + 20.0f;

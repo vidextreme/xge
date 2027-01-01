@@ -144,6 +144,40 @@ Hierarchy groups organize actors in the editor only. They have no actor, no tran
 ]
 ```
 
+## Traits and layers
+
+Every actor has its own traits (up to 32 yes-or-no labels) and is on one of 32 layers. Children don't inherit either.
+
+- **Inspector:** the layer is the capsule under Active. The traits are the icons under the ID, and the arrow below them opens the row of named capsules, with + to add one. Clicking a capsule gives the trait to the children, its x takes it away. When the actor has children, the editor asks whether they change too, and the answer is one undo step. Locked actors and Composition Actors are read-only.
+- **In Navmesh** is the engine's own trait: without it, bakes skip the actor's colliders. All actors have it to start with.
+- **Project Settings > Traits and Layers** name them and give them an icon and a colour (`ProjectSettings/Traits.json`, `Layers.json`). Bits 0 to 7 belong to the engine, 8 to 31 to the project.
+- **What reads layers:** collisions, ray casts, zones, Nav Surface and sound occlusion, and `Camera` > Layers. What a camera leaves out still casts shadows, and light comes from everywhere. Meshes drawn from scripts are on the Default layer.
+- **Files:** `"traits"` and `"layer"` on the actor, only when they aren't the default. A prefab instance overrides single traits, and the layer on its own.
+
+```csharp
+const NodeTraits Flammable = (NodeTraits)(1u << 8);      // the first project trait
+
+actor.SetTrait(Flammable, true);
+if (actor.HasTrait(Flammable)) { }
+if (actor.MatchesTraits(NodeTraits.HasTransform | Flammable, without: NodeTraits.InactiveInHierarchy)) { }
+actor.Layer = 2;
+
+camera.Layers = ~(1u << 2);                              // all but layer 2
+```
+
+`MatchesTraits` asks several things at once. `HasTransform`, `Inactive` and `InactiveInHierarchy` are kept by the engine: they can be asked for, not set.
+
+Editor scripts can use the same controls from `xg.editor`: `IconField` (an icon and its tint), `LayerMaskField`, `TraitMaskField`, and `NodeLabelLook` for a trait's or layer's icon and colour.
+
+## Layers and traits in the Hierarchy
+
+- **Show in Rows** (the button after the filter) shows each actor's **Layers** and **Traits** after its name. Both are off at first. The Default layer shows nothing, and a crossed-out icon means navmesh bakes skip the actor. **Layer Names** adds the layer's name while the panel is wide enough.
+- **Click** an icon, or the faint one in an empty place while the mouse is over the row, to change the layer or the traits with the same lists as the Inspector. On a selected actor it changes the whole selection. Locked actors show theirs but don't change.
+- **Search:** `@layer:<name>` and `@trait:<name>` find actors by either, also while the icons are off.
+- **Filter** keeps the actors on any of the picked layers that have any (or all) of the picked traits, under their parents. The line under the toolbar lists what is picked; Clear shows every actor again.
+
+These are view settings, saved with the panel's layout, so they aren't undoable. Changing a layer or a trait is.
+
 ## Actor references
 
 `ActorRef` and `ComponentRef<T>` (`xgSharedKit.Managed/ActorRef.cs`) are fields that point at another actor, or at its first component of type T (`Value`, resolved on use and cached). The Inspector field shows the target's icon and name and the component type.

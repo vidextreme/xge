@@ -78,8 +78,6 @@ namespace xgEditor.CoreCLR
             {
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label(mood is not null ? AssetNames.DisplayName(mood.Path) : "Mood");
-                Gui.FlexibleSpace();
-                context.DrawLock();
             }
             Gui.Space(2.0f);
             if (mood is null)

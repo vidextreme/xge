@@ -208,7 +208,7 @@ namespace xg::imui::detail
     std::string PanelWindowName(const char* title, bool withIcon);
     // Draws the icon on the current window's dock tab (dimmed while the tab isn't selected), or in its title bar when it
     // floats. Call right after Begin.
-    void DrawPanelTabIcon(Icon icon);
+    void DrawPanelTabIcon(Icon icon, ImU32 color = IconColor);
     void BeginHeader();
     void EndHeader();
     void BeginBody(const char* id, ImVec2 padding = ImVec2(8.0f, 6.0f), ImGuiWindowFlags flags = 0);

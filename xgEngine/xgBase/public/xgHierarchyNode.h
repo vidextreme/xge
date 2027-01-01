@@ -7,10 +7,12 @@ namespace xg
 {
     inline constexpr uint32_t NoTransformIndex = 0xFFFFFFFFu;
 
-    // The actor node of the root scene graph: tree links (SceneNodeHierarchy) and name (SceneNodeMetadata).
+    // The actor node of the root scene graph: tree links (SceneNodeHierarchy), name (SceneNodeMetadata), and traits
+    // and layer (SceneNodeTraits).
     XG_BUILDNODETYPE(HierarchyNode,
             SceneNodeHierarchy,
-            SceneNodeMetadata)
+            SceneNodeMetadata,
+            SceneNodeTraits)
     {
         XG_BUILDNODE_CONSTRUCTOR(HierarchyNode)
         {

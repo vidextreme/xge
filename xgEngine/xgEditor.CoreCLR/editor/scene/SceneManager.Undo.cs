@@ -57,6 +57,8 @@ namespace xgEditor.CoreCLR
             {
                 actor.Name = actor.Icon = actor.IconColor = string.Empty;
                 actor.Active = true;
+                actor.Traits = NodeTraits.None;
+                actor.Layer = 0;
                 actor.Hidden = actor.Locked = false;
                 actor.Order = null;
                 actor.Position = new[] { 0.0f, 0.0f, 0.0f };
@@ -108,6 +110,8 @@ namespace xgEditor.CoreCLR
                     owned.Name = want.Name;
                 if (have.Active != want.Active)
                     owned.SetActive(want.Active);
+                if (have.Traits != want.Traits || have.Layer != want.Layer)
+                    ActorTree.RestoreTraits(actor, want.Traits, want.Layer);
                 if (have.Hidden != want.Hidden || have.Locked != want.Locked)
                     ActorEditorState.Restore(actor, want.Hidden, want.Locked);
                 if (have.Icon != want.Icon || have.IconColor != want.IconColor)

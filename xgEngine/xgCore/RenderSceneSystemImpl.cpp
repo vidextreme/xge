@@ -11,7 +11,7 @@ namespace xg
 {
     namespace
     {
-        constexpr uint64_t CameraLayoutHash = 0x6361'0002'0058ull;
+        constexpr uint64_t CameraLayoutHash = 0x6361'0003'0060ull;
         constexpr uint64_t MoodZoneLayoutHash = 0x766f'0002'0030ull;
         constexpr float DefaultShadowDistance = 50.0f;
         constexpr float DefaultShadowBias = 0.0005f;
@@ -781,6 +781,7 @@ namespace xg
             camera.Up[1] = 1.0f - 2.0f * (x * x + z * z);
             camera.Up[2] = 2.0f * (y * z + w * x);
             const float degrees = std::fmin(std::fmax(data.FieldOfView, 1.0f), 179.0f);
+            camera.IgnoredLayers = data.IgnoredLayers;
             camera.FieldOfView = degrees * 3.14159265358979323846f / 180.0f;
             camera.OrthographicSize = data.Projection == CameraProjection::Orthographic ? std::fmax(data.OrthographicSize, 0.001f) : 0.0f;
             camera.NearZ = std::fmax(data.Near, 0.0001f);

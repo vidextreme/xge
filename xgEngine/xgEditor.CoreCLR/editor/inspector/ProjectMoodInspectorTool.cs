@@ -45,8 +45,6 @@ namespace xgEditor.CoreCLR
             {
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label("Project");
-                Gui.FlexibleSpace();
-                context.DrawLock();
             }
             Gui.Space(2.0f);
             if (view.Part == MoodPart.All)

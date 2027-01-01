@@ -7,10 +7,10 @@ using xg.imui;
 
 namespace xgEditor.CoreCLR
 {
-    // Physics: gravity, the default physics material, the fixed update clock, solver steps and the 32 collision layers
+    // Physics: gravity, the default physics material, the fixed update clock, solver steps and which layers collide
     // (ProjectSettings/Physics.json). PhysicsRuntime applies them to the engine; a standalone player gets them from
     // GameSettings.xgs (GameSettingsBuilder).
-    [ProjectSettingsPage("Physics", Icon = "Physics", Priority = 25, Id = PhysicsProjectSettings.Id, Tooltip = "Gravity, the fixed update rate, solver steps and collision layers")]
+    [ProjectSettingsPage("Physics", Icon = "Physics", Priority = 25, Id = PhysicsProjectSettings.Id, Tooltip = "Gravity, the fixed update rate, solver steps and which layers collide")]
     internal sealed class PhysicsSettingsPage : ISettingsPage
     {
         private sealed class Driver : SettingsFileDriver
@@ -19,8 +19,6 @@ namespace xgEditor.CoreCLR
 
             public string Label { get; }
             public readonly AssetPicker Material = new();
-            public readonly TextBuffer[] LayerNames = Enumerable.Range(0, PhysicsProjectSettings.LayerCount).Select(_ => new TextBuffer(64)).ToArray();
-            public readonly string[] Shown = new string[PhysicsProjectSettings.LayerCount];
 
             public PhysicsProjectSettings Read() => PhysicsProjectSettings.FromJSON(File.Draft);
 
@@ -98,14 +96,13 @@ namespace xgEditor.CoreCLR
                     value => Change(driver, s => s.AllowSleep = value),
                     "Bodies at rest stop simulating until something touches them", "sleep rest deactivate"));
 
-            SettingsCard layers = new SettingsCard("Layers", SettingsScope.Shared, driver.Label)
+            SettingsCard layers = new SettingsCard("Layer Collisions", SettingsScope.Shared, driver.Label)
             {
                 Icon = Icon.Stack,
-                Description = "Name the layers colliders use, then tick which named layers collide with each other.",
+                Description = "Tick which layers collide with each other. Their names are on the Layers page.",
                 DrawBody = () => DrawLayers(driver),
             };
-            layers.Add(new Setting(PhysicsProjectSettings.LayersKey, "Layer Names", () => { }) { SearchOnly = true, Keywords = "layers collision names" });
-            layers.Add(new Setting(PhysicsProjectSettings.CollisionMatrixKey, "Collision Matrix", () => { }) { SearchOnly = true, Keywords = "layers collision matrix pairs ignore" });
+            layers.Add(new Setting(PhysicsProjectSettings.CollisionMatrixKey, "Collision Matrix", () => DrawLayers(driver)) { SearchOnly = true, Keywords = "layers collision matrix pairs ignore" });
             return [world, time, solver, layers];
         }
 
@@ -120,25 +117,8 @@ namespace xgEditor.CoreCLR
         {
             PhysicsProjectSettings settings = driver.Read();
             bool changed = false;
-            for (int i = 0; i < PhysicsProjectSettings.LayerCount; i++)
-            {
-                using IdScope id = Gui.Id(i);
-                if (driver.Shown[i] != settings.Layers[i])
-                {
-                    driver.LayerNames[i].Text = settings.Layers[i];
-                    driver.Shown[i] = settings.Layers[i];
-                }
-                if (Gui.Field($"Layer {i}", driver.LayerNames[i]))
-                {
-                    settings.Layers[i] = driver.LayerNames[i].Text.Trim();
-                    driver.Shown[i] = settings.Layers[i];
-                    changed = true;
-                }
-            }
-
-            Gui.Space(8.0f);
-            Gui.Label("Collides with (named layers)");
-            List<int> named = Enumerable.Range(0, PhysicsProjectSettings.LayerCount).Where(i => i == 0 || settings.Layers[i].Length > 0).ToList();
+            LayerProjectSettings names = LayerProjectSettings.Active;
+            List<int> named = Enumerable.Range(0, PhysicsProjectSettings.LayerCount).Where(i => names.IsListed(i)).ToList();
             for (int row = 0; row < named.Count; row++)
             {
                 int a = named[row];
@@ -153,10 +133,10 @@ namespace xgEditor.CoreCLR
                         settings.SetCollides(a, b, on);
                         changed = true;
                     }
-                    Gui.Tooltip($"{settings.LayerName(a)} with {settings.LayerName(b)}");
+                    Gui.Tooltip($"{names.Name(a)} with {names.Name(b)}");
                 }
                 Gui.SameLine(8.0f);
-                Gui.Label(settings.LayerName(a));
+                Gui.Label(names.Name(a));
             }
             if (changed)
                 driver.Write(settings);

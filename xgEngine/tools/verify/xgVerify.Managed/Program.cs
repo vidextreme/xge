@@ -176,6 +176,7 @@ internal static partial class Program
         Run(nameof(TestRichText), TestRichText);
         Run(nameof(TestSettingsModel), TestSettingsModel);
         Run(nameof(TestPhysicsSettings), TestPhysicsSettings);
+        Run(nameof(TestNodeLabels), TestNodeLabels);
         Run(nameof(TestNavigationSettings), TestNavigationSettings);
         Run(nameof(TestNavmeshAsset), TestNavmeshAsset);
         Run(nameof(TestNavGrid), TestNavGrid);
@@ -2033,16 +2034,15 @@ internal static partial class Program
     private static void TestPhysicsSettings()
     {
         PhysicsProjectSettings defaults = PhysicsProjectSettings.FromJSON(null);
-        Check(defaults.Gravity[1] == -9.81f && defaults.FixedUpdateHz == 60 && defaults.Collides(3, 7) && defaults.LayerName(0) == "Default" && defaults.LayerName(5) == "Layer 5", "defaults");
+        Check(defaults.Gravity[1] == -9.81f && defaults.FixedUpdateHz == 60 && defaults.Collides(3, 7), "defaults");
         PhysicsProjectSettings settings = new() { FixedUpdateHz = 50, MaxFixedSteps = 5, VelocitySteps = 12, PositionSteps = 3, AllowSleep = false, DefaultMaterial = "0123456789abcdef0123456789abcdef" };
         settings.Gravity[1] = -4.9f;
-        settings.Layers[2] = "Debris";
         settings.SetCollides(2, 0, false);
-        JsonObject root = new() { ["future"] = 1 };
+        JsonObject root = new() { ["future"] = 1, ["layers"] = new JsonArray("Default", "Ball") };
         settings.WriteTo(root);
         PhysicsProjectSettings read = PhysicsProjectSettings.FromJSON(JsonNode.Parse(root.ToJsonString())!.AsObject());
         Check(read.Gravity[1] == -4.9f && read.FixedUpdateHz == 50 && read.MaxFixedSteps == 5 && read.VelocitySteps == 12 && read.PositionSteps == 3 && !read.AllowSleep, "values round-trip");
-        Check(read.DefaultMaterial == settings.DefaultMaterial && read.LayerName(2) == "Debris" && root["layers"]!.AsArray().Count == 3 && root["future"] is not null, "names, material and unknown keys");
+        Check(read.DefaultMaterial == settings.DefaultMaterial && root["layers"]!.AsArray().Count == 2 && root["future"] is not null, "the material, old layer names and unknown keys stay");
         Check(!read.Collides(2, 0) && !read.Collides(0, 2) && read.Collides(2, 2) && read.CollisionMatrix[5] == ~0u, "the matrix round-trips symmetric");
         JsonObject oneSided = new() { ["collisionMatrix"] = new JsonArray(0xFFFFFFFEL) };
         PhysicsProjectSettings fixedUp = PhysicsProjectSettings.FromJSON(oneSided);
@@ -2052,6 +2052,71 @@ internal static partial class Program
         JsonObject clamped = new() { ["fixedUpdateHz"] = 0, ["velocitySteps"] = 500, ["gravity"] = new JsonArray(1, "x") };
         PhysicsProjectSettings bad = PhysicsProjectSettings.FromJSON(clamped);
         Check(bad.FixedUpdateHz == 1 && bad.VelocitySteps == 64 && bad.Gravity[0] == 1 && bad.Gravity[1] == -9.81f, "out-of-range values clamp, bad ones fall back");
+    }
+
+    private static void TestNodeLabels()
+    {
+        TraitProjectSettings traits = TraitProjectSettings.FromJSON(null);
+        Check(traits.Name(8) == "Trait 8" && traits.First == 8 && traits.Labels[8].EditorIcon is null && traits.Find("") == -1, "no traits are named at first");
+        traits.Labels[8].Name = "Flammable";
+        traits.Labels[8].EditorIcon = new EditorIcon("Effects", "#E9B949");
+        traits.Labels[31].Name = "Last";
+        traits.Labels[31].EditorIcon = new EditorIcon("", "#7cc4ff");
+        JsonObject root = new() { ["future"] = 1 };
+        traits.WriteTo(root);
+        TraitProjectSettings read = TraitProjectSettings.FromJSON(JsonNode.Parse(root.ToJsonString())!.AsObject());
+        Check(read.Name(8) == "Flammable" && read.Labels[8].EditorIcon == new EditorIcon("Effects", "#e9b949") && read.Labels[31].EditorIcon == new EditorIcon("", "#7cc4ff")
+            && read.Find("flammable") == 8 && read.Name(9) == "Trait 9" && root["future"] is not null && root["traits"]!.AsObject().Count == 2, "traits round-trip");
+        read.Labels[8].EditorIcon = null;
+        read.WriteTo(root);
+        Check(root["traits"]!["8"]!.AsObject().Count == 1, "Reset to Default takes icon and tint out of the file");
+        TraitProjectSettings bad = TraitProjectSettings.FromJSON(new JsonObject
+        {
+            ["traits"] = new JsonObject
+            {
+                ["4"] = new JsonObject { ["name"] = "Mine" },
+                ["32"] = new JsonObject { ["name"] = "Over" },
+                ["x"] = 1,
+                ["9"] = new JsonObject { ["name"] = 5, ["iconColor"] = "red" },
+                ["10"] = new JsonObject { ["name"] = "  " + new string('a', 80) },
+            },
+        });
+        Check(bad.Name(4) == "Trait 4" && bad.Name(9) == "Trait 9" && bad.Labels[9].EditorIcon is null && bad.Name(10).Length == NodeLabelSettings.MaxNameLength,
+            "the engine's traits can't be named, bad values fall back");
+
+        JsonObject physics = new() { ["layers"] = new JsonArray("Default", "Ball", "", "Trigger") };
+        LayerProjectSettings layers = LayerProjectSettings.FromJSON(null, physics);
+        Check(layers.Name(0) == "Default" && layers.Name(1) == "Ball" && layers.Name(2) == "Layer 2" && layers.Name(3) == "Trigger" && layers.IsListed(0) && !layers.IsListed(2),
+            "layer names come from an older Physics.json");
+        layers.Labels[1].Name = string.Empty;
+        JsonObject file = new();
+        layers.WriteTo(file);
+        LayerProjectSettings again = LayerProjectSettings.FromJSON(file, physics);
+        Check(again.Name(1) == "Layer 1" && again.Name(3) == "Trigger" && again.Name(0) == "Default", "once Layers.json is written the old names don't count");
+        Check(LayerProjectSettings.FromJSON(new JsonObject { ["layers"] = new JsonObject() }, physics).Name(3) == "Layer 3", "also when it has none");
+
+        string folder = Path.Combine(Path.GetTempPath(), "xgVerify.Labels." + Environment.ProcessId);
+        Directory.CreateDirectory(Path.Combine(folder, "ProjectSettings"));
+        try
+        {
+            File.WriteAllText(PhysicsProjectSettings.PathIn(folder), physics.ToJsonString());
+            Check(LayerProjectSettings.Load(folder, out string? error).Name(1) == "Ball" && error is null, "a project without Layers.json loads");
+            File.WriteAllText(LayerProjectSettings.PathIn(folder), "{ broken");
+            LayerProjectSettings.Load(folder, out error);
+            Check(error is not null && TraitProjectSettings.Load(folder, out error).Name(8) == "Trait 8" && error is null, "an unreadable file is reported, a missing one isn't");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+
+        TraitProjectSettings.Active = traits;
+        LayerProjectSettings.Active = LayerProjectSettings.FromJSON(null, physics);
+        Check(PrefabApply.Describe(PrefabOverride.SetTrait("a", 8, true), _ => "Crate") == "Crate gets Flammable"
+            && PrefabApply.Describe(PrefabOverride.SetTrait("a", 4, true), _ => "Crate") == "Crate left out of the navmesh"
+            && PrefabApply.Describe(PrefabOverride.SetLayer("a", 3), _ => "Crate") == "Crate on layer Trigger", "overrides use the names");
+        TraitProjectSettings.Active = new();
+        LayerProjectSettings.Active = new();
     }
 
     private static void TestSettingsModel()

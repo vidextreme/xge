@@ -217,6 +217,7 @@ namespace xg
                 TransformData? local = node.HasTransform ? node.Local : posed ? TransformData.Identity : null;
                 Actor actor = Actor.Create(node.Name, to, local, node.Active && !(_hold && node.Parent < 0));
                 Actors[i] = actor;
+                ActorTree.RestoreTraits(actor.ID, node.Traits, node.Layer);
                 if (!posed)
                     return;
                 Transform transform = actor.Transform!;

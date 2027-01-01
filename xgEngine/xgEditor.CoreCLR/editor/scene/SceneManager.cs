@@ -352,6 +352,7 @@ namespace xgEditor.CoreCLR
                     ActorTree.SetParent(actor.ID, parent, false);
                 if (!saved.Active)
                     actor.SetActive(false);
+                ActorTree.RestoreTraits(actor.ID, saved.Traits, saved.Layer);
                 if (PrefabLink.Of(saved) is { } link)
                 {
                     if (scene.ActorExtra.TryGetValue(actor.ID.Value, out JsonObject? extra))
@@ -1298,6 +1299,7 @@ namespace xgEditor.CoreCLR
             {
                 Id = id, Name = ActorTree.GetName(actor), Parent = parentId,
                 Group = scene.GroupIdOf(actor) ?? string.Empty, Active = ActorTree.IsActiveSelf(actor),
+                Traits = ActorTree.GetTraits(actor) & ActorTree.Settable, Layer = ActorTree.GetLayer(actor),
                 Order = scene.Order.TryGetValue(actor.Value, out int order) ? order : null,
                 Hidden = ActorEditorState.IsHidden(actor), Locked = ActorEditorState.IsLocked(actor),
                 Icon = ActorEditorState.GetIcon(actor)?.Name ?? string.Empty, IconColor = ActorEditorState.GetIcon(actor)?.Color ?? string.Empty,

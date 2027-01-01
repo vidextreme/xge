@@ -1395,6 +1395,7 @@ namespace xg {
         view.Camera.NearZ = main->NearZ;
         view.Camera.FarZ = main->FarZ;
         view.Camera.ClearColor = Color(main->ClearColor[0], main->ClearColor[1], main->ClearColor[2], main->ClearColor[3]);
+        view.Camera.IgnoredLayers = main->IgnoredLayers;
         view.OrthographicSize = main->OrthographicSize;
         view.CameraNoClear = (static_cast<uint32_t>(main->Flags) & static_cast<uint32_t>(SceneCameraFlags::NoClear)) != 0;
         view.CameraSky = (static_cast<uint32_t>(main->Flags) & static_cast<uint32_t>(SceneCameraFlags::Sky)) != 0;
@@ -1479,7 +1480,7 @@ namespace xg {
                     if (const rg::InstanceBin& bin = world.Instances.Bins()[b]; bin.Material != 0 && bin.Count > (hideHidden ? bin.Hidden : 0u))
                         addReads(view, bin.Material);
                 for (size_t i = 0; !binned && i < world.Draws.size(); ++i)
-                    if (const SceneDraw& draw = world.Draws[i]; draw.Material != 0 && !(hideHidden && (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0))
+                    if (const SceneDraw& draw = world.Draws[i]; draw.Material != 0 && !rg::DrawFilter{ hideHidden, view.Camera.IgnoredLayers }.Skips(rg::InstanceFlagsOf(draw)))
                         addReads(view, draw.Material);
             }
             for (const SceneDraw& draw : view.MaterialDraws)

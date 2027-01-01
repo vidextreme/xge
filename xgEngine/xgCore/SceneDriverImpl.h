@@ -35,6 +35,7 @@ namespace xg
 
         bool GetCamera(ui::UICamera* camera) override;
         bool IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor) override;
+        uint32_t GetLayer(uint64_t actor) override;
 
     private:
         void Bind();

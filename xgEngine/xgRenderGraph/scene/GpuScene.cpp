@@ -37,7 +37,7 @@ namespace xg::rg {
         }
         instance.Mesh = static_cast<uint32_t>(draw.Mesh);
         instance.Material = static_cast<uint32_t>(draw.Material);
-        instance.Flags = (static_cast<uint32_t>(draw.Flags) & ~InstanceNoBounds) | (mesh && mesh->HasBounds ? 0u : InstanceNoBounds);
+        instance.Flags = InstanceFlagsOf(draw) | (mesh && mesh->HasBounds ? 0u : InstanceNoBounds);
     }
 
     namespace

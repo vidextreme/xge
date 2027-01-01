@@ -19,6 +19,7 @@ namespace xgEditor.CoreCLR
         private const float ActorIconBox = 40.0f;
         private const float ActorIconSize = 28.0f;
         private const float MinIdWidth = 60.0f;
+        private const float MinNameWidth = 60.0f;
         private const float HeadingNameY = 2.0f;
 
         private static readonly IReadOnlyList<object> _none = Array.Empty<object>();
@@ -137,53 +138,46 @@ namespace xgEditor.CoreCLR
                 OpenIconPicker(view, actor, null);
         }
 
-        // Next to the actor icon, top-aligned with it and filling the row: the bold name (an amber lock before it when
-        // locked). Returns the heading's rect in the content's draw space.
-        private static Rect DrawActorHeading(string name, ActiveChip.State state, bool readOnly)
+        // Right of the actor icon: the bold name (an amber lock before it when locked) with the Active chip at the right end,
+        // then the dim id with the layer. The chip shortens its label and the id is cut first.
+        private static void DrawActorHeading(ComponentsViewState view, ComponentsDriver driver, ActiveChip.State state, bool readOnly)
         {
             const float lockWidth = 16.0f;
+            const float gap = 6.0f;
+            string name = driver.Name;
             Vector2 nameSize;
             using (Gui.Font(FontStyle.Bold))
                 nameSize = Gui.MeasureText(name);
-            using (var canvas = Gui.Canvas("##actor_heading", new Vector2(0.0f, ActorIconBox)))
-            {
-                Painter draw = canvas.Draw;
-                float nameX = readOnly ? lockWidth : 0.0f;
-                if (readOnly)
-                {
-                    draw.Icon(Icon.Lock, new Vector2(7.0f, HeadingNameY + nameSize.y * 0.5f), 12.0f, HierarchyStyle.Lock);
-                    Gui.HitArea("##locked_mark", Rect.FromXYWH(0.0f, HeadingNameY, lockWidth, nameSize.y));
-                    Gui.Tooltip("Locked in the Hierarchy: the actor can be browsed and copied, not edited");
-                }
-                draw.PushClip(Rect.FromXYWH(0.0f, 0.0f, canvas.Size.x, ActorIconBox));
-                using (Gui.Font(FontStyle.Bold))
-                    draw.Text(new Vector2(nameX, HeadingNameY), state == ActiveChip.State.Active ? Style.Color(StyleColor.Text) : Style.Color(StyleColor.TextDim), name);
-                draw.PopClip();
-            }
-            return Gui.ItemRect;
-        }
-
-        // The line under the name: the dim id from the heading's left edge and the Active chip right-aligned with the
-        // Inspector's lock button (right). The chip keeps at least its short label; the id is cut with "..." first.
-        private static void DrawActorStatus(ActorID actor, ActiveChip.State state, bool readOnly, Rect heading, float right)
-        {
-            const float gap = 6.0f;
-            float chipY = heading.min.y + ActorIconBox - ActiveChip.Height - 1.0f;
-            string id = $"ID {actor.Value}";
-            Vector2 idSize = Gui.MeasureText(id);
-            float width = right - heading.min.x;
-            int label = ActiveChip.Fit(state, width - idSize.x - gap);
-            if (label > 1 && ActiveChip.Width(state, 1) <= width - MinIdWidth - gap)
-                label = 1;
-            float chipX = MathF.Max(heading.min.x, right - ActiveChip.Width(state, label));
+            using (Gui.Canvas("##actor_heading", new Vector2(0.0f, ActorIconBox))) { }
+            Rect heading = Gui.ItemRect;
             Painter draw = Gui.Draw;
-            draw.Text(new Vector2(heading.min.x, chipY + (ActiveChip.Height - idSize.y) * 0.5f), Style.Color(StyleColor.TextDim), FitText(id, chipX - gap - heading.min.x));
-            if (ActiveChip.Draw(draw, new Vector2(chipX, chipY), state, label, readOnly) && !readOnly)
-                SetActive(actor, state == ActiveChip.State.Inactive);
+            float left = heading.min.x + (readOnly ? lockWidth : 0.0f), width = heading.max.x - left;
+            if (readOnly)
+            {
+                draw.Icon(Icon.Lock, new Vector2(heading.min.x + 7.0f, heading.min.y + HeadingNameY + nameSize.y * 0.5f), 12.0f, HierarchyStyle.Lock);
+                Gui.HitArea("##locked_mark", Rect.FromXYWH(heading.min.x, heading.min.y + HeadingNameY, lockWidth, nameSize.y));
+                Gui.Tooltip("Locked in the Hierarchy: the actor can be browsed and copied, not edited");
+            }
+            int label = ActiveChip.Fit(state, width - nameSize.x - gap);
+            if (label > 1 && ActiveChip.Width(state, 1) <= width - MinNameWidth - gap)
+                label = 1;
+            float chipX = MathF.Max(left, heading.max.x - ActiveChip.Width(state, label));
+            draw.PushClip(new Rect(new Vector2(left, heading.min.y), new Vector2(chipX - gap, heading.max.y)));
+            using (Gui.Font(FontStyle.Bold))
+                draw.Text(new Vector2(left, heading.min.y + HeadingNameY), state == ActiveChip.State.Active ? Style.Color(StyleColor.Text) : Style.Color(StyleColor.TextDim),
+                    FitText(name, chipX - gap - left));
+            draw.PopClip();
+            if (ActiveChip.Draw(draw, new Vector2(chipX, heading.min.y + 1.0f), state, label, readOnly) && !readOnly)
+                SetActive(driver.Actor, state == ActiveChip.State.Inactive);
+
+            float lineY = heading.max.y - ActiveChip.Height - 1.0f;
+            float layerX = view.Node.DrawLayerCapsule(driver.Actor, heading.max.x, lineY, heading.Width - MinIdWidth - gap, readOnly || !NodeHeader.CanEdit(driver.Actor));
+            string id = $"ID {driver.Actor.Value}";
+            draw.Text(new Vector2(heading.min.x, lineY + (ActiveChip.Height - Gui.MeasureText(id).y) * 0.5f), Style.Color(StyleColor.TextDim), FitText(id, layerX - gap - heading.min.x));
         }
 
         // text, or its start with "..." when it is wider than width ("" when not even that fits).
-        private static string FitText(string text, float width)
+        internal static string FitText(string text, float width)
         {
             if (Gui.MeasureText(text).x <= width)
                 return text;
@@ -349,27 +343,27 @@ namespace xgEditor.CoreCLR
                 return;
             Vector2 avail = Gui.AvailableSize;
             Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, 100000.0f)), Style.Color(StyleColor.HeaderBg));
+            if (context.Locked && driver is not null)
+                Gui.Draw.RectFilled(new Rect(new Vector2(-6.0f, -6.0f), new Vector2(avail.x + 6.0f, view.Node.Bottom)), InspectorPanel.LockHeaderTint);
 
+            float headerTop = 0.0f;
             using (Gui.Horizontal())
             {
                 if (driver is not null)
                 {
                     ActiveChip.State state = ActiveChip.StateOf(driver.Actor);
-                    Gui.Draw.RectFilled(Rect.FromXYWH(-6.0f, 0.0f, 3.0f, ActorIconBox), ActiveChip.Stripe(state));
                     DrawActorIcon(view, driver.Actor);
-                    Rect heading = DrawActorHeading(driver.Name, state, readOnly);
-                    context.DrawLock();
-                    DrawActorStatus(driver.Actor, state, readOnly, heading, Gui.ItemRect.max.x);
+                    headerTop = Gui.ItemRect.min.y;
+                    DrawActorHeading(view, driver, state, readOnly);
                 }
                 else
                 {
                     Gui.Label(context.Locked ? "The locked selection has no actor." : "Select an actor in the Hierarchy.");
-                    Gui.FlexibleSpace();
-                    context.DrawLock();
                 }
             }
             if (driver is null)
                 return;
+            view.Node.DrawTraits(driver.Actor, readOnly || !NodeHeader.CanEdit(driver.Actor), headerTop, ActiveChip.Stripe(ActiveChip.StateOf(driver.Actor)));
             PrefabBar.Draw(driver.Actor);
             Gui.Space(2.0f);
             if (view.Tab == OverridesTab)

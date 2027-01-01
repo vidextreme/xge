@@ -200,6 +200,8 @@ namespace xgEditor.CoreCLR
             List<PrefabOverride> overrides = Capture(instance);
             saved.Components.Clear();
             saved.Compositions.Clear();
+            saved.Traits = NodeTraits.None;
+            saved.Layer = 0;
             PrefabLink link = new() { Guid = instance.Guid, Members = MemberState(instance) };
             link.Overrides.AddRange(overrides);
             link.WriteTo(saved);
@@ -429,6 +431,7 @@ namespace xgEditor.CoreCLR
                 }
                 instance.Actors[source.Path] = id;
                 instance.Paths[id.Value] = source.Path;
+                ActorTree.RestoreTraits(id, source.Actor.Traits, source.Actor.Layer);
                 if (root || !ActorRegistry.TryGet(id, out Actor? owned))
                     continue;
                 ActorID parent = source.Parent.Length > 0 && instance.Actors.TryGetValue(source.Parent, out ActorID found) ? found : instance.Root;

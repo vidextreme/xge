@@ -18,6 +18,9 @@ namespace xgEditor.CoreCLR
     public sealed class InspectorPanel : Panel, IPanelTool, IPersistentPanel
     {
         private const string PendingModalId = "inspector_pending";
+        private static readonly Color32 _lockColor = new(232, 150, 60, 255);
+        // Behind the actor's header while the Inspector is locked.
+        internal static Color32 LockHeaderTint => new(_lockColor.r, _lockColor.g, _lockColor.b, 10);
 
         private readonly ToolView _view = new();
         private ToolSelection? _selection;
@@ -38,9 +41,13 @@ namespace xgEditor.CoreCLR
         public override Icon PanelIcon => Icon.Inspector;
         public override PanelFlags Flags => PanelFlags.NoPadding | PanelFlags.NoScrollbar;
 
-        public System.Text.Json.Nodes.JsonObject? SaveState() => new() { ["tab"] = SelectedTab };
+        public System.Text.Json.Nodes.JsonObject? SaveState() => new() { ["tab"] = SelectedTab, ["traits"] = ComponentsView.Node.IsOpen };
 
-        public void LoadState(System.Text.Json.Nodes.JsonObject state) => SelectedTab = LayoutState.Integer(state, "tab", SelectedTab);
+        public void LoadState(System.Text.Json.Nodes.JsonObject state)
+        {
+            SelectedTab = LayoutState.Integer(state, "tab", SelectedTab);
+            ComponentsView.Node.IsOpen = LayoutState.Flag(state, "traits", false);
+        }
 
         // 0 = All, n = the n-th component.
         public int SelectedTab
@@ -58,6 +65,7 @@ namespace xgEditor.CoreCLR
                 if (_locked == value)
                     return;
                 _locked = value;
+                ShowLock();
                 if (!value)
                     Follow(Selection.Current);
             }
@@ -86,8 +94,20 @@ namespace xgEditor.CoreCLR
         public void OpenAddComponent(int delayFrames = 0) => ComponentsView.OpenAddDelay = Math.Max(delayFrames, 0);
         public void AddComponentWhenSelected(string fullName) => ComponentsView.PendingAddType = fullName;
 
+        protected override void OnRegistered() => ShowLock();
+
+        // The lock is a button on the tab. A locked Inspector has an orange tab and border.
+        private void ShowLock()
+        {
+            SetTabButton(_locked ? Icon.Lock : Icon.Unlock, _locked, _locked ? "Locked: keeps showing this selection. Click to follow the selection again"
+                : "Lock: keep showing this selection");
+            SetTint(_locked ? _lockColor : null);
+        }
+
         protected override void OnGUI()
         {
+            if (TakeTabButton())
+                Locked = !Locked;
             if (_selection is null)
                 Adopt(Selection.Current);
             SyncTools();
@@ -103,7 +123,7 @@ namespace xgEditor.CoreCLR
                 Focus();
             }
             IInspectorTool tool = _current;
-            _current.OnInspectorGUI(new InspectorToolContext(_selection, _selection.DriverFor(tool), _view.Scope(tool.GetType()), _locked, DrawLock, () =>
+            _current.OnInspectorGUI(new InspectorToolContext(_selection, _selection.DriverFor(tool), _view.Scope(tool.GetType()), _locked, () =>
             {
                 Locked = true;
                 Focus();
@@ -171,16 +191,6 @@ namespace xgEditor.CoreCLR
             _current = chosen;
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XG_UI_TEST_INSPECT_ASSET")))
                 Debug.Log($"[Debug] Inspector {InstanceIndex}: tool {chosen?.GetType().Name ?? "none"}, scene tool {Subsystem.Get<Tools>()?.ActiveTool?.GetType().Name ?? "none"}");
-        }
-
-        private void DrawLock()
-        {
-            bool locked = _locked;
-            Color32 color = Style.Color(locked ? StyleColor.Accent : StyleColor.Text);
-            if (Gui.IconToggle("##lock", locked ? Icon.Lock : Icon.Unlock, ref locked, color))
-                Locked = locked;
-            Gui.Tooltip(locked ? "Locked: keeps showing this selection. Click to follow the selection again"
-                : "Lock: keep showing this selection");
         }
 
         private void DrawPendingPrompt()

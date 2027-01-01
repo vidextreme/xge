@@ -125,7 +125,7 @@ namespace xgEditor.CoreCLR
 
         // The Inspector layout: one column with side tabs (All, Shader, one per property group, Tags) next to the cards.
         // The title row carries the host's lock; the Tools card opens the material in the Material Editor.
-        public void OnCompactGUI(Action? drawLock)
+        public void OnCompactGUI()
         {
             Vector2 size = Gui.AvailableSize;
             if (size.x <= 1.0f || size.y <= 1.0f)
@@ -144,7 +144,7 @@ namespace xgEditor.CoreCLR
                     if (area.IsOpen)
                     {
                         FillBackground();
-                        DrawCompactTitle(driver, drawLock);
+                        DrawCompactTitle(driver);
                         if (driver is null)
                             Gui.Label("Select a material (.xcm) to edit it.");
                         else if (driver.Error is not null)
@@ -162,7 +162,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private void DrawCompactTitle(MaterialDriver? driver, Action? drawLock)
+        private void DrawCompactTitle(MaterialDriver? driver)
         {
             using (Gui.Horizontal(EditorStyle.BarGap))
             {
@@ -178,8 +178,6 @@ namespace xgEditor.CoreCLR
                 }
                 if (driver is not null)
                     DrawStatusChip(driver.Guid);
-                Gui.FlexibleSpace();
-                drawLock?.Invoke();
             }
             if (driver is null)
                 return;

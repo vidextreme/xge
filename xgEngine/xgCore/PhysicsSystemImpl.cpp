@@ -4,6 +4,8 @@
 #include "PhysicsSystemImpl.h"
 #include "ArchetypeDriveSystemImpl.h"
 #include "xgModules.h"
+#include "xgSceneGraph.h"
+#include "xgScriptEngine.h"
 #include "xgTransforms.h"
 #include "xgLog.h"
 #include <chrono>
@@ -373,7 +375,7 @@ namespace xg
     }
 
     bool PhysicsSystemImpl::BuildBody(ActorID actor, Body& body, const ActorColliders& colliders, const PhysicsSurface* surfaces, const CollisionInfo* collision,
-        const RigidBodyData* rigidBody, const float* position, const float* rotation, const float* scale)
+        const RigidBodyData* rigidBody, uint32_t layer, const float* position, const float* rotation, const float* scale)
     {
         body.HasRigidBody = rigidBody != nullptr;
         body.MotionType = rigidBody ? rigidBody->MotionType : PhysicsMotionType::Static;
@@ -382,7 +384,7 @@ namespace xg
         body.Surfaces[0] = surfaces[0];
         body.Surfaces[1] = surfaces[1];
         body.Collision = collision;
-        body.Layer = (colliders.HasShape ? colliders.Shape.Layer : colliders.Mesh.Layer) % PhysicsLayerCount;
+        body.Layer = layer % PhysicsLayerCount;
         std::memcpy(body.Scale, scale, sizeof(body.Scale));
         std::memcpy(body.Position, position, sizeof(body.Position));
         std::memcpy(body.Rotation, rotation, sizeof(body.Rotation));
@@ -462,6 +464,10 @@ namespace xg
         for (MaterialUse& use : _materials)
             use.Seen = false;
         _rebuilt.clear();
+        const SceneGraph* graph = _engine ? _engine->GetSubsystem<SceneGraph>(_ownerModuleId) : nullptr;
+        const uint64_t traitsVersion = graph ? graph->GetTraitsVersion() : 0;
+        const bool layersChanged = traitsVersion != _traitsVersion;
+        _traitsVersion = traitsVersion;
         for (const auto& [id, simulation] : _simulations)
             simulation->Touch(*this);
 
@@ -498,14 +504,30 @@ namespace xg
                 rebuild = std::memcmp(&found->second.Colliders.Shape, &colliders.Shape, sizeof(ColliderShapeData)) != 0;
             if (!rebuild && colliders.HasMesh)
                 rebuild = std::memcmp(&found->second.Colliders.Mesh, &colliders.Mesh, sizeof(ColliderMeshData)) != 0;
-            if (rebuild)
+            const bool moveLayer = !rebuild && layersChanged && found->second.Layer != (graph ? graph->GetLayer(actor) % PhysicsLayerCount : 0);
+            if (rebuild || moveLayer)
             {
+                float linear[3] = {};
+                float angular[3] = {};
+                const bool keepsMoving = moveLayer && found->second.Id != 0 && found->second.MotionType == PhysicsMotionType::Dynamic;
+                if (keepsMoving)
+                {
+                    _backend->GetLinearVelocity(found->second.Id, linear);
+                    _backend->GetAngularVelocity(found->second.Id, angular);
+                }
                 if (found != _bodies.end() && found->second.Id != 0)
                     _backend->DestroyBody(found->second.Id);
                 Body& body = _bodies[actor];
                 body = Body();
-                if (BuildBody(actor, body, colliders, surfaces, collision, rigidBody, position, rotation, scale))
+                if (BuildBody(actor, body, colliders, surfaces, collision, rigidBody, graph ? graph->GetLayer(actor) : 0, position, rotation, scale))
+                {
                     ++added;
+                    if (keepsMoving)
+                    {
+                        _backend->SetLinearVelocity(body.Id, linear);
+                        _backend->SetAngularVelocity(body.Id, angular);
+                    }
+                }
                 _rebuilt.push_back(actor);
                 body.Seen = _serial;
                 continue;

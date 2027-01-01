@@ -234,7 +234,7 @@ namespace xgEditor.CoreCLR
 
         // The Inspector layout: one column (title with the host's lock, Tools, the Features tree, the selected feature's
         // cards, Tags) with the property tabs beside it. No preview: the Scene and Game panels show the pipeline.
-        public void OnCompactGUI(PipelineToolDriver? driver, Action? drawLock)
+        public void OnCompactGUI(PipelineToolDriver? driver)
         {
             if (!ReferenceEquals(driver, _shown))
             {
@@ -258,7 +258,7 @@ namespace xgEditor.CoreCLR
                     if (area.IsOpen)
                     {
                         FillBackground();
-                        DrawCompactTitle(driver, drawLock);
+                        DrawCompactTitle(driver);
                         if (driver is null)
                             Gui.Label("Select a pipeline (.xgp) to edit it.");
                         else if (driver.Error is not null)
@@ -333,7 +333,7 @@ namespace xgEditor.CoreCLR
             }
         }
 
-        private static void DrawCompactTitle(PipelineToolDriver? driver, Action? drawLock)
+        private static void DrawCompactTitle(PipelineToolDriver? driver)
         {
             using (Gui.Horizontal(EditorStyle.BarGap))
             {
@@ -352,8 +352,6 @@ namespace xgEditor.CoreCLR
                         Gui.Tooltip(string.Join("\n", problems));
                     }
                 }
-                Gui.FlexibleSpace();
-                drawLock?.Invoke();
             }
             if (driver is null)
                 return;

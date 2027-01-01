@@ -388,7 +388,8 @@ namespace xg::ui
                 const Document* document = FindDocument(static_cast<uint32_t>(view->Id));
                 if (!document || !document->Shown() || document->Surface.Size == 0)
                     continue;
-                const Placed now = { document->Id(), PlaceOf(*document) };
+                Placed now = { document->Id(), PlaceOf(*document) };
+                now.Place.Layer = _scene ? _scene->GetLayer(document->Surface.Actor) : 0;
                 const auto before = std::find_if(_placed.begin(), _placed.end(), [&](const Placed& entry) { return entry.Document == now.Document; });
                 const bool fresh = before == _placed.end() || view->Drawn;
                 const UIRenderList list = ListOf(view->Target);

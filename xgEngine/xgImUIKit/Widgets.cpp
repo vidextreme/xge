@@ -117,7 +117,7 @@ namespace xg::imui::detail
         return (withIcon ? std::string("      ") : std::string()) + label + "###" + id;
     }
 
-    void DrawPanelTabIcon(Icon icon)
+    void DrawPanelTabIcon(Icon icon, ImU32 color)
     {
         if (icon == Icon::None)
             return;
@@ -136,7 +136,7 @@ namespace xg::imui::detail
             ImDrawList* dl = node->HostWindow->DrawList;
             dl->PushClipRect(tab.Min, tab.Max, false);
             DrawIcon(dl, icon, ImVec2(ImFloor(tab.Min.x + padding + IconSize * 0.5f + 1.0f), ImFloor(tab.GetCenter().y)), IconSize,
-                selected ? IconColor : WithAlpha(IconColor, 0.55f));
+                selected ? color : WithAlpha(color, 0.55f));
             dl->PopClipRect();
             return;
         }
@@ -144,7 +144,7 @@ namespace xg::imui::detail
             return;
         const ImRect bar = window->TitleBarRect();
         window->DrawList->PushClipRect(bar.Min, bar.Max, false);
-        DrawIcon(window->DrawList, icon, ImVec2(ImFloor(bar.Min.x + padding + IconSize * 0.5f + 1.0f), ImFloor(bar.GetCenter().y)), IconSize, IconColor);
+        DrawIcon(window->DrawList, icon, ImVec2(ImFloor(bar.Min.x + padding + IconSize * 0.5f + 1.0f), ImFloor(bar.GetCenter().y)), IconSize, color);
         window->DrawList->PopClipRect();
     }
 

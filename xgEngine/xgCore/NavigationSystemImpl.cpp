@@ -10,6 +10,8 @@
 #include "xgComponentData.h"
 #include "xgLog.h"
 #include "xgPhysics.h"
+#include "xgSceneGraph.h"
+#include "xgScriptEngine.h"
 #include "xgTransforms.h"
 
 namespace xg
@@ -366,21 +368,25 @@ namespace xg
         return world;
     }
 
-    void NavigationSystemImpl::VisitColliders(uint32_t layerMask, const ColliderVisitor& visit) const
+    void NavigationSystemImpl::VisitColliders(uint32_t layerMask, NodeTraits ignoredTraits, const ColliderVisitor& visit) const
     {
         if (!_registry)
             return;
+        const SceneGraph* graph = _engine ? _engine->GetSubsystem<SceneGraph>(_ownerModuleId) : nullptr;
+        const NodeTraits ignored = WithTraits(ignoredTraits, NodeTraits::IgnoreNavigation, true);
         const DataTypeID shapeType = _registry->FindType(ColliderShapeDataKey);
         const DataTypeID meshType = _registry->FindType(ColliderMeshDataKey);
         const DataTypeID bodyType = _registry->FindType(RigidBodyDataKey);
         const ActorID* bodyOwners = nullptr;
         uint32_t bodyCount = 0;
         const auto* bodies = static_cast<const RigidBodyData*>(Active(bodyType, &bodyOwners, &bodyCount));
-        const auto wanted = [&](ActorID actor, uint32_t layer, ColliderFlags flags)
+        const auto wanted = [&](ActorID actor, ColliderFlags flags)
         {
             if ((static_cast<uint32_t>(flags) & static_cast<uint32_t>(ColliderFlags::Trigger)) != 0)
                 return false;
-            if (layerMask != 0 && (layerMask & (1u << (layer % PhysicsLayerCount))) == 0)
+            if (graph && layerMask != 0 && (layerMask & (1u << (graph->GetLayer(actor) % PhysicsLayerCount))) == 0)
+                return false;
+            if (graph && HasAny(graph->GetTraits(actor), ignored))
                 return false;
             const int32_t slot = bodies ? _registry->GetSlot(bodyType, actor) : -1;
             if (slot < 0)
@@ -393,7 +399,7 @@ namespace xg
         uint32_t shapeCount = 0;
         const auto* shapes = static_cast<const ColliderShapeData*>(Active(shapeType, &shapeOwners, &shapeCount));
         for (uint32_t i = 0; shapes && i < shapeCount; ++i)
-            if (wanted(shapeOwners[i], shapes[i].Layer, shapes[i].Flags))
+            if (wanted(shapeOwners[i], shapes[i].Flags))
                 visit(shapeOwners[i], &shapes[i], static_cast<const ColliderMeshData*>(nullptr));
 
         const ActorID* meshOwners = nullptr;
@@ -402,7 +408,7 @@ namespace xg
         for (uint32_t i = 0; meshes && i < meshCount; ++i)
         {
             const int32_t slot = shapes ? _registry->GetSlot(shapeType, meshOwners[i]) : -1;
-            if (!IsZero(meshes[i].Mesh) && wanted(meshOwners[i], slot >= 0 ? shapes[slot].Layer : meshes[i].Layer, slot >= 0 ? shapes[slot].Flags : meshes[i].Flags))
+            if (!IsZero(meshes[i].Mesh) && wanted(meshOwners[i], slot >= 0 ? shapes[slot].Flags : meshes[i].Flags))
                 visit(meshOwners[i], static_cast<const ColliderShapeData*>(nullptr), &meshes[i]);
         }
     }
@@ -413,7 +419,7 @@ namespace xg
         colliders = 0;
         missing = 0;
         GeometryWriter writer(desc.Plane, geometry);
-        VisitColliders(desc.LayerMask, [&](ActorID actor, const ColliderShapeData* primitive, const ColliderMeshData* mesh)
+        VisitColliders(desc.LayerMask, desc.IgnoredTraits, [&](ActorID actor, const ColliderShapeData* primitive, const ColliderMeshData* mesh)
         {
             const TransformData world = WorldOf(actor);
             PhysicsShapeDesc shape;

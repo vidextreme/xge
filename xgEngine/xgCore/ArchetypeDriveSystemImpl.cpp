@@ -412,7 +412,7 @@ namespace xg
         return true;
     }
 
-    void ArchetypeDriveSystemImpl::CollectDraws(const SlotState& state, const ArchetypeResourceData& object, ActorID owner, SceneDrawFlags flags)
+    void ArchetypeDriveSystemImpl::CollectDraws(const SlotState& state, const ArchetypeResourceData& object, ActorID owner, SceneDrawFlags flags, uint32_t layer)
     {
         float actorWorld[16];
         ActorWorld(owner, actorWorld);
@@ -447,6 +447,7 @@ namespace xg
                 draw.Mesh = model->Parts[m].Mesh;
                 draw.Material = material;
                 draw.Flags = flags;
+                draw.Layer = layer;
                 Multiply(model->Parts[m].World, nodeWorld, draw.World);
                 _draws.push_back(draw);
             }
@@ -486,7 +487,7 @@ namespace xg
             else if (_transforms)
                 HoldActors(state, *object);
             if ((static_cast<uint32_t>(data.Flags) & static_cast<uint32_t>(ArchetypeDriverFlags::Hidden)) == 0)
-                CollectDraws(state, *object, actor, meshes ? meshes->EditorFlagsOf(actor) : SceneDrawFlags::None);
+                CollectDraws(state, *object, actor, meshes ? meshes->EditorFlagsOf(actor) : SceneDrawFlags::None, meshes ? meshes->LayerOf(actor) : 0);
         }
         _drawCount += static_cast<int32_t>(_draws.size()) - static_cast<int32_t>(state.Draws.size());
         list.Assign(state.Draws, _draws.data(), _draws.size(), actor);
@@ -522,7 +523,7 @@ namespace xg
             _materialType = _resources->FindType(MaterialResourceType);
 
         const uint64_t resourceVersion = _resources->GetChangeVersion();
-        const bool all = _updateAll || resourceVersion != _resourceVersion;
+        const bool all = _updateAll || (meshes && meshes->AllLayersChanged()) || resourceVersion != _resourceVersion;
         _resourceVersion = resourceVersion;
         _updateAll = false;
         ++_pass;

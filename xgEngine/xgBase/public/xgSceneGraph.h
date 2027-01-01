@@ -4,6 +4,7 @@
 #include "xgSceneNode.h"
 #include "xgSubsystem.h"
 #include "xgActorRegistry.h"
+#include "xgNodeTraits.h"
 
 namespace xg
 {
@@ -35,10 +36,25 @@ namespace xg
         virtual bool IsActiveSelf(ActorID id) const = 0;
         virtual bool IsActiveInHierarchy(ActorID id) const = 0;
 
-        // Changes whenever a node is added, destroyed, reparented, renamed or has its own active flag set, so callers can
+        // Changes whenever a node is added, destroyed, reparented, renamed or has its own active flag, traits or layer
+        // set, so callers can
         // keep what they read from the tree. MarkChanged is for changes the graph doesn't see itself (names).
         virtual uint64_t GetVersion() const = 0;
         virtual void MarkChanged() = 0;
+
+        // An actor's own traits. SetTraits gives the bits of mask the values in traits; Those the engine keeps
+        // (Inactive, InactiveInHierarchy, HasTransform) are left alone. Returns false for unknown actors, GetTraits None.
+        virtual bool SetTraits(ActorID id, NodeTraits mask, NodeTraits traits) = 0;
+        virtual NodeTraits GetTraits(ActorID id) const = 0;
+        // The one layer the actor is on, 0 to ActorLayerCount - 1. Returns false for unknown actors and layers.
+        virtual bool SetLayer(ActorID id, uint32_t layer) = 0;
+        virtual uint32_t GetLayer(ActorID id) const = 0;
+        // Changes whenever SetTraits or SetLayer change something, so systems can keep what they read.
+        virtual uint64_t GetTraitsVersion() const = 0;
+        // The actors whose layer changed since the call that returned since (0 at first; an actor can come up more than once):
+        // their number, with the first capacity of them in actors. UINT32_MAX: too long ago, so any may have. next: the value
+        // for the next call.
+        virtual uint32_t GetLayerChanges(uint64_t since, ActorID* actors, uint32_t capacity, uint64_t* next) const = 0;
     protected:
         ActorRegistry* _registry;
     };

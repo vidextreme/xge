@@ -1,5 +1,6 @@
 #pragma once
 #include "xgSceneNode.h"
+#include "xgNodeTraits.h"
 #include "xgVec3.h"
 #include "xgQuat.h"
 #include "xgVec4.h"
@@ -29,8 +30,15 @@ namespace xg
         SceneNodeHierarchy* NextSibling = nullptr;
         SceneNodeHierarchy* LastChild = nullptr;
         SceneNodeHierarchy* PrevSibling = nullptr;
-        bool ActiveSelf = true;
-        bool ActiveInHierarchy = true;
+    };
+
+    // What the actor is (NodeTraits, with Active as two of its bits) and the one layer it is on, 0 to 31.
+    struct SceneNodeTraits : SceneNodeMixinBase
+    {
+        static constexpr SceneNodeFlags Mask = SceneNode_Traits;
+
+        NodeTraits Traits = NodeTraits::None;
+        uint32_t Layer = 0;
     };
 
     struct SceneNodeMetadata : SceneNodeMixinBase

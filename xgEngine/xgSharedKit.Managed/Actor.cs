@@ -113,6 +113,42 @@ namespace xg
                 throw new InvalidOperationException($"Cannot change the active state of actor {(ulong)ID}.");
         }
 
+        // The actor's own traits; children don't inherit them. The project names bits 8 to 31 (Project Settings > Traits).
+        public NodeTraits Traits
+        {
+            get { ThrowIfDestroyed(); return ActorTree.GetTraits(ID); }
+        }
+
+        // True when the actor has any of the traits.
+        public bool HasTrait(NodeTraits traits) => (Traits & traits) != 0;
+
+        // True when the actor has every trait of with and none of without.
+        public bool MatchesTraits(NodeTraits with, NodeTraits without = NodeTraits.None) => (Traits & (with | without)) == with;
+
+        // Turns traits on or off. The ones the engine keeps (Active's, HasTransform) can't be set.
+        public void SetTrait(NodeTraits traits, bool on)
+        {
+            ThrowIfDestroyed();
+            if ((traits & ~ActorTree.Settable) != 0)
+                throw new ArgumentException("The engine keeps this trait: use SetActive, AddTransform or RemoveComponent.", nameof(traits));
+            if (!ActorTree.SetTraits(ID, traits, on ? traits : NodeTraits.None))
+                throw new InvalidOperationException($"Cannot change the traits of actor {(ulong)ID}.");
+        }
+
+        // The one layer the actor is on, 0 to 31; its colliders collide by it. The project names them (Project Settings >
+        // Layers).
+        public uint Layer
+        {
+            get { ThrowIfDestroyed(); return ActorTree.GetLayer(ID); }
+            set
+            {
+                ThrowIfDestroyed();
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, ActorTree.LayerCount);
+                if (!ActorTree.SetLayer(ID, value))
+                    throw new InvalidOperationException($"Cannot change the layer of actor {(ulong)ID}.");
+            }
+        }
+
         internal void SyncActive() => _inactive = !ActorTree.IsActiveInHierarchy(ID);
 
         internal void OnActiveChanged(bool active)

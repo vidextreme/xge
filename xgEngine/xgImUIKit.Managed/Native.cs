@@ -31,7 +31,7 @@ namespace xg.imui
     internal static unsafe partial class Native
     {
         private const string DLL = "xgImUIKit";
-        public const uint ApiVersion = 69;
+        public const uint ApiVersion = 70;
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUIGetApiVersion")]
         public static partial uint GetApiVersion();
@@ -80,6 +80,15 @@ namespace xg.imui
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelFrameAlpha")]
         public static partial void SetPanelFrameAlpha(nint panel, float alpha);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelTabButton", StringMarshalling = StringMarshalling.Utf8)]
+        public static partial void SetPanelTabButton(nint panel, Icon icon, byte on, string? tooltip);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUITakePanelTabButton")]
+        public static partial byte TakePanelTabButton(nint panel);
+
+        [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelTint")]
+        public static partial void SetPanelTint(nint panel, Color32 color);
 
         [LibraryImport(DLL, EntryPoint = "XG_ImUISetPanelAttach")]
         internal static partial void SetPanelAttach(nint panel, PanelAttachAbi* attach);

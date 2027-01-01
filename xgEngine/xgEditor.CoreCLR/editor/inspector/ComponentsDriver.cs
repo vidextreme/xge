@@ -106,6 +106,7 @@ namespace xgEditor.CoreCLR
     {
         // The cards of a Mood Zone's mood.
         internal MoodCardsState Mood { get; } = new();
+        internal NodeHeader Node { get; } = new();
         // 0 = All, n = the n-th component.
         public int Tab;
         public bool KeepTab;

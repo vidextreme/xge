@@ -58,7 +58,6 @@ namespace xgEditor.CoreCLR
                 Gui.FlexibleSpace();
                 if (scene.Locked)
                     Gui.Label("locked");
-                context.DrawLock();
             }
             Gui.Space(2.0f);
             if (view.Part == MoodPart.All)

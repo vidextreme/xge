@@ -173,6 +173,30 @@ bool XG_ActorIsActiveInHierarchy(xg::ScriptEngine* engine, xg::ActorID id, uint3
     return sceneGraph && sceneGraph->IsActiveInHierarchy(id);
 }
 
+bool XG_ActorSetTraits(xg::ScriptEngine* engine, xg::ActorID id, uint32_t mask, uint32_t traits, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph && sceneGraph->SetTraits(id, static_cast<NodeTraits>(mask), static_cast<NodeTraits>(traits));
+}
+
+uint32_t XG_ActorGetTraits(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph ? static_cast<uint32_t>(sceneGraph->GetTraits(id)) : 0;
+}
+
+bool XG_ActorSetLayer(xg::ScriptEngine* engine, xg::ActorID id, uint32_t layer, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph && sceneGraph->SetLayer(id, layer);
+}
+
+uint32_t XG_ActorGetLayer(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId)
+{
+    SceneGraph* sceneGraph = engine ? engine->GetSubsystem<SceneGraph>(moduleId) : nullptr;
+    return sceneGraph ? sceneGraph->GetLayer(id) : 0;
+}
+
 void XG_ActorRegisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user)
 {
     if (ActorRegistry* actors = engine ? engine->GetSubsystem<ActorRegistry>(moduleId) : nullptr)

@@ -68,6 +68,14 @@ namespace xg::imui
         bool Removed = false;
         // A docked panel alone in its dock node has no tab bar; its tab is drawn over the top edge while hovered.
         bool TabRevealed = false;
+        // XG_ImUISetPanelTabButton and XG_ImUISetPanelTint.
+        Icon TabButton = Icon::None;
+        bool TabButtonOn = false;
+        bool TabButtonRoom = false;
+        bool TabButtonPressed = false;
+        std::string TabButtonTip;
+        ImU32 Tint = 0;
+        ImGuiID RevealButtonId = 0;
         ImGuiID RevealTabId = 0;
         ImGuiID RevealCloseId = 0;
         ImGuiID RevealFullscreenId = 0;
@@ -1901,6 +1909,149 @@ namespace
         return pressed;
     }
 
+    constexpr float PanelTabButtonSize = 16.0f;
+    constexpr float PanelTintWash = 0.02f;
+
+    ImU32 MixColor(ImU32 color, ImU32 with, float share)
+    {
+        const ImVec4 a = ImGui::ColorConvertU32ToFloat4(color), b = ImGui::ColorConvertU32ToFloat4(with);
+        return ImGui::ColorConvertFloat4ToU32(ImVec4(b.x + (a.x - b.x) * share, b.y + (a.y - b.y) * share, b.z + (a.z - b.z) * share, b.w));
+    }
+
+    ImU32 TintText(const PanelEntry* entry) { return MixColor(entry->Tint, IM_COL32_WHITE, 0.68f); }
+
+    ImU32 IconTint(const PanelEntry* entry) { return entry->Tint != 0 ? TintText(entry) : imui::detail::IconColor; }
+
+    // Spaces after the name in the tab, so that the button has its place in the tab's width.
+    void MakeTabButtonRoom(PanelEntry* entry)
+    {
+        const bool wanted = entry->TabButton != Icon::None;
+        if (entry->TabButtonRoom == wanted)
+            return;
+        const size_t id = entry->WindowName.find("###");
+        if (id == std::string::npos)
+            return;
+        entry->TabButtonRoom = wanted;
+        size_t end = id;
+        while (end > 0 && entry->WindowName[end - 1] == ' ')
+            --end;
+        const int spaces = wanted ? static_cast<int>(ImCeil((PanelTabButtonSize + 2.0f) / (std::max)(ImGui::CalcTextSize(" ").x, 1.0f))) : 0;
+        entry->WindowName = entry->WindowName.substr(0, end) + std::string(spaces, ' ') + entry->WindowName.substr(id);
+    }
+
+    // The button after the name in a tab (or title bar). right is where the tab's own close button begins.
+    void PanelTabButton(PanelEntry* entry, ImGuiID id, ImDrawList* dl, const ImRect& tab, float right)
+    {
+        if (entry->TabButton <= imui::Icon::None || entry->TabButton >= imui::Icon::Count)
+            return;
+        const size_t label = entry->WindowName.find("###");
+        size_t end = label == std::string::npos ? entry->WindowName.size() : label;
+        while (end > 0 && entry->WindowName[end - 1] == ' ')
+            --end;
+        const float name = ImGui::CalcTextSize(entry->WindowName.c_str(), entry->WindowName.c_str() + end).x;
+        const float x = ImFloor((std::min)(tab.Min.x + GImGui->Style.FramePadding.x + name + 3.0f, right - PanelTabButtonSize));
+        const float y = ImFloor(tab.GetCenter().y - PanelTabButtonSize * 0.5f);
+        const ImRect bb(ImVec2(x, y), ImVec2(x + PanelTabButtonSize, y + PanelTabButtonSize));
+        if (x < tab.Min.x)
+            return;
+        bool pressed = false, hovered = false, held = false;
+        if (ImGui::ItemAdd(bb, id, nullptr, ImGuiItemFlags_NoNav))
+            pressed = ImGui::ButtonBehavior(bb, id, &hovered, &held);
+        const ImU32 color = IconTint(entry);
+        imui::detail::DrawIcon(dl, static_cast<imui::detail::Icon>(entry->TabButton), ImVec2(ImFloor(bb.GetCenter().x), ImFloor(bb.GetCenter().y)), 11.0f,
+            imui::detail::WithAlpha(color, entry->TabButtonOn ? 1.0f : hovered || held ? 0.6f : 0.3f));
+        if (hovered && !entry->TabButtonTip.empty())
+            ImGui::SetTooltip("%s", entry->TabButtonTip.c_str());
+        if (pressed)
+        {
+            entry->TabButtonPressed = true;
+            entry->FocusRequest = true;
+        }
+    }
+
+    void TintTabLine(const PanelEntry* entry, ImDrawList* dl, const ImRect& tab)
+    {
+        if (entry->Tint == 0)
+            return;
+        const float inset = GImGui->Style.TabRounding * 0.5f;
+        dl->AddRectFilled(ImVec2(tab.Min.x + inset, tab.Min.y), ImVec2(tab.Max.x - inset, tab.Min.y + 1.0f), entry->Tint);
+    }
+
+    int TabBarButtonCount(ImGuiDockNode* leaf);
+
+    // The button and the tint of a docked panel's tab, after the panel's End. Tabs shown as icons have no button.
+    void DecorateTab(PanelEntry* entry, ImGuiWindow* window, bool iconTab)
+    {
+        ImGuiDockNode* node = window->DockNode;
+        if (entry->TabButton == Icon::None && entry->Tint == 0)
+            return;
+        if (!window->DockIsActive || !node || !node->IsVisible || !node->HostWindow || !node->TabBar || node->IsHiddenTabBar() || node->IsNoTabBar())
+            return;
+        const ImRect tab = window->DC.DockTabItemRect;
+        if (tab.GetWidth() <= 0.0f || !ImGui::DockNodeBeginAmendTabBar(node))
+            return;
+        const ImRect bar = node->TabBar->BarRect;
+        ImDrawList* dl = node->HostWindow->DrawList;
+        ImGui::PushClipRect(bar.Min, ImVec2(bar.Max.x - static_cast<float>(TabBarButtonCount(node)) * TabButtonSlot(), bar.Max.y), false);
+        TintTabLine(entry, dl, tab);
+        if (!iconTab)
+            PanelTabButton(entry, ImGui::GetIDWithSeed("##panelbutton", nullptr, window->TabId), dl, tab,
+                tab.Max.x - GImGui->Style.FramePadding.x - (window->HasCloseButton ? GImGui->FontSize + 1.0f : 0.0f));
+        ImGui::PopClipRect();
+        ImGui::DockNodeEndAmendTabBar();
+    }
+
+    // The same on the title bar of an undocked panel; called inside the panel's window.
+    void DecorateTitleBar(PanelEntry* entry, ImGuiWindow* window)
+    {
+        if (entry->TabButton == Icon::None && entry->Tint == 0)
+            return;
+        ImGuiContext& g = *GImGui;
+        const ImRect title = window->TitleBarRect();
+        const ImGuiLastItemData lastItem = g.LastItemData;
+        ImGui::PushClipRect(title.Min, title.Max, false);
+        TintTabLine(entry, window->DrawList, title);
+        PanelTabButton(entry, window->GetID("##panelbutton"), window->DrawList, title, title.Max.x - 3.0f * (g.FontSize + g.Style.FramePadding.x));
+        ImGui::PopClipRect();
+        g.LastItemData = lastItem;
+    }
+
+    // A wash over the content and a line around it, above everything the panel drew. It takes no input.
+    void DrawTint(const PanelEntry* entry, const ImRect& area)
+    {
+        if (entry->Tint == 0)
+            return;
+        ImGui::SetCursorScreenPos(area.Min);
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings
+            | ImGuiWindowFlags_NoFocusOnAppearing;
+        if (ImGui::BeginChild("##paneltint", area.GetSize(), ImGuiChildFlags_None, flags))
+        {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->PushClipRect(area.Min, area.Max, false);
+            dl->AddRectFilled(area.Min, area.Max, imui::detail::WithAlpha(entry->Tint, PanelTintWash));
+            dl->AddRect(area.Min, area.Max, entry->Tint);
+            dl->PopClipRect();
+        }
+        ImGui::EndChild();
+    }
+
+    // The tab's and title bar's colours; ImGui keeps them per window when it begins. Returns how many to pop.
+    int PushTabTint(const PanelEntry* entry)
+    {
+        if (entry->Tint == 0)
+            return 0;
+        const ImU32 back = MixColor(entry->Tint, ImGui::GetColorU32(ImGuiCol_TabSelected), 0.16f);
+        const ImU32 hover = MixColor(entry->Tint, ImGui::GetColorU32(ImGuiCol_TabHovered), 0.16f);
+        const ImU32 behind = MixColor(entry->Tint, ImGui::GetColorU32(ImGuiCol_Tab), 0.10f);
+        ImGui::PushStyleColor(ImGuiCol_Text, TintText(entry));
+        ImGui::PushStyleColor(ImGuiCol_TabHovered, hover);
+        for (ImGuiCol col : { ImGuiCol_TabSelected, ImGuiCol_TabDimmedSelected, ImGuiCol_TitleBg, ImGuiCol_TitleBgActive })
+            ImGui::PushStyleColor(col, back);
+        for (ImGuiCol col : { ImGuiCol_Tab, ImGuiCol_TabDimmed })
+            ImGui::PushStyleColor(col, behind);
+        return 8;
+    }
+
     bool FullscreenButton(ImGuiID id, const ImRect& bar, int index, bool on)
     {
         return TabBarButton(id, bar, index, on ? imui::detail::Icon::FullscreenExit : imui::detail::Icon::Fullscreen, on,
@@ -1925,7 +2076,7 @@ namespace
         const ImGuiID active = ImGui::GetActiveID();
         const bool ownActive = active != 0
             && (active == entry->RevealTabId || active == entry->RevealCloseId || active == entry->RevealFullscreenId
-                || active == entry->RevealAutoHideId);
+                || active == entry->RevealAutoHideId || active == entry->RevealButtonId);
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && mouse.x >= bar.Min.x && mouse.x < bar.Max.x
             && mouse.y >= frame.GripTop;
         if (ownActive)
@@ -1951,7 +2102,9 @@ namespace
             const bool canFold = FoldSide(window->DockNode).has_value();
             const float tabsRight = bar.Max.x - static_cast<float>((canFullscreen ? 1 : 0) + (canFold ? 1 : 0)) * TabButtonSlot();
             const ImRect tab(bar.Min, ImVec2((std::max)((std::min)(bar.Min.x + size.x, tabsRight), bar.Min.x + 1.0f), bar.Max.y));
+            const int tint = PushTabTint(entry);
             dl->AddRectFilled(tab.Min, tab.Max, ImGui::GetColorU32(ImGuiCol_TabSelected), style.TabRounding, ImDrawFlags_RoundCornersTop);
+            TintTabLine(entry, dl, tab);
             dl->AddLine(ImVec2(bar.Min.x, bar.Max.y - 0.5f), ImVec2(bar.Max.x, bar.Max.y - 0.5f), imui::detail::GapBg);
 
             float textRight = tab.Max.x - style.FramePadding.x;
@@ -1969,7 +2122,11 @@ namespace
             if (entry->PanelIcon > imui::Icon::None && entry->PanelIcon < imui::Icon::Count)
                 imui::detail::DrawIcon(dl, static_cast<imui::detail::Icon>(entry->PanelIcon),
                     ImVec2(ImFloor(tab.Min.x + style.FramePadding.x + IconSize * 0.5f + 1.0f), ImFloor(tab.GetCenter().y)), IconSize,
-                    imui::detail::IconColor);
+                    IconTint(entry));
+
+            ImGui::PopStyleColor(tint);
+            entry->RevealButtonId = ImGui::GetID("##panelbutton");
+            PanelTabButton(entry, entry->RevealButtonId, dl, tab, textRight);
 
             ImGui::SetCursorScreenPos(tab.Min);
             ImGui::InvisibleButton("##tab", ImVec2((std::max)(textRight - tab.Min.x, 1.0f), tab.GetHeight()));
@@ -2277,6 +2434,7 @@ namespace
             const ImRect tab(ImVec2(x, bar.Min.y), ImVec2((std::max)((std::min)(x + width, right), x + 1.0f), bar.Max.y));
             float textRight = tab.Max.x - style.FramePadding.x;
             ImGui::PushID(other);
+            const int tint = PushTabTint(other);
             if (selected)
             {
                 dl->AddRectFilled(tab.Min, tab.Max, ImGui::GetColorU32(ImGuiCol_TabSelected), style.TabRounding, ImDrawFlags_RoundCornersTop);
@@ -2293,13 +2451,17 @@ namespace
                 if (hovered)
                     dl->AddRectFilled(tab.Min, tab.Max, ImGui::GetColorU32(ImGuiCol_TabHovered), style.TabRounding, ImDrawFlags_RoundCornersTop);
             }
-            ImGui::PopID();
             const ImRect clip(tab.Min, ImVec2(textRight, tab.Max.y));
             if (named)
                 ImGui::RenderTextClipped(ImVec2(tab.Min.x + style.FramePadding.x, tab.Min.y), clip.Max, other->WindowName.c_str(), nullptr, nullptr,
                     ImVec2(0.0f, 0.5f), &clip);
+            ImGui::PopStyleColor(tint);
+            TintTabLine(other, dl, tab);
+            if (named)
+                PanelTabButton(other, ImGui::GetID("##panelbutton"), dl, tab, textRight);
+            ImGui::PopID();
             DrawPanelIcon(dl, other, ImVec2(tab.Min.x + style.FramePadding.x + StripIconSize * 0.5f + 1.0f, tab.GetCenter().y),
-                selected ? imui::detail::IconColor : imui::detail::WithAlpha(imui::detail::IconColor, 0.55f));
+                selected ? IconTint(other) : imui::detail::WithAlpha(IconTint(other), 0.55f));
             x = tab.Max.x + style.ItemInnerSpacing.x;
         }
         if (FullscreenButton(ImGui::GetID("##fullscreen"), bar, 0, _openedFullscreen))
@@ -2392,6 +2554,8 @@ namespace
         DrawPanelBody(entry);
         tabs.Active = false;
         if (opened)
+            DrawTint(entry, ImRect(bodyMin, windowMax));
+        if (opened)
             window->DrawList->AddRect(window->Pos, windowMax, imui::detail::FloatBorder);
         ImGui::End();
         if (!open)
@@ -2456,6 +2620,8 @@ namespace
         }
 
         const bool palette = HasFlag(entry->Flags, PanelFlags::Palette);
+        if (!palette && imui::detail::HostEditorShell())
+            MakeTabButtonRoom(entry);
         std::optional<ImVec2> attachPosition;
         if (palette && entry->Attached && !UpdateAttach(entry, attachPosition))
             return;
@@ -2554,11 +2720,13 @@ namespace
         if (quiet)
             windowFlags |= ImGuiWindowFlags_NoFocusOnAppearing;
         const bool iconTab = shellStyle && !palette && ShowsIconTab(entry, existing);
+        const int tint = shellStyle && !palette ? PushTabTint(entry) : 0;
         const bool visible = ImGui::Begin(iconTab ? IconTabName(entry).c_str() : entry->WindowName.c_str(), palette || iconTab ? nullptr : &open, windowFlags);
+        ImGui::PopStyleColor(tint);
         ImGui::PopStyleVar(2);
         ImGui::PopStyleColor(framePushes);
         if (!palette && entry->PanelIcon > imui::Icon::None && entry->PanelIcon < imui::Icon::Count)
-            imui::detail::DrawPanelTabIcon(static_cast<imui::detail::Icon>(entry->PanelIcon));
+            imui::detail::DrawPanelTabIcon(static_cast<imui::detail::Icon>(entry->PanelIcon), IconTint(entry));
         if (iconTab)
             IconTabTooltip(entry, ImGui::GetCurrentWindow());
         OpenTabOnDrag(entry, ImGui::GetCurrentWindow());
@@ -2600,12 +2768,17 @@ namespace
                     imui::detail::AreaRounding, ImDrawFlags_RoundCornersBottom);
             }
             DrawPanelBody(entry);
+            if (shellStyle && !palette)
+                DrawTint(entry, noTabBar ? window->Rect() : window->InnerRect);
             if (noTabBar)
                 DrawRevealTab(entry, window, frame, open);
         }
         ImGuiWindow* window = ImGui::GetCurrentWindow();
         if (expandable && !window->DockIsActive && !window->Collapsed)
+        {
+            DecorateTitleBar(entry, window);
             TitleBarExpandButton(window);
+        }
         ImGui::End();
 
         entry->ExpandKey = 0;
@@ -2625,6 +2798,7 @@ namespace
                 entry->ExpandTarget = root->HostWindow->ID;
             }
             TabBarButtons(window);
+            DecorateTab(entry, window, iconTab);
         }
         if (expandable)
             ExpandTest(entry, window);
@@ -3185,6 +3359,29 @@ namespace xg
     {
         if (panel)
             panel->FrameAlpha = alpha;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetPanelTabButton(imui::PanelHandle panel, imui::Icon icon, bool on, const char* tooltip)
+    {
+        if (!IsRegistered(panel))
+            return;
+        panel->TabButton = icon > imui::Icon::None && icon < imui::Icon::Count ? icon : imui::Icon::None;
+        panel->TabButtonOn = on;
+        panel->TabButtonTip = tooltip ? tooltip : "";
+    }
+
+    XG_MODULE_EXPORT bool XG_ImUITakePanelTabButton(imui::PanelHandle panel)
+    {
+        if (!IsRegistered(panel) || !panel->TabButtonPressed)
+            return false;
+        panel->TabButtonPressed = false;
+        return true;
+    }
+
+    XG_MODULE_EXPORT void XG_ImUISetPanelTint(imui::PanelHandle panel, Color32 color)
+    {
+        if (IsRegistered(panel))
+            panel->Tint = color.a == 0 ? 0 : ToImU32(color);
     }
 
     XG_MODULE_EXPORT void XG_ImUISetPanelAttach(imui::PanelHandle panel, const imui::PanelAttach* attach)

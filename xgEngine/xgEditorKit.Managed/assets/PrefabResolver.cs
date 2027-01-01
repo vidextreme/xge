@@ -442,7 +442,8 @@ namespace xg.editor
                         PrefabOps.RemoveActor => ApplyRemoveActor(target, root, layer),
                         PrefabOps.AddInstance => ApplyAddInstance(entry, prefix, parent, layer, prefab, depth),
                         PrefabOps.Rename => Live(target) is PrefabResolvedActor renamed ? Done(() => renamed.Actor.Name = entry.Name) : "missing actor",
-                        PrefabOps.Active => Live(target) is PrefabResolvedActor toggled ? Done(() => toggled.Actor.Active = PrefabOverride.ActiveValue(entry)) : "missing actor",
+                        PrefabOps.Active or PrefabOps.Trait or PrefabOps.Layer =>
+                            Live(target) is not PrefabResolvedActor toggled ? "missing actor" : PrefabOverride.ApplyState(toggled.Actor, entry) ? string.Empty : "unknown trait or layer",
                         PrefabOps.Reparent => ApplyReparent(entry, target, parent, root),
                         PrefabOps.Order => ApplyOrder(entry, target),
                         _ => $"unknown op \"{entry.Op}\"",
@@ -470,6 +471,12 @@ namespace xg.editor
                     return ApplyTransform(entry, actor, target, layer, prefab);
                 if (actor.Component(entry.Component) is not SceneComponentAsset component)
                     return actor.RemovedComponents.Any(c => string.Equals(c.Id, entry.Component, StringComparison.OrdinalIgnoreCase)) ? string.Empty : "missing component";
+                if (entry.Field == $"data[0].{SceneAsset.ColliderLayerField}" && ActorTree.IsCollider(component.Type, out _))
+                {
+                    if (ActorTree.SavedLayer(entry.Value) is uint former && SceneAsset.DecidesLayer(actor.Actor, component))
+                        actor.Actor.Layer = former;
+                    return string.Empty;
+                }
                 string head = PrefabResolved.SplitData(entry.Field, out int element, out string inner) ? $"data[{element}].{inner.Split('.')[0]}" : entry.Field.Split('.')[0];
                 string key = PrefabResolved.FieldKey(target, component.Id, entry.Field);
                 if (Result.IsLocked(target, component.Id, head) || Result.IsLocked(target, component.Id, entry.Field))
@@ -565,7 +572,10 @@ namespace xg.editor
                     return "no component";
                 if (actor.Component(entry.NewComponent.Id) is not null)
                     return "the component is already there";
-                actor.Actor.Components.Add(entry.NewComponent.Clone());
+                SceneComponentAsset added = entry.NewComponent.Clone();
+                if (SceneAsset.TakeColliderLayer(added) is uint former && SceneAsset.DecidesLayer(actor.Actor, added))
+                    actor.Actor.Layer = former;
+                actor.Actor.Components.Add(added);
                 actor.ComponentOrigins[entry.NewComponent.Id] = (layer, prefab);
                 return string.Empty;
             }

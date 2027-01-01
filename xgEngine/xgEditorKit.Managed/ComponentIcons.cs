@@ -139,6 +139,9 @@ namespace xg.editor
             yield return Path.GetFullPath(Path.Combine("..", "editor", path));
         }
 
+        // "#RRGGBB" (the # optional) as an opaque colour, or null.
+        public static Color32? ParseColor(string? hex) => hex is not null && TryParseColor(hex, out Color32 color) ? color : null;
+
         private static bool TryParseColor(string text, out Color32 color)
         {
             color = default;

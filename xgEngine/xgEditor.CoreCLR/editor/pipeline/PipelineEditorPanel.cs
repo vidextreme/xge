@@ -157,7 +157,7 @@ namespace xgEditor.CoreCLR
             selection.ActiveObject is AssetRef asset ? new PipelineToolDriver(asset.Path) : null;
 
         public void OnInspectorGUI(InspectorToolContext context) =>
-            context.View.State<PipelineInspectorViewState>().View.OnCompactGUI(context.Driver as PipelineToolDriver, context.DrawLock);
+            context.View.State<PipelineInspectorViewState>().View.OnCompactGUI(context.Driver as PipelineToolDriver);
     }
 
     // Per-Inspector state of the Pipeline tool: its own Pipeline Editor view (tree, tab, selection).

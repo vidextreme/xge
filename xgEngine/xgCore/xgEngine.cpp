@@ -538,6 +538,7 @@ namespace xg
 				auto* jobs = engine->GetSubsystem<JobSystem>(moduleID);
                 auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
                 auto* physicsSystem = new PhysicsSystemImpl(componentData, transformSystem, jobs, moduleID);
+                physicsSystem->SetEngine(engine);
                 physicsSystem->SetResources(resources, RegisterPhysicsMaterialResources(*resources, moduleID),
                                                 RegisterCollisionResources(*resources, moduleID));
                 return physicsSystem;
@@ -550,6 +551,7 @@ namespace xg
                 auto* resources = engine->GetSubsystem<ResourceSystem>(moduleID);
                 auto* navigation = new NavigationSystemImpl(engine->GetSubsystem<ComponentDataRegistry>(moduleID), engine->GetSubsystem<TransformSystem>(moduleID),
                     engine->GetSubsystem<PhysicsSystem>(moduleID), engine->GetSubsystem<JobSystem>(moduleID), moduleID);
+                navigation->SetEngine(engine);
                 navigation->SetResources(resources, RegisterNavmeshResources(*resources, moduleID));
                 return navigation;
             });

@@ -191,6 +191,9 @@ XG_UI_TEST_UNDO="asset:Assets/Physics/Bouncy.xcy,set:Bouncy/content.friction=0.2
 | Step | Does |
 | --- | --- |
 | `asset:<path>` | Selects an asset, which opens it in the Inspector |
+| `traits:<actor>=<bits>`, `layer:<actor>=<layer>` | Sets an actor's traits or layer |
+| `header:<action>` | Presses a control in the Inspector's actor header, such as `press.Navmesh`, `remove.Flammable` or `set.2` (a layer) |
+| `state:<actor>` | Logs an actor's traits, layer and Active |
 | `openasset:<path>` | Opens a prefab, Choreo Graph, UI Document or UI Theme in its editor |
 | `set:<name>/<member>=<JSON>` | Changes one value of an open draft |
 | `undo`, `redo`, `jump=<n>` | Moves through the history |

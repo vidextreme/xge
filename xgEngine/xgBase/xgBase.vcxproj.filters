@@ -131,6 +131,9 @@
     <ClInclude Include="public\xgNavigation.h">
       <Filter>public</Filter>
     </ClInclude>
+    <ClInclude Include="public\xgNodeTraits.h">
+      <Filter>public</Filter>
+    </ClInclude>
     <ClInclude Include="public\xgNavigationBackend.h">
       <Filter>public</Filter>
     </ClInclude>

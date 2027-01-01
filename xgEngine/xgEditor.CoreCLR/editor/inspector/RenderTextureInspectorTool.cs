@@ -168,8 +168,6 @@ namespace xgEditor.CoreCLR
             {
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label(driver is not null ? AssetNames.DisplayName(driver.Path) : "Render Texture");
-                Gui.FlexibleSpace();
-                context.DrawLock();
             }
             Gui.Space(2.0f);
             if (driver is null || driver.Error is not null)

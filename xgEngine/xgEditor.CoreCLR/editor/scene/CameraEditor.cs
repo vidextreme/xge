@@ -23,6 +23,7 @@ namespace xgEditor.CoreCLR
         private static readonly bool[] _clearEnabled = { true, false, true };
         private const float RadioCell = 34.0f;
         private readonly AssetPicker _targetTexture = new();
+        private readonly LayerMaskField _layers = new();
 
         public string DataType => typeof(CameraData).FullName!;
 
@@ -35,6 +36,9 @@ namespace xgEditor.CoreCLR
                 camera.Flags = main ? camera.Flags | CameraFlags.Main : camera.Flags & ~CameraFlags.Main;
             Gui.Tooltip("The Game view renders through the main camera with the highest priority");
             Gui.Field("Priority", ref camera.Priority);
+            uint layers = ~camera.IgnoredLayers;
+            if (_layers.Draw("layers", "Layers", ref layers, "The layers this camera draws. Actors on the others still cast shadows"))
+                camera.IgnoredLayers = ~layers;
 
             Header("Projection");
             int projection = (int)camera.Projection;
@@ -191,6 +195,7 @@ namespace xgEditor.CoreCLR
             camera.FovY = data.VerticalFovRadians(Aspect);
             camera.NearZ = MathF.Max(data.Near, 0.0001f);
             camera.FarZ = MathF.Max(data.Far, camera.NearZ + 0.001f);
+            camera.IgnoredLayers = data.IgnoredLayers;
             camera.ClearColor = data.Clear == CameraClear.Color ? data.Background : new Color(0.0f, 0.0f, 0.0f, 1.0f);
             SceneViews.SetCamera(_view, &camera);
             float orthographic = data.Projection == CameraProjection.Orthographic ? MathF.Max(data.OrthographicSize, 0.001f) : 0.0f;

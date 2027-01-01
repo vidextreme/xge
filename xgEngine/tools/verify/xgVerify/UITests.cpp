@@ -424,6 +424,8 @@ namespace
             Asked = actor;
             return Wall && layers == 3;
         }
+
+        uint32_t GetLayer(uint64_t) override { return 0; }
     };
 
     // A panel 2 metres wide, 2 metres before a camera that sees 90 degrees, has the size of half the view's height on screen.

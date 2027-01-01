@@ -88,6 +88,15 @@ namespace xg
             set => Data1.Far = value;
         }
 
+        // The layers it draws, one bit each: all to start with. Lights still shine and shadows still fall from the others.
+        public uint Layers
+        {
+            get => ~Data1.IgnoredLayers;
+            set => Data1.IgnoredLayers = ~value;
+        }
+
+        public bool Draws(int layer) => (Data1.IgnoredLayers & (1u << layer)) == 0;
+
         public Color Background
         {
             get => Data1.Background;

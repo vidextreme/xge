@@ -25,7 +25,7 @@ namespace xg.editor
             List<string> left = new();
             for (int i = 0; i < PhysicsProjectSettings.LayerCount; i++)
                 if ((mask & (1u << i)) == 0)
-                    left.Add(PhysicsProjectSettings.Active.LayerName(i));
+                    left.Add(LayerProjectSettings.Active.Name(i));
             return "All but " + (left.Count <= 3 ? string.Join(", ", left) : $"{left.Count} layers");
         }
 
@@ -46,10 +46,10 @@ namespace xg.editor
                 _open = popup.IsOpen;
                 if (!popup.IsOpen)
                     return false;
-                PhysicsProjectSettings settings = PhysicsProjectSettings.Active;
+                LayerProjectSettings settings = LayerProjectSettings.Active;
                 List<int> layers = new();
                 for (int i = 0; i < PhysicsProjectSettings.LayerCount; i++)
-                    if (i == 0 || settings.Layers[i].Length > 0 || (mask & (1u << i)) == 0)
+                    if (settings.IsListed(i) || (mask & (1u << i)) == 0)
                         layers.Add(i);
                 float width = MathF.Max(Gui.AvailableSize.x, 100.0f);
                 using var canvas = Gui.Canvas("##layer_rows", new Vector2(width, (layers.Count + 1) * (RowHeight + 2.0f)));
@@ -59,10 +59,10 @@ namespace xg.editor
                 for (int i = 0; i < layers.Count; i++)
                 {
                     uint bit = 1u << layers[i];
-                    string name = settings.LayerName(layers[i]);
+                    string name = settings.Name(layers[i]);
                     bool on = (mask & bit) != 0;
-                    if (ToggleButton.Draw(canvas.Draw, "##layer" + layers[i], Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight), Icon.None, null, name, null,
-                            on ? $"Leave out {name}" : $"Add {name}", on, true, ToggleDot.Check).Clicked())
+                    if (NodeLabelRow.Draw(canvas.Draw, "##layer" + layers[i], Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight),
+                            NodeLabelLook.OfLayer(layers[i]), name, on ? $"Leave out {name}" : $"Add {name}", on, ToggleDot.Check))
                         next ^= bit;
                 }
             }

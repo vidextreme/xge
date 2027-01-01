@@ -25,7 +25,7 @@ struct XGCullConstants
     uint Arguments;
     uint SlotCount;
     uint BinCount;
-    uint SkipFlags;
+    uint SkipLayers;
 };
 
 [[vk::push_constant]] ConstantBuffer<XGCullConstants> XGCull : register(b0);
@@ -37,21 +37,33 @@ static const uint XGCullArgumentStride = 20;
 // GpuInstance::Flags: the mesh has no bounds, so it is never culled.
 static const uint XGCullNoBounds = 0x80000000u;
 
+// xg::shaders::CullSkipHidden in XGCull.Instances: the view skips instances with the editor-hidden flag.
+static const uint XGCullSkipHidden = 0x80000000u;
+static const uint XGCullHidden = 1u;
+
+uint XGCullInstances() { return XGCull.Instances & ~XGCullSkipHidden; }
+
+// Whether the view leaves out an instance with these flags: hidden in the editor, or on a layer it skips (bits 24 to 28).
+bool XGCullSkips(uint flags)
+{
+    return ((XGCull.Instances & XGCullSkipHidden) != 0 && (flags & XGCullHidden) != 0) || ((XGCull.SkipLayers >> ((flags >> 24) & 31u)) & 1u) != 0;
+}
+
 uint XGCullBlocks() { return (XGCull.SlotCount + XGCullBlock - 1) / XGCullBlock; }
 uint XGCullMaskOffset(uint block) { return XGCull.SlotCount * 4 + block * 8; }
 uint XGCullBlockOffset(uint block) { return XGCullMaskOffset(XGCullBlocks()) + block * 4; }
 uint XGCullPageOffset(uint page) { return XGCullBlockOffset(XGCullBlocks()) + page * 4; }
 
-// The instance at base bytes has none of the view's skipped flags and its world bounds aren't behind a frustum plane.
+// The instance at base bytes isn't left out of the view and its world bounds aren't behind a frustum plane.
 bool XGCullInView(uint base)
 {
-    uint flags = XGBuffers[XGCull.Instances].Load(base + 136);
-    if ((flags & XGCull.SkipFlags) != 0)
+    uint flags = XGBuffers[XGCullInstances()].Load(base + 136);
+    if (XGCullSkips(flags))
         return false;
     if ((flags & XGCullNoBounds) != 0)
         return true;
-    float3 low = asfloat(XGBuffers[XGCull.Instances].Load3(base + 96));
-    float3 high = asfloat(XGBuffers[XGCull.Instances].Load3(base + 112));
+    float3 low = asfloat(XGBuffers[XGCullInstances()].Load3(base + 96));
+    float3 high = asfloat(XGBuffers[XGCullInstances()].Load3(base + 112));
     float3 center = (low + high) * 0.5f;
     float3 extent = (high - low) * 0.5f;
     for (uint i = 0; i < 6; ++i)

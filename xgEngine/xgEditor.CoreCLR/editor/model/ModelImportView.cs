@@ -123,7 +123,7 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Layouts
         // ------------------------------------------------------------
-        public static void OnCompactGUI(ModelImportDriver? driver, ModelImportViewState view, Action? drawLock)
+        public static void OnCompactGUI(ModelImportDriver? driver, ModelImportViewState view)
         {
             Vector2 size = Gui.AvailableSize;
             if (size.x <= 1.0f || size.y <= 1.0f)
@@ -144,8 +144,6 @@ namespace xgEditor.CoreCLR
                         using (Gui.Horizontal())
                         {
                             DrawTitle(driver);
-                            Gui.FlexibleSpace();
-                            drawLock?.Invoke();
                         }
                         if (driver is not null)
                         {

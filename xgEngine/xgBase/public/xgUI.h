@@ -379,6 +379,8 @@ namespace xg::ui
         virtual bool GetCamera(UICamera* camera) = 0;
         // Whether a body of these layers is nearer along the ray. actor's own don't count.
         virtual bool IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor) = 0;
+        // The layer an actor is on, 0 to 31.
+        virtual uint32_t GetLayer(uint64_t actor) = 0;
 
     protected:
         ~UISceneQuery() = default;

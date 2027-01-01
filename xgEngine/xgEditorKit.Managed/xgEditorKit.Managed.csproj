@@ -77,6 +77,7 @@
     <Compile Include="settings\SettingsModel.cs" />
     <Compile Include="settings\SettingsPages.cs" />
     <Compile Include="settings\PhysicsProjectSettings.cs" />
+    <Compile Include="settings\NodeLabelSettings.cs" />
     <Compile Include="settings\NavigationProjectSettings.cs" />
     <Compile Include="settings\AudioProjectSettings.cs" />
     <Compile Include="settings\DispatchProjectSettings.cs" />
@@ -131,6 +132,8 @@
     <Compile Include="picker\PickerModel.cs" />
     <Compile Include="picker\PickerHistory.cs" />
     <Compile Include="picker\ItemPicker.cs" />
+    <Compile Include="picker\IconPicker.cs" />
+    <Compile Include="picker\IconField.cs" />
     <Compile Include="DrawerRegistry.cs" />
     <Compile Include="EditorGUI.cs" />
     <Compile Include="BuiltinDrawers.cs" />
@@ -138,6 +141,7 @@
     <Compile Include="ShadowCascadeDrawers.cs" />
     <Compile Include="AudioEventPicker.cs" />
     <Compile Include="LayerMaskField.cs" />
+    <Compile Include="NodeLabelUI.cs" />
     <Compile Include="CollisionMeshPicker.cs" />
     <Compile Include="AssetDrillPopup.cs" />
     <Compile Include="kits\KitModel.cs" />

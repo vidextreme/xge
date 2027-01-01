@@ -297,6 +297,7 @@ namespace xg
             desc.MaxSlope = type->MaxSlope;
         }
         desc.LayerMask = ~surface.IgnoredLayers;
+        desc.IgnoredTraits = surface.IgnoredTraits;
         desc.CellSize = (std::max)(surface.CellSize, 0.0f);
         if (surface.Bounds == NavSurfaceBounds::Box)
         {
@@ -489,6 +490,8 @@ namespace xg
         own.Add(uint64_t(surface.AgentType));
         own.Add(uint64_t(surface.Bounds));
         own.Add(uint64_t(surface.IgnoredLayers));
+        if (surface.IgnoredTraits != NodeTraits::None)
+            own.Add(uint64_t(surface.IgnoredTraits));
         own.Add(surface.CellSize * 10.0f);
         if (surface.Bounds == NavSurfaceBounds::Box)
         {
@@ -508,7 +511,7 @@ namespace xg
         }
         inputs->AgentType = size.Value();
 
-        VisitColliders(~surface.IgnoredLayers == 0 ? 0 : ~surface.IgnoredLayers, [&](ActorID owner, const ColliderShapeData* primitive, const ColliderMeshData* mesh)
+        VisitColliders(~surface.IgnoredLayers == 0 ? 0 : ~surface.IgnoredLayers, surface.IgnoredTraits, [&](ActorID owner, const ColliderShapeData* primitive, const ColliderMeshData* mesh)
         {
             Hash collider;
             collider.Add(WorldOf(owner));

@@ -31,6 +31,13 @@ XG_MODULE_EXPORT void XG_ActorUnregisterDestroyListener(xg::ScriptEngine* engine
 XG_MODULE_EXPORT bool XG_ActorSetActive(xg::ScriptEngine* engine, xg::ActorID id, bool active, uint32_t moduleId);
 XG_MODULE_EXPORT bool XG_ActorIsActiveSelf(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
 XG_MODULE_EXPORT bool XG_ActorIsActiveInHierarchy(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
+// An actor's own traits (xg::NodeTraits): the bits of mask get the values in traits. The bits the engine keeps
+// (Active's two and HasTransform) don't change. Returns false for unknown actors.
+XG_MODULE_EXPORT bool XG_ActorSetTraits(xg::ScriptEngine* engine, xg::ActorID id, uint32_t mask, uint32_t traits, uint32_t moduleId);
+XG_MODULE_EXPORT uint32_t XG_ActorGetTraits(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
+// The one layer the actor is on, 0 to 31. Returns false for unknown actors and layers.
+XG_MODULE_EXPORT bool XG_ActorSetLayer(xg::ScriptEngine* engine, xg::ActorID id, uint32_t layer, uint32_t moduleId);
+XG_MODULE_EXPORT uint32_t XG_ActorGetLayer(xg::ScriptEngine* engine, xg::ActorID id, uint32_t moduleId);
 typedef void (*XG_ActorActiveFn)(void* user, xg::ActorID id, bool active);
 XG_MODULE_EXPORT void XG_ActorRegisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user);
 XG_MODULE_EXPORT void XG_ActorUnregisterActiveListener(xg::ScriptEngine* engine, uint32_t moduleId, XG_ActorActiveFn fn, void* user);

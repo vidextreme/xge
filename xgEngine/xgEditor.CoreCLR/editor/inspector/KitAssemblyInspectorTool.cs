@@ -43,8 +43,6 @@ namespace xgEditor.CoreCLR
                     icon.Draw.Icon(Icon.Puzzle, new Vector2(9.0f, 9.0f), 18.0f, tint);
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label(driver is not null ? Path.GetFileName(driver.Path) : "Kit Assembly");
-                Gui.FlexibleSpace();
-                context.DrawLock();
             }
             if (driver is null || driver.Error is string error)
             {

@@ -44,8 +44,6 @@ namespace xgEditor.CoreCLR
             {
                 using (Gui.Font(FontStyle.Bold))
                     Gui.Label(driver?.Path is string texturePath ? AssetNames.DisplayName(texturePath) : "Texture");
-                Gui.FlexibleSpace();
-                context.DrawLock();
             }
             Gui.Space(2.0f);
             if (driver?.Draft is not { } draft)

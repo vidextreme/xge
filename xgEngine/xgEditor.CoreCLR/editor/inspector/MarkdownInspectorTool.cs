@@ -51,7 +51,6 @@ namespace xgEditor.CoreCLR
                 if (driver is not null && Gui.IconButton("##open", Icon.FolderOpen, 0.0f, Style.Color(StyleColor.Icon)))
                     ShellOpen(driver.FullPath);
                 Gui.Tooltip("Open in the default editor");
-                context.DrawLock();
             }
             Gui.Space(4.0f);
             if (driver?.Text is not { } text)

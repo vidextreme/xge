@@ -86,7 +86,7 @@ namespace xgEditor.CoreCLR
                 ArchetypeBodyGroup body = cached.Physics.Bodies[b];
                 string names = string.Join(", ", body.Nodes.Select(n => cached.Physics.Nodes[n].Name));
                 Gui.PropertyLabel($"Body {b + 1}", $"{body.Motion}: {names}");
-                Gui.Tooltip($"{PhysicsProjectSettings.Active.LayerName(body.Layer)} layer: {names}. Edit the archetype to change it.");
+                Gui.Tooltip($"{LayerProjectSettings.Active.Name(body.Layer)} layer: {names}. Edit the archetype to change it.");
             }
         }
     }

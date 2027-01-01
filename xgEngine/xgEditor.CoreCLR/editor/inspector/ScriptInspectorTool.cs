@@ -59,7 +59,6 @@ namespace xgEditor.CoreCLR
                 if (driver is not null && Gui.IconButton("##open", Icon.Code, 0.0f, Style.Color(StyleColor.Icon)))
                     ScriptEditor.Open(driver.FullPath);
                 Gui.Tooltip("Open in the script editor");
-                context.DrawLock();
             }
             if (driver?.Text is not { } text)
             {

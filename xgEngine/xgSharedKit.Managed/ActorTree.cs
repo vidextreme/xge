@@ -3,6 +3,7 @@
 
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 
 namespace xg
 {
@@ -121,6 +122,94 @@ namespace xg
             return engine == 0 || XG_ActorIsActiveInHierarchy(engine, id, ScriptRuntime.ModuleID) != 0;
         }
 
+        public const uint LayerCount = 32;
+
+        // The traits a caller can set: all but those the engine keeps.
+        public const NodeTraits Settable = ~(NodeTraits.Inactive | NodeTraits.InactiveInHierarchy | NodeTraits.HasTransform);
+
+        // An actor's own traits; children don't inherit them. Active is two of the bits, changed with SetActive.
+        public static NodeTraits GetTraits(ActorID id)
+        {
+            nint engine = ScriptRuntime.EnginePtr;
+            return engine == 0 ? NodeTraits.None : (NodeTraits)XG_ActorGetTraits(engine, id, ScriptRuntime.ModuleID);
+        }
+
+        // Writes an actor's traits and layer to its saved JSON: "traits" (the bits) and "layer", each only when set.
+        public static void WriteTraits(JsonObject json, NodeTraits traits, uint layer)
+        {
+            if ((traits & Settable) != 0)
+                json["traits"] = (uint)(traits & Settable);
+            if (layer != 0)
+                json["layer"] = layer;
+        }
+
+        // Without a "layer", the actor is on the one its collider was saved with: files from before layers moved to the actor.
+        public static (NodeTraits Traits, uint Layer) ReadTraits(JsonObject json) =>
+            (Number(json["traits"]) is uint bits ? (NodeTraits)bits & Settable : NodeTraits.None,
+                json["layer"] is { } saved ? Number(saved) is uint layer && layer < LayerCount ? layer : 0 : ColliderLayer(json["components"]));
+
+        private static uint? Number(JsonNode? node) => node is not JsonValue value ? null
+            : value.TryGetValue(out uint number) ? number : value.TryGetValue(out int signed) && signed >= 0 ? (uint)signed : null;
+
+        private static uint ColliderLayer(JsonNode? components)
+        {
+            uint found = 0;
+            foreach (JsonNode? component in components as JsonArray ?? [])
+                if (component is JsonObject entry && entry["type"] is JsonValue type && type.TryGetValue(out string? key)
+                    && IsCollider(key, out bool shape) && entry["data"] is JsonArray { Count: > 0 } data)
+                {
+                    uint layer = SavedLayer((data[0] as JsonObject)?["Layer"]) ?? 0;
+                    if (shape)
+                        return layer;
+                    found = layer;
+                }
+            return found;
+        }
+
+        // True for the saved type of a Collider Shape or a Collider Mesh.
+        public static bool IsCollider(string type, out bool shape)
+        {
+            string name = type.Split(',')[0];
+            shape = name == "xg.ColliderShape";
+            return shape || name == "xg.ColliderMesh";
+        }
+
+        // A saved layer, {"type", "value"} (a collider's field) or a bare number; null when it is neither or no layer.
+        public static uint? SavedLayer(JsonNode? field) =>
+            Number(field is JsonObject wrapped ? wrapped["value"] : field) is uint layer && layer < LayerCount ? layer : null;
+
+        // Gives an actor exactly these traits and this layer.
+        public static void RestoreTraits(ActorID id, NodeTraits traits, uint layer)
+        {
+            if ((GetTraits(id) & Settable) != (traits & Settable))
+                SetTraits(id, Settable, traits);
+            if (GetLayer(id) != layer)
+                SetLayer(id, layer);
+        }
+
+        // Gives the bits of mask the values in traits. False for unknown actors.
+        public static bool SetTraits(ActorID id, NodeTraits mask, NodeTraits traits)
+        {
+            ScriptThread.CheckChange("ActorTree.SetTraits");
+            nint engine = ScriptRuntime.EnginePtr;
+            return engine != 0 && XG_ActorSetTraits(engine, id, (uint)mask, (uint)traits, ScriptRuntime.ModuleID) != 0;
+        }
+
+        // The one layer an actor is on, 0 to 31.
+        public static uint GetLayer(ActorID id)
+        {
+            nint engine = ScriptRuntime.EnginePtr;
+            return engine == 0 ? 0 : XG_ActorGetLayer(engine, id, ScriptRuntime.ModuleID);
+        }
+
+        // False for unknown actors and layers.
+        public static bool SetLayer(ActorID id, uint layer)
+        {
+            ScriptThread.CheckChange("ActorTree.SetLayer");
+            nint engine = ScriptRuntime.EnginePtr;
+            return engine != 0 && XG_ActorSetLayer(engine, id, layer, ScriptRuntime.ModuleID) != 0;
+        }
+
         public static string GetName(ActorID id)
         {
             nint engine = ScriptRuntime.EnginePtr;
@@ -220,6 +309,18 @@ namespace xg
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetParentEx")]
         private static partial byte XG_ActorSetParentEx(nint engine, ulong child, ulong parent, byte keepWorld, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetTraits")]
+        private static partial byte XG_ActorSetTraits(nint engine, ulong id, uint mask, uint traits, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetTraits")]
+        private static partial uint XG_ActorGetTraits(nint engine, ulong id, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetLayer")]
+        private static partial byte XG_ActorSetLayer(nint engine, ulong id, uint layer, uint moduleId);
+
+        [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorGetLayer")]
+        private static partial uint XG_ActorGetLayer(nint engine, ulong id, uint moduleId);
 
         [LibraryImport("xgGameKernel", EntryPoint = "XG_ActorSetActive")]
         private static partial byte XG_ActorSetActive(nint engine, ulong id, byte active, uint moduleId);

@@ -145,9 +145,9 @@ namespace xg
 
     // A primitive collision shape, placed at Center and turned by Rotation (Euler degrees, local to the actor) and
     // scaled by the actor's world scale. How the surface behaves (friction, bounce, density) comes from Material, a
-    // physics material asset; without one, the project's default material, then built-in values. Layer picks the
-    // collision layer (0..31). An actor's ColliderShape and ColliderMesh make one body: static without a RigidBody;
-    // its layer and trigger flag come from the ColliderShape when it has both. Lives in the "xg.ColliderShape" pool.
+    // physics material asset; without one, the project's default material, then built-in values. An actor's
+    // ColliderShape and ColliderMesh make one body on the actor's layer (SceneGraph::GetLayer): static without a
+    // RigidBody; its trigger flag comes from the ColliderShape when it has both. Lives in the "xg.ColliderShape" pool.
     XG_SERIALIZABLE(managed, key = "xg.ColliderShape")
     struct ColliderShapeData
     {
@@ -166,8 +166,8 @@ namespace xg
         uint32_t Padding;
         XG_FIELD(type = AssetReference, asset = physicsmaterial, tooltip = "Friction, bounce and density. None = the project's default material.")
         ResourceGUID Material;
-        XG_FIELD(min = 0, max = 31, attr = PhysicsLayer)
-        uint32_t Layer;
+        XG_FIELD(hide)
+        uint32_t Unused;
         ColliderFlags Flags;
         XG_FIELD(hide)
         uint32_t Reserved[2];
@@ -178,7 +178,7 @@ namespace xg
 
     // A collision shape cooked from a model (turn on Collision in its import settings): its convex hull or its
     // triangles, placed at Center and turned by Rotation (Euler degrees) and scaled by the actor's world scale.
-    // MeshItem picks one mesh's collision item (zero = the whole model). Material and Layer work as on ColliderShape.
+    // MeshItem picks one mesh's collision item (zero = the whole model). Material works as on ColliderShape.
     // Lives in the "xg.ColliderMesh" pool.
     XG_SERIALIZABLE(managed, key = "xg.ColliderMesh")
     struct ColliderMeshData
@@ -196,8 +196,8 @@ namespace xg
         float Rotation[4];
         XG_FIELD(type = AssetReference, asset = physicsmaterial, tooltip = "Friction, bounce and density. None = the project's default material.")
         ResourceGUID Material;
-        XG_FIELD(min = 0, max = 31, attr = PhysicsLayer)
-        uint32_t Layer;
+        XG_FIELD(hide)
+        uint32_t Unused;
         ColliderFlags Flags;
         XG_FIELD(hide)
         uint32_t Reserved[2];
@@ -231,7 +231,7 @@ namespace xg
 
     // A region that changes how dynamic bodies move inside it: gravity, drag and wind (an acceleration). Zones blend
     // like render volumes: lowest Priority first, each by Weight times its influence (1 inside, fading to 0 over
-    // BlendDistance outside). LayerMask picks the collider layers it affects (0 = every layer). Lives in the
+    // BlendDistance outside). LayerMask picks the actor layers it affects (0 = every layer). Lives in the
     // "xg.PhysicsZone" pool.
     XG_SERIALIZABLE(managed, key = "xg.PhysicsZone")
     struct PhysicsZoneData

@@ -36,6 +36,8 @@ namespace xg.imui
         public bool IsOpen => _handle != 0 && Native.IsPanelOpen(_handle) != 0;
 
         protected abstract void OnGUI();
+        // Right after the panel was registered, before it is first drawn: for SetTabButton and SetTint.
+        protected virtual void OnRegistered() { }
         protected virtual void OnEnable() { }
         protected virtual void OnDisable() { }
         // Called once when the panel is unregistered (explicitly or by ImUI.ShutdownAll). Release owned resources here.
@@ -92,6 +94,7 @@ namespace xg.imui
                 Debug.LogError($"Panel '{Title}' could not be registered.");
                 return false;
             }
+            OnRegistered();
             return true;
         }
 
@@ -149,6 +152,24 @@ namespace xg.imui
 
         // Palettes: alpha of the window frame (0..1), applied on the next draw; the content stays opaque.
         public void SetFrameAlpha(float alpha) { if (_handle != 0) Native.SetPanelFrameAlpha(_handle, alpha); }
+
+        // A small button on the panel's tab, after its name: faint until the mouse is over it, clear while on. Icon.None
+        // removes it. Take its clicks with TakeTabButton in OnGUI.
+        public void SetTabButton(Icon icon, bool on, string tooltip)
+        {
+            if (_handle != 0)
+                Native.SetPanelTabButton(_handle, icon, on ? (byte)1 : (byte)0, tooltip);
+        }
+
+        // True once after a click on the tab's button, which also shows the panel.
+        public bool TakeTabButton() => _handle != 0 && Native.TakePanelTabButton(_handle) != 0;
+
+        // Marks the panel: its tab in this colour, a line around its content and a faint wash over it. Null = none.
+        public void SetTint(Color32? color)
+        {
+            if (_handle != 0)
+                Native.SetPanelTint(_handle, color ?? default);
+        }
 
         // Palettes: attaches the window to target (null = the panel under the window's centre, picked on the next draw):
         // it keeps offset from target's corner, stays inside it and hides while target isn't shown.

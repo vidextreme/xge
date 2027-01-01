@@ -84,10 +84,11 @@ namespace
         bool Hidden = false;
         bool Active = true;
         bool EditorHidden = false;
+        uint32_t Layer = 0;
         int32_t Parent = -1;
     };
 
-    using DrawKey = std::array<float, 5>;
+    using DrawKey = std::array<float, 6>;
 
     struct DrawScene
     {
@@ -153,7 +154,7 @@ namespace
         for (const SceneDraw& draw : recorder.Draws)
             if (draw.Mesh != 0)
                 keys.push_back({ static_cast<float>(draw.Mesh), draw.World[12], draw.World[13], draw.World[14],
-                    (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0 ? 1.0f : 0.0f });
+                    (static_cast<uint32_t>(draw.Flags) & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0 ? 1.0f : 0.0f, static_cast<float>(draw.Layer) });
         std::sort(keys.begin(), keys.end());
         return keys;
     }
@@ -171,7 +172,7 @@ namespace
                     position[axis] += actors[static_cast<size_t>(parent)].Position[axis];
             for (uint32_t p = 0; p < actor.Model % 3; ++p)
                 keys.push_back({ static_cast<float>(actor.Model * 10 + p), position[0] + static_cast<float>(p), position[1], position[2],
-                    actor.EditorHidden ? 1.0f : 0.0f });
+                    actor.EditorHidden ? 1.0f : 0.0f, static_cast<float>(actor.Layer) });
         }
         std::sort(keys.begin(), keys.end());
         return keys;
@@ -215,6 +216,22 @@ namespace
         scene.Frame(&recorder);
         XG_VERIFY("hiding in the editor sends one draw, once", recorder.Sent == 1 && Recorded(recorder) == Expected(actors));
 
+        recorder.Sent = 0;
+        scene.Rig.Graph().SetLayer(actors[5].Id, 9);
+        actors[5].Layer = 9;
+        scene.Frame(&recorder);
+        scene.Rig.Graph().SetLayer(actors[5].Id, 9);
+        scene.Rig.Graph().SetTraits(actors[6].Id, NodeTraits::IgnoreNavigation, NodeTraits::IgnoreNavigation);
+        scene.Frame(&recorder);
+        XG_VERIFY("a new layer sends one draw, once", recorder.Sent == 1 && Recorded(recorder) == Expected(actors));
+        for (uint32_t i = 0; i < 20000; ++i)
+            scene.Rig.Graph().SetLayer(actors[7].Id, i % 2);
+        scene.Rig.Graph().SetLayer(actors[8].Id, 4);
+        actors[7].Layer = 1;
+        actors[8].Layer = 4;
+        scene.Frame(&recorder);
+        XG_VERIFY("more changes than it keeps are all found", Recorded(recorder) == Expected(actors));
+
         const ResourceGUID guid = ModelGuid(1);
         scene.Rig.Get<ResourceSystem>()->Invalidate(&guid);
         scene.Frame(&recorder);
@@ -255,7 +272,7 @@ namespace
             for (uint32_t change = random() % 5; change > 0; --change)
             {
                 TestActor& actor = actors[random() % actors.size()];
-                switch (random() % 6)
+                switch (random() % 7)
                 {
                 case 0:
                     scene.Move(actor, coordinate(), coordinate(), coordinate());
@@ -267,6 +284,10 @@ namespace
                 case 2:
                     actor.Model = 1 + random() % 6;
                     scene.Component(actor).Model = ModelGuid(actor.Model);
+                    break;
+                case 6:
+                    actor.Layer = random() % 32;
+                    scene.Rig.Graph().SetLayer(actor.Id, actor.Layer);
                     break;
                 case 3:
                     actor.Active = !actor.Active;

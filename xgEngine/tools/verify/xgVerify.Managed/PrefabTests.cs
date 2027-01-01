@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE for details.
 
 using System.Text.Json.Nodes;
+using xg;
 using xg.editor;
 
 internal static partial class Program
@@ -125,6 +126,59 @@ internal static partial class Program
         string activeJSON = activeScene.ContentJSON();
         SceneAsset activeParsed = SceneAsset.Parse(activeJSON);
         Check(activeJSON.Split("\"active\"").Length == 2 && !activeParsed.Actors[0].Active && activeParsed.Actors[1].Active, "scenes save active only when false and read it back");
+
+        const NodeTraits first = (NodeTraits)(1u << 8);
+        const NodeTraits last = (NodeTraits)(1u << 31);
+        List<SceneActorAsset> marked = PrefabDiff.LiveTree(baseline);
+        SceneActorAsset markedAntenna = marked.First(a => a.Id == antenna.Id);
+        markedAntenna.Traits = first | NodeTraits.IgnoreNavigation;
+        markedAntenna.Layer = 5;
+        marked.First(a => a.Id == turretRoot.Id).Traits = last;
+        marked.First(a => a.Id == turretRoot.Id).Layer = 2;
+        List<PrefabOverride> markedDiff = PrefabDiff.Compute(baseline, marked);
+        Check(markedDiff.Count(o => o.Op == PrefabOps.Trait) == 3 && markedDiff.Count(o => o.Op == PrefabOps.Layer) == 2 && markedDiff.Count == 5, "each trait is one override and the layer one, the root's too");
+        List<PrefabOverride> markedRound = PrefabOverride.ParseList(JsonNode.Parse(PrefabOverride.ListJSON(markedDiff).ToJsonString()));
+        PrefabResolved markedResolved = PrefabResolver.Resolve(turretGuid, library, markedRound);
+        Check(TreeText(PrefabDiff.LiveTree(markedResolved)) == TreeText(marked) && markedResolved.Find(turretRoot.Id)!.Actor is { Traits: last, Layer: 2 }, "trait and layer overrides round trip and apply");
+        PrefabOverride flipped = PrefabOverride.SetTrait(antenna.Id, 8, false);
+        PrefabApply.Merge(markedRound, flipped);
+        Check(markedRound.Count == 5 && PrefabResolver.Resolve(turretGuid, library, markedRound).Find(antenna.Id)!.Actor is { Traits: NodeTraits.IgnoreNavigation, Layer: 5 }, "a later override of one trait replaces only that one");
+        PrefabAsset markedTurret = PrefabAsset.Parse(turret.ToJSON());
+        Check(markedDiff.All(o => PrefabApply.Apply(markedTurret, o) is null) && markedTurret.Find(antenna.Id) is { Traits: first | NodeTraits.IgnoreNavigation, Layer: 5 } && markedTurret.Find(turretRoot.Id) is { Traits: last, Layer: 2 }, "they apply to the prefab");
+        List<PrefabOverride> bad = new() { PrefabOverride.SetTrait(antenna.Id, 0, true), PrefabOverride.SetTrait(antenna.Id, 1, true), PrefabOverride.SetTrait(antenna.Id, 3, true), new() { Op = PrefabOps.Trait, Target = antenna.Id, Field = "x", Value = JsonValue.Create(true) }, PrefabOverride.SetLayer(antenna.Id, 32) };
+        PrefabResolved badResolved = PrefabResolver.Resolve(turretGuid, library, bad);
+        Check(badResolved.Orphaned.Count == 5 && badResolved.Find(antenna.Id)!.Actor is { Traits: NodeTraits.None, Layer: 0 }, "overrides of the engine's own bits and unknown layers don't apply");
+
+        SceneAsset traitScene = new();
+        traitScene.Actors.Add(new SceneActorAsset { Id = SceneAsset.NewActorId(), Name = "Marked", Traits = first | last, Layer = 31 });
+        traitScene.Actors.Add(new SceneActorAsset { Id = SceneAsset.NewActorId(), Name = "Plain" });
+        string traitJSON = traitScene.ContentJSON();
+        SceneAsset traitParsed = SceneAsset.Parse(traitJSON);
+        Check(traitJSON.Split("\"traits\"").Length == 2 && traitJSON.Split("\"layer\"").Length == 2 && traitParsed.Actors[0] is { Traits: first | last, Layer: 31, Extra.Count: 0 }
+            && traitParsed.Actors[1] is { Traits: NodeTraits.None, Layer: 0 } && traitParsed.ContentJSON() == traitJSON, "scenes save traits and the layer only when set and read them back");
+        JsonArray runtime = Prefab.FromJSON(new JsonArray(SceneData.FromActors(traitScene.Actors).Actors.Select(a => (JsonNode)a.DeepClone()).ToArray())).ToJSON();
+        Check(runtime[0]!["traits"]!.GetValue<uint>() == (uint)(first | last) && runtime[0]!["layer"]!.GetValue<uint>() == 31 && runtime[1]!["traits"] is null && runtime[1]!["layer"] is null, "built scenes and prefabs carry them");
+
+        static JsonObject OldCollider(string type, uint layer) => new() { ["id"] = SceneAsset.NewComponentId(), ["type"] = $"xg.{type}, xgSharedKit.Managed", ["fields"] = new JsonObject(),
+            ["data"] = new JsonArray(new JsonObject { ["Radius"] = PrefabValue("System.Single", 1), ["Layer"] = PrefabValue("System.UInt32", layer) }) };
+        static JsonObject OldActor(params JsonObject[] components) => new() { ["id"] = SceneAsset.NewActorId(), ["name"] = "Old", ["components"] = new JsonArray(components) };
+        SceneActorAsset oldBoth = SceneAsset.ParseActor(OldActor(OldCollider("ColliderMesh", 4), OldCollider("ColliderShape", 3)));
+        Check(oldBoth.Layer == 3 && oldBoth.Components.All(c => !c.Data[0].ContainsKey("Layer") && c.Data[0].ContainsKey("Radius")), "a collider's layer in an older file becomes the actor's, the shape's first");
+        Check(SceneAsset.ParseActor(OldActor(OldCollider("ColliderMesh", 4))).Layer == 4 && SceneAsset.ParseActor(OldActor(OldCollider("ColliderMesh", 4), OldCollider("ColliderShape", 0))).Layer == 0, "the mesh's counts only without a shape");
+        JsonObject oldNewer = OldActor(OldCollider("ColliderShape", 3));
+        oldNewer["layer"] = 7;
+        Check(SceneAsset.ParseActor(oldNewer).Layer == 7 && SceneAsset.ActorJSON(oldBoth)["layer"]!.GetValue<uint>() == 3, "the actor's own layer wins");
+        oldBoth.Layer = 0;
+        Check(SceneAsset.ParseActor(SceneAsset.ActorJSON(oldBoth)).Layer == 0, "back on Default it stays there");
+        Check(Prefab.FromJSON(new JsonArray(OldActor(OldCollider("ColliderShape", 3)))).ToJSON()[0]!["layer"]!.GetValue<uint>() == 3, "older built files give it too");
+        PrefabAsset oldPrefab = PrefabWithRoot("Crate", out string oldGuid, out SceneActorAsset oldRoot);
+        oldRoot.Components.Add(SceneAsset.ParseComponent(OldCollider("ColliderShape", 2)));
+        oldPrefab = PrefabAsset.Parse(oldPrefab.ToJSON());
+        library.Add(oldGuid, "Crate", oldPrefab);
+        PrefabOverride oldSet = PrefabOverride.SetField(oldRoot.Id, oldRoot.Components[0].Id, "data[0].Layer", PrefabValue("System.UInt32", 6));
+        PrefabResolved oldPlaced = PrefabResolver.Resolve(oldGuid, library, new List<PrefabOverride> { oldSet });
+        List<PrefabOverride> oldDiff = PrefabDiff.Compute(PrefabResolver.Resolve(oldGuid, library), PrefabDiff.LiveTree(oldPlaced));
+        Check(oldPrefab.Actors[0].Layer == 2 && oldPlaced.Orphaned.Count == 0 && oldPlaced.Find(oldRoot.Id)!.Actor.Layer == 6 && oldDiff.Count == 1 && oldDiff[0].Op == PrefabOps.Layer, "an older override of a collider's layer becomes a layer override");
 
         List<SceneActorAsset> edited = PrefabDiff.LiveTree(baseline);
         SceneActorAsset liveHead = edited.First(a => a.Id == head.Id);

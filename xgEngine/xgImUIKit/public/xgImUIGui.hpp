@@ -561,6 +561,10 @@ namespace xg::imui
         void SetSizeLimits(const xg::Vec2& minSize, const xg::Vec2& maxSize) const { XG_ImUISetPanelSizeLimits(_handle, &minSize, &maxSize); }
         void SetSize(const xg::Vec2& size) const { XG_ImUISetPanelSize(_handle, &size); }
         void SetFrameAlpha(float alpha) const { XG_ImUISetPanelFrameAlpha(_handle, alpha); }
+        // A button on the panel's tab and its clicks, and a colour that marks the panel (see XG_ImUISetPanelTabButton).
+        void SetTabButton(imui::Icon icon, bool on, const char* tooltip) const { XG_ImUISetPanelTabButton(_handle, icon, on, tooltip); }
+        bool TakeTabButton() const { return XG_ImUITakePanelTabButton(_handle); }
+        void SetTint(Color32 color) const { XG_ImUISetPanelTint(_handle, color); }
         void SetAttach(const imui::PanelAttach* attach) const { XG_ImUISetPanelAttach(_handle, attach); }
         bool GetAttach(imui::PanelAttach* attach) const { return XG_ImUIGetPanelAttach(_handle, attach); }
         bool IsOpen() const { return XG_ImUIIsPanelOpen(_handle); }

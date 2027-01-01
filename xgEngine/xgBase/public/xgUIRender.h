@@ -121,8 +121,11 @@ namespace xg
         float Height;
         // Pixels (x to the right, y down) to the world, row vectors.
         float ToWorld[16];
+        // The layer of its actor, 0 to 31: cameras can leave layers out.
+        uint32_t Layer;
+        uint32_t Reserved[3];
     };
-    static_assert(sizeof(UISurfacePlace) == 80);
+    static_assert(sizeof(UISurfacePlace) == 96);
 
     // The surface turned around its middle so its front looks at an eye, its size kept.
     inline void FaceEye(const UISurfacePlace& place, const float* eye, float* toWorld)

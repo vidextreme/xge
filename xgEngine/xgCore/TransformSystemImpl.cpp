@@ -100,6 +100,7 @@ namespace xg
         if (HierarchyNode* node = self->NodeOf(actor))
         {
             node->TransformIndex = slot;
+            node->Traits = WithTraits(node->Traits, NodeTraits::HasTransform, true);
             self->MarkDescendantsDirty(HierarchyOf(node));
         }
     }
@@ -110,6 +111,7 @@ namespace xg
         if (HierarchyNode* node = self->NodeOf(actor))
         {
             node->TransformIndex = NoTransformIndex;
+            node->Traits = WithTraits(node->Traits, NodeTraits::HasTransform, false);
             self->MarkDescendantsDirty(HierarchyOf(node));
         }
         self->WorldChanged(actor);

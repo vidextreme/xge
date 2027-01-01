@@ -59,6 +59,8 @@ namespace xg
             _frameSteps.Add({ "Archetypes", 0, FrameData_Transforms | FrameData_Archetypes | FrameData_DrawList | FrameData_Resources, [this]
             {
                 UseDrawList();
+                if (_meshes)
+                    _meshes->TakeLayerChanges(_engine->GetSubsystem<SceneGraph>(_moduleId));
                 _archetypes->Update(_renderer, _sceneDraws, _meshes);
                 if (_transforms)
                     _transforms->Update();
@@ -67,6 +69,7 @@ namespace xg
             _frameSteps.Add({ "Mesh Renderers", FrameData_Transforms, FrameData_MeshRenderers | FrameData_DrawList | FrameData_Resources, [this]
             {
                 UseDrawList();
+                _meshes->TakeLayerChanges(_engine->GetSubsystem<SceneGraph>(_moduleId));
                 _meshes->Update(_renderer, _sceneDraws, &_frameSteps);
             } });
         _frameSteps.Add({ "Submit Draws", 0, FrameData_DrawList | FrameData_RenderScene, [this]
@@ -293,6 +296,12 @@ namespace xg
         camera->FovAxis = main->FovAxis;
         camera->OrthographicSize = main->OrthographicSize;
         return true;
+    }
+
+    uint32_t SceneDriverImpl::GetLayer(uint64_t actor)
+    {
+        const SceneGraph* graph = _engine ? _engine->GetSubsystem<SceneGraph>(_moduleId) : nullptr;
+        return graph ? graph->GetLayer(actor) : 0;
     }
 
     bool SceneDriverImpl::IsBlocked(const float* origin, const float* direction, float distance, uint32_t layers, uint64_t actor)

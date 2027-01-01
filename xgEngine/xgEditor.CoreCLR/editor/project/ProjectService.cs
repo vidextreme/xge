@@ -79,6 +79,7 @@ namespace xgEditor.CoreCLR
             Assets = new AssetDatabase(Current.Root);
             AssetBrowser.Current = new ProjectAssetBrowser(Assets);
             AudioEventBrowser.Current = new ProjectAudioEventBrowser();
+            IconLibrary.Install();
             PickerHistory.Folder = System.IO.Path.Combine(Current.Root, "UserSettings");
             AddResourceSource(Current);
 

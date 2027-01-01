@@ -201,7 +201,8 @@ namespace xg.editor
         private Vector2 _popupPosition;
 
         // value: the bits set in every target, any: in at least one.
-        public void Draw(string id, string label, List<(string Name, ulong Bit)> flags, string? noneName, ulong value, ulong any, Action<ulong, bool> setBits, string? allName = null)
+        public void Draw(string id, string label, List<(string Name, ulong Bit)> flags, string? noneName, ulong value, ulong any, Action<ulong, bool> setBits, string? allName = null,
+            Func<ulong, NodeLabelLook>? look = null)
         {
             List<string> set = flags.Where(f => (any & f.Bit) != 0).Select(f => (value & f.Bit) != 0 ? f.Name : $"{f.Name} (some)").ToList();
             ulong known = flags.Aggregate(0UL, (all, f) => all | f.Bit);
@@ -236,9 +237,11 @@ namespace xg.editor
                         (string name, ulong bit) = flags[i];
                         bool on = (value & bit) != 0;
                         bool some = !on && (any & bit) != 0;
-                        if (ToggleButton.Draw(draw, "##flag" + i, Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight), Icon.None, null, name, null,
-                                on ? $"Clear {name}" : some ? $"Only some have {name}. Click to set it for all" : $"Set {name}", on, true,
-                                some ? ToggleDot.Mixed : ToggleDot.Check).Clicked())
+                        Rect rect = Rect.FromXYWH(0.0f, (i + 1) * (RowHeight + 2.0f), width, RowHeight);
+                        string what = on ? $"Clear {name}" : some ? $"Only some have {name}. Click to set it for all" : $"Set {name}";
+                        ToggleDot dot = some ? ToggleDot.Mixed : ToggleDot.Check;
+                        if (look is not null ? NodeLabelRow.Draw(draw, "##flag" + i, rect, look(bit), name, what, on, dot)
+                                : ToggleButton.Draw(draw, "##flag" + i, rect, Icon.None, null, name, null, what, on, true, dot).Clicked())
                             setBits(bit, !on);
                     }
                 }
@@ -265,13 +268,13 @@ namespace xg.editor
 
         public override void OnGUI(SerializedProperty property, string label)
         {
-            PhysicsProjectSettings settings = PhysicsProjectSettings.Active;
+            LayerProjectSettings settings = LayerProjectSettings.Active;
             for (int i = 0; i < _names.Length; i++)
-                _names[i] = $"{i}: {settings.LayerName(i)}";
+                _names[i] = $"{i}: {settings.Name(i)}";
             int index = Math.Clamp(property.IntValue, 0, _names.Length - 1);
             if (Gui.Combo(label, ref index, _names))
                 property.Value = System.Convert.ChangeType((uint)index, property.FieldType);
-            Gui.Tooltip("The collision layer; Project Settings > Physics names the layers and says which collide");
+            Gui.Tooltip("The collision layer; Project Settings > Layers names them and Physics says which collide");
         }
     }
 
@@ -283,13 +286,14 @@ namespace xg.editor
 
         public override void OnGUI(SerializedProperty property, string label)
         {
-            PhysicsProjectSettings settings = PhysicsProjectSettings.Active;
+            LayerProjectSettings settings = LayerProjectSettings.Active;
             uint value = property.Value is uint bits ? bits : 0;
             List<(string, ulong)> layers = new();
             for (int i = 0; i < PhysicsProjectSettings.LayerCount; i++)
-                if (i == 0 || settings.LayerName(i) != $"Layer {i}" || value != uint.MaxValue && (value & 1u << i) != 0)
-                    layers.Add(($"{i}: {settings.LayerName(i)}", 1ul << i));
-            _flags.Draw(property.Name, label, layers, "None", value, value, (bit, on) => property.Value = bit == ulong.MaxValue ? 0u : on ? value | (uint)bit : value & ~(uint)bit, "All");
+                if (settings.IsListed(i) || value != uint.MaxValue && (value & 1u << i) != 0)
+                    layers.Add(($"{i}: {settings.Name(i)}", 1ul << i));
+            _flags.Draw(property.Name, label, layers, "None", value, value, (bit, on) => property.Value = bit == ulong.MaxValue ? 0u : on ? value | (uint)bit : value & ~(uint)bit, "All",
+                bit => NodeLabelLook.OfLayer(System.Numerics.BitOperations.TrailingZeroCount(bit)));
         }
     }
 

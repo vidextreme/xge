@@ -35,7 +35,7 @@ namespace
         wall->Size[0] = 4.0f;
         wall->Size[1] = 4.0f;
         wall->Size[2] = 0.2f;
-        wall->Layer = layer;
+        rig.Graph().SetLayer(actor, layer);
         wall->Flags = flags;
         return actor;
     }
@@ -107,6 +107,80 @@ namespace
         char name[ResourceIDTextCapacity] = {};
         FormatResourceID(&id, name, ResourceIDTextCapacity);
         std::ofstream(folder / (std::string(name) + ".xdy"), std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));
+    }
+
+    void TestLayers(SceneRig& rig, PhysicsSystem* physics)
+    {
+        SceneGraph& graph = rig.Graph();
+        const float origin[3] = { 0.0f, 0.0f, 90.0f };
+        const float forward[3] = { 0.0f, 0.0f, 1.0f };
+        const ActorID wall = AddWall(rig, physics, 95.0f);
+        Settle(rig);
+        PhysicsHit hit = {};
+        XG_VERIFY("a wall is on Default", physics->RayCast(origin, forward, 20.0f, 1u, &hit) && hit.Actor == wall && !physics->RayCast(origin, forward, 20.0f, 1u << 4, &hit));
+        graph.SetLayer(wall, 4);
+        Settle(rig);
+        XG_VERIFY("the body follows the actor's layer", !physics->RayCast(origin, forward, 20.0f, 1u, &hit) && physics->RayCast(origin, forward, 20.0f, 1u << 4, &hit) && hit.Actor == wall);
+
+        const ActorID faller = AddWall(rig, physics, 97.0f);
+        auto* body = static_cast<RigidBodyData*>(rig.Get<ComponentDataRegistry>()->Add(physics->GetRigidBodyType(), faller));
+        *body = {};
+        body->MotionType = PhysicsMotionType::Dynamic;
+        body->Mass = 1.0f;
+        Settle(rig);
+        const float push[3] = { 3.0f, 0.0f, 0.0f };
+        const float spin[3] = { 0.0f, 2.0f, 0.0f };
+        physics->SetLinearVelocity(faller, push);
+        physics->SetAngularVelocity(faller, spin);
+        graph.SetLayer(faller, 5);
+        Settle(rig);
+        float velocity[3] = {};
+        float turning[3] = {};
+        physics->GetLinearVelocity(faller, velocity);
+        physics->GetAngularVelocity(faller, turning);
+        XG_VERIFY("a moving body changes layer and keeps moving", physics->RayCast(origin, forward, 20.0f, 1u << 5, &hit) && hit.Actor == faller && velocity[0] > 2.5f && turning[1] > 1.5f);
+
+        const bool collided = physics->GetLayerCollision(4, 6);
+        physics->SetLayerCollision(4, 6, false);
+        const ActorID floor = rig.CreateActor(50.0f, 0.0f, 50.0f)->Id;
+        const ActorID box = rig.CreateActor(50.0f, 1.5f, 50.0f)->Id;
+        for (const ActorID actor : { floor, box })
+        {
+            auto* shape = static_cast<ColliderShapeData*>(rig.Get<ComponentDataRegistry>()->Add(physics->GetColliderShapeType(), actor));
+            *shape = {};
+            shape->Shape = ColliderPrimitive::Box;
+            shape->Size[0] = shape->Size[1] = shape->Size[2] = 1.0f;
+        }
+        auto* falling = static_cast<RigidBodyData*>(rig.Get<ComponentDataRegistry>()->Add(physics->GetRigidBodyType(), box));
+        *falling = {};
+        falling->MotionType = PhysicsMotionType::Dynamic;
+        falling->Mass = 1.0f;
+        falling->GravityFactor = 1.0f;
+        const auto height = [&]()
+        {
+            TransformData world = {};
+            rig.Get<TransformSystem>()->GetWorld(box, &world);
+            return world.Position[1];
+        };
+        const auto play = [&]
+        {
+            const FrameEvent step = { FramePhase::FixedStep, 1.0f / 60.0f, 1u, 0u, nullptr };
+            for (int i = 0; i < 60; ++i)
+                rig.Get<SceneDriver>()->OnFrame(&step);
+        };
+        play();
+        XG_VERIFY("a box falls and rests on the floor", height() > 0.9f && height() < 1.05f);
+        graph.SetLayer(floor, 4);
+        graph.SetLayer(box, 6);
+        play();
+        XG_VERIFY("layers that don't collide let it through", height() < 0.0f);
+        physics->SetLayerCollision(4, 6, collided);
+        for (const ActorID actor : { wall, faller, floor, box })
+        {
+            rig.Get<ComponentDataRegistry>()->Remove(physics->GetColliderShapeType(), actor);
+            rig.Get<ComponentDataRegistry>()->Remove(physics->GetRigidBodyType(), actor);
+        }
+        Settle(rig);
     }
 
     void TestTransmission(SceneRig& rig, PhysicsSystem* physics)
@@ -304,6 +378,7 @@ namespace
         if (!XG_VERIFY("the Jolt backend loads", driver->SetPhysicsBackend("xgPhysicsJolt") && physics->IsAvailable()))
             return;
         TestWalls(rig, physics);
+        TestLayers(rig, physics);
         TestTransmission(rig, physics);
         TestSmoothing(rig, physics);
         TestTime(rig);

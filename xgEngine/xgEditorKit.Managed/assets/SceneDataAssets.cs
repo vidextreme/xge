@@ -51,6 +51,7 @@ namespace xg.editor
                 };
                 if (!actor.Active)
                     json["active"] = false;
+                ActorTree.WriteTraits(json, actor.Traits, actor.Layer);
                 if (actor.HasTransform)
                     json["transform"] = new JsonObject
                     {

@@ -642,6 +642,7 @@ public struct Loadout : IComponentData, ISerializedFieldFilter
 | `FieldOfView`, `FovAxis` | Degrees (1..179) along the vertical or horizontal axis |
 | `OrthographicSize` | Half the view's height in world units |
 | `Near`, `Far` | Clipping planes |
+| `IgnoredLayers` | The layers it doesn't draw, one bit each (0 = draws all). `camera.Layers` is the opposite: the layers it draws. Actors on the others still cast shadows |
 | `Clear`, `Background` | `Color` (clear to `Background`), `None` (keep the previous contents); `Skybox` is reserved until the engine has a sky |
 | `Viewport` | The part of the target it draws into, 0..1 (x, y from the top-left, width, height) |
 | `Target` | `GameView` (render textures come later) |

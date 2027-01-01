@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "xgBase.h"
 #include "xgComponentData.h"
+#include "xgNodeTraits.h"
 #include "xgResources.h"
 #include "xgSubsystem.h"
 
@@ -43,7 +44,7 @@ namespace xg
         XG_FIELD(tooltip = "The size this navmesh is made for.")
         uint32_t AgentType;
         NavSurfaceBounds Bounds;
-        // One bit per collision layer.
+        // One bit per layer.
         uint32_t IgnoredLayers;
         XG_FIELD(type = Vector3, notch = "x,y,z", tooltip = "The box's full extent on each axis, in metres.")
         float Size[4];
@@ -53,8 +54,10 @@ namespace xg
         uint32_t Padding;
         XG_FIELD(type = AssetReference, asset = navmesh, tooltip = "Made by Bake.")
         ResourceGUID Navmesh;
+        XG_FIELD(tooltip = "Actors with any of these traits are left out.")
+        NodeTraits IgnoredTraits;
         XG_FIELD(hide)
-        uint32_t Reserved[2];
+        uint32_t Reserved;
     };
     static_assert(sizeof(NavSurfaceData) == 64, "NavSurfaceData is mirrored in managed code");
 
@@ -210,7 +213,7 @@ namespace xg
     {
         uint32_t Size;
         NavigationPlane Plane;
-        // One bit per collision layer; 0 = every layer.
+        // One bit per layer; 0 = every layer.
         uint32_t LayerMask;
         // Cells along one side of a tile; 0 = 128.
         uint32_t TileCells;
@@ -227,6 +230,8 @@ namespace xg
         // A box in the world that limits the navmesh. Without a size on every axis, it covers every collider.
         float BoundsMin[3];
         float BoundsMax[3];
+        // Actors with any of these traits are left out; those with IgnoreNavigation always are.
+        NodeTraits IgnoredTraits;
     };
 
     inline NavmeshDesc DefaultNavmeshDesc()

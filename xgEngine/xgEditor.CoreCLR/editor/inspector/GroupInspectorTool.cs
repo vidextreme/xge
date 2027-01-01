@@ -42,7 +42,6 @@ namespace xgEditor.CoreCLR
                 Gui.FlexibleSpace();
                 if (locked)
                     Gui.Label("locked");
-                context.DrawLock();
             }
             Gui.Space(4.0f);
             using (var card = Gui.Card("##members", $"Members ({members.Count})", Icon.Group, null, Style.Color(StyleColor.Icon)))

@@ -262,7 +262,7 @@ namespace xgEditor.CoreCLR
 
         // The Inspector layout: title with the host's lock, Tools, Controls, Bindings, Live Value, the selected binding's
         // cards and Tags in one column, with the side tabs beside it.
-        public void OnCompactGUI(ControlProfileDriver? driver, Action? drawLock)
+        public void OnCompactGUI(ControlProfileDriver? driver)
         {
             if (!ReferenceEquals(driver, _shown))
             {
@@ -290,7 +290,7 @@ namespace xgEditor.CoreCLR
                     if (area.IsOpen)
                     {
                         FillBackground();
-                        DrawCompactTitle(driver, drawLock);
+                        DrawCompactTitle(driver);
                         if (driver is null)
                             Gui.Label("Select a control profile (.xck) to edit it.");
                         else if (driver.Error is not null)
@@ -387,7 +387,7 @@ namespace xgEditor.CoreCLR
             MaterialEditorView.DrawStatusChip(driver.Guid);
         }
 
-        private static void DrawCompactTitle(ControlProfileDriver? driver, Action? drawLock)
+        private static void DrawCompactTitle(ControlProfileDriver? driver)
         {
             using (Gui.Horizontal(EditorStyle.BarGap))
             {
@@ -407,8 +407,6 @@ namespace xgEditor.CoreCLR
                         Gui.Tooltip(string.Join("\n", problems));
                     }
                 }
-                Gui.FlexibleSpace();
-                drawLock?.Invoke();
             }
             if (driver is null)
                 return;

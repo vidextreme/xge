@@ -65,9 +65,20 @@ namespace xg.editor
                         Transform(result, actor.Id, "scale", actor.Scale, source.Actor.HasTransform ? source.Actor.Scale : null);
                     }
                 }
+                State(result, actor, source.Actor);
                 Components(result, actor, source);
             }
             return result;
+        }
+
+        // Traits one by one and the layer, the root's too.
+        private static void State(List<PrefabOverride> result, SceneActorAsset actor, SceneActorAsset source)
+        {
+            for (int bit = 0; bit < 32; bit++)
+                if (((actor.Traits ^ source.Traits) & ActorTree.Settable & (NodeTraits)(1u << bit)) != 0)
+                    result.Add(PrefabOverride.SetTrait(actor.Id, bit, (actor.Traits & (NodeTraits)(1u << bit)) != 0));
+            if (actor.Layer != source.Layer)
+                result.Add(PrefabOverride.SetLayer(actor.Id, actor.Layer));
         }
 
         private static void Transform(List<PrefabOverride> result, string target, string field, float[] value, float[]? before)

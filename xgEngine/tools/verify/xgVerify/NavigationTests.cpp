@@ -360,7 +360,8 @@ namespace
         body(PhysicsMotionType::Static);
         obstacle(8.0f);
         body(PhysicsMotionType::Static, RigidBodyFlags::Disabled);
-        obstacle(12.0f)->Layer = 3;
+        obstacle(12.0f);
+        world.Rig.Graph().SetLayer(world.LastActor, 3);
         XG_VERIFY("colliders bake", world.Bake() && world.Info().ColliderCount == 4);
         XG_VERIFY("a collider without a body and a static body are in the way", !world.Has({ -12.0f, 0.0f, 0.0f }) && !world.Has({ 4.0f, 0.0f, 0.0f }));
         XG_VERIFY("a trigger isn't", world.Has({ -8.0f, 0.0f, 0.0f }));
@@ -941,6 +942,58 @@ namespace
             && round.Has({ 4.7f, 3.0f, 0.0f }, 0.1f) && round.Has({ 3.0f, 4.7f, 0.0f }, 0.1f));
     }
 
+    void TestTraits()
+    {
+        constexpr NodeTraits Climbable = static_cast<NodeTraits>(1u << 9);
+        constexpr NodeTraits Flammable = static_cast<NodeTraits>(1u << 8);
+        World world;
+        world.AddGround(40.0f, 20.0f);
+        world.AddSurface();
+        const auto obstacle = [&](float x, NodeTraits traits)
+        {
+            world.AddBox({ x, 1.0f, 0.0f }, { 2.0f, 2.0f, 2.0f });
+            world.Rig.Graph().SetTraits(world.LastActor, traits, traits);
+            return world.LastActor;
+        };
+        obstacle(-10.0f, NodeTraits::None);
+        const ActorID skipped = obstacle(-5.0f, NodeTraits::IgnoreNavigation);
+        const ActorID climbable = obstacle(0.0f, Climbable);
+        obstacle(5.0f, Flammable);
+        const auto surface = [&] { return static_cast<NavSurfaceData*>(world.Data->Get(world.Data->FindType(NavSurfaceDataKey), world.Surface)); };
+        XG_VERIFY("an ignored actor is left out of the bake", world.BakeSurface() && world.Info().ColliderCount == 4 && world.Has({ -5.0f, 0.0f, 0.0f }) && !world.Has({ -10.0f, 0.0f, 0.0f })
+            && !world.Has({ 0.0f, 0.0f, 0.0f }) && !world.Has({ 5.0f, 0.0f, 0.0f }));
+
+        NavigationInputs baked = {};
+        NavigationInputs now = {};
+        const auto fits = [&]
+        {
+            world.Navigation->GetBakedInputs(world.Surface, &baked);
+            world.Navigation->GetSurfaceInputs(world.Surface, &now);
+            return std::memcmp(&baked, &now, sizeof(now)) == 0;
+        };
+        XG_VERIFY("the bake is up to date", fits());
+        world.Rig.MoveActor(skipped, -5.0f, 1.0f, 3.0f);
+        XG_VERIFY("moving an ignored actor keeps it so", fits());
+        world.Rig.Graph().SetTraits(skipped, NodeTraits::IgnoreNavigation, NodeTraits::None);
+        XG_VERIFY("including it again makes it out of date", !fits() && now.Colliders != baked.Colliders);
+        world.Rig.Graph().SetTraits(skipped, NodeTraits::IgnoreNavigation, NodeTraits::IgnoreNavigation);
+        XG_VERIFY("and ignoring it once more fits", fits());
+
+        surface()->IgnoredTraits = Climbable;
+        XG_VERIFY("new ignored traits make it out of date", !fits() && now.Surface != baked.Surface);
+        XG_VERIFY("a surface leaves out the traits it ignores", world.BakeSurface() && world.Info().ColliderCount == 3 && world.Has({ 0.0f, 0.0f, 0.0f }) && !world.Has({ 5.0f, 0.0f, 0.0f })
+            && world.Has({ -5.0f, 0.0f, 3.0f }) && fits());
+        world.Rig.MoveActor(climbable, 0.0f, 1.0f, 5.0f);
+        XG_VERIFY("moving one of those keeps it up to date", fits());
+
+        world.Frame(1.0f / 60.0f);
+        world.Rig.Graph().SetTraits(climbable, Climbable, NodeTraits::None);
+        const Point low = { -2.0f, 0.0f, 3.0f };
+        const Point high = { 2.0f, 2.0f, 7.0f };
+        world.Navigation->Rebuild(low.Data(), high.Data());
+        XG_VERIFY("a rebuild reads the traits too", world.Settle() && !world.Has({ 0.0f, 0.0f, 5.0f }, 0.3f) && world.Has({ -5.0f, 0.0f, 3.0f }));
+    }
+
     void RunNavigation()
     {
         TestWithoutBackend();
@@ -958,6 +1011,7 @@ namespace
         TestSaving();
         TestAgents();
         TestObstacles();
+        TestTraits();
     }
 
     verify::VerifyGroup _navigation("navigation", RunNavigation);

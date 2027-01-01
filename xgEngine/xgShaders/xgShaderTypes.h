@@ -69,7 +69,9 @@ namespace xg::shaders {
     static_assert(sizeof(DrawConstants) == 128, "DrawConstants must match draw.common.hlsli");
 
     // include/cull.common.hlsli XGCullConstants: the view's clip planes, the bindless indices of the GPU scene's buffers
-    // and of the two buffers written, and the instance flags the view skips.
+    // and of the two buffers written, and the layers the view skips (one bit each). Instances carries CullSkipHidden when the view
+    // also skips what is hidden in the editor.
+    inline constexpr uint32_t CullSkipHidden = 1u << 31;
     struct CullConstants
     {
         float Planes[6][4];
@@ -80,7 +82,7 @@ namespace xg::shaders {
         uint32_t Arguments;
         uint32_t SlotCount;
         uint32_t BinCount;
-        uint32_t SkipFlags;
+        uint32_t SkipLayers;
     };
     static_assert(sizeof(CullConstants) == 128, "CullConstants must match cull.common.hlsli");
 

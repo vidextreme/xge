@@ -26,6 +26,8 @@ namespace xg {
         float FovY;
         float NearZ;
         float FarZ;
+        // Scene draws and world UI on these layers (one bit each) aren't drawn.
+        uint32_t IgnoredLayers;
         Color ClearColor;
     };
     static_assert(sizeof(RenderViewCamera) == 80, "RenderViewCamera layout is mirrored in managed code");
@@ -326,7 +328,8 @@ namespace xg {
         uint64_t Material;
         float World[16];
         SceneDrawFlags Flags;
-        uint32_t Reserved;
+        // The layer of its actor, 0 to 31: cameras can leave layers out.
+        uint32_t Layer;
     };
 
     enum class RenderViewFlags : uint32_t
@@ -375,7 +378,9 @@ namespace xg {
         uint32_t FovAxis;
         float Eye[4];
         float Target[4];
-        float Up[4];
+        float Up[3];
+        // Scene draws and world UI on these layers (one bit each) aren't drawn.
+        uint32_t IgnoredLayers;
         float FieldOfView;
         float OrthographicSize;
         float NearZ;

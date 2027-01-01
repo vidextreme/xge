@@ -5,6 +5,21 @@
 
 namespace xg
 {
+    namespace
+    {
+        SceneNodeTraits* TraitsOf(SceneNodeHierarchy* links)
+        {
+            return links->Owner->Get<SceneNodeTraits>();
+        }
+
+        // Active in the hierarchy: the actor's own flag and its parent's state.
+        bool IsActiveUnderParent(SceneNodeHierarchy* links, const SceneNodeTraits* traits)
+        {
+            return !HasAny(traits->Traits, NodeTraits::Inactive)
+                && (!links->Parent || !HasAny(TraitsOf(links->Parent)->Traits, NodeTraits::InactiveInHierarchy));
+        }
+    }
+
     TreeSceneGraph::TreeSceneGraph(ActorRegistry& registry)
     {
         _registry = &registry;
@@ -20,15 +35,16 @@ namespace xg
 
     void TreeSceneGraph::RegisterNode(SceneNode* node)
     {
-        // Must have hierarchy mixin
-        if (!(node->TypeMask & SceneNode_Hierarchy))
+        // Must have the hierarchy and traits mixins
+        auto h = node->Get<SceneNodeHierarchy>();
+        auto traits = node->Get<SceneNodeTraits>();
+        if (!h || !traits)
             return;
 
-        auto h = node->Get<SceneNodeHierarchy>();
-
         h->Owner = node;
+        traits->Owner = node;
 
-        _nodes[node->Id] = h;
+        _nodes[node->Id] = { h, traits };
         ++_version;
 
         // Register membership
@@ -109,16 +125,16 @@ namespace xg
     SceneNode* TreeSceneGraph::GetNode(ActorID id) const
     {
         auto it = _nodes.find(id);
-        return (it != _nodes.end()) ? it->second->Owner : nullptr;
+        return (it != _nodes.end()) ? it->second.Links->Owner : nullptr;
     }
 
     int TreeSceneGraph::CopyRootIds(ActorID* out, int capacity) const
     {
         std::vector<ActorID> roots;
         roots.reserve(_nodes.size());
-        for (const auto& [id, node] : _nodes)
+        for (const auto& [id, entry] : _nodes)
         {
-            if (!node->Parent)
+            if (!entry.Links->Parent)
                 roots.push_back(id);
         }
         std::sort(roots.begin(), roots.end());
@@ -136,41 +152,100 @@ namespace xg
         auto it = _nodes.find(id);
         if (it == _nodes.end())
             return false;
-        SceneNodeHierarchy* node = it->second;
-        if (node->ActiveSelf == active)
+        SceneNodeTraits* own = it->second.Traits;
+        if (HasAny(own->Traits, NodeTraits::Inactive) == !active)
             return true;
-        node->ActiveSelf = active;
+        own->Traits = WithTraits(own->Traits, NodeTraits::Inactive, !active);
         ++_version;
-        RefreshActive(node);
+        RefreshActive(it->second.Links);
         return true;
     }
 
     bool TreeSceneGraph::IsActiveSelf(ActorID id) const
     {
         auto it = _nodes.find(id);
-        return it != _nodes.end() && it->second->ActiveSelf;
+        return it != _nodes.end() && !HasAny(it->second.Traits->Traits, NodeTraits::Inactive);
     }
 
     bool TreeSceneGraph::IsActiveInHierarchy(ActorID id) const
     {
         auto it = _nodes.find(id);
-        return it != _nodes.end() && it->second->ActiveInHierarchy;
+        return it != _nodes.end() && !HasAny(it->second.Traits->Traits, NodeTraits::InactiveInHierarchy);
+    }
+
+    bool TreeSceneGraph::SetTraits(ActorID id, NodeTraits mask, NodeTraits traits)
+    {
+        auto it = _nodes.find(id);
+        if (it == _nodes.end())
+            return false;
+        SceneNodeTraits* own = it->second.Traits;
+        const uint32_t bits = static_cast<uint32_t>(mask) & SettableTraits;
+        const NodeTraits changed = static_cast<NodeTraits>((static_cast<uint32_t>(own->Traits) & ~bits) | (static_cast<uint32_t>(traits) & bits));
+        if (own->Traits == changed)
+            return true;
+        own->Traits = changed;
+        ++_version;
+        ++_traitsVersion;
+        return true;
+    }
+
+    NodeTraits TreeSceneGraph::GetTraits(ActorID id) const
+    {
+        auto it = _nodes.find(id);
+        return it != _nodes.end() ? it->second.Traits->Traits : NodeTraits::None;
+    }
+
+    bool TreeSceneGraph::SetLayer(ActorID id, uint32_t layer)
+    {
+        auto it = _nodes.find(id);
+        if (it == _nodes.end() || layer >= ActorLayerCount)
+            return false;
+        SceneNodeTraits* own = it->second.Traits;
+        if (own->Layer == layer)
+            return true;
+        own->Layer = layer;
+        ++_version;
+        ++_traitsVersion;
+        if (_layerChanges.size() >= MaxLayerChanges)
+        {
+            _layerChangesBefore += _layerChanges.size();
+            _layerChanges.clear();
+        }
+        _layerChanges.push_back(id);
+        return true;
+    }
+
+    uint32_t TreeSceneGraph::GetLayerChanges(uint64_t since, ActorID* actors, uint32_t capacity, uint64_t* next) const
+    {
+        if (next)
+            *next = _layerChangesBefore + _layerChanges.size();
+        if (since < _layerChangesBefore || since > _layerChangesBefore + _layerChanges.size())
+            return UINT32_MAX;
+        const size_t first = static_cast<size_t>(since - _layerChangesBefore);
+        const size_t count = _layerChanges.size() - first;
+        if (actors)
+            std::copy_n(_layerChanges.begin() + static_cast<std::ptrdiff_t>(first), (std::min)(count, static_cast<size_t>(capacity)), actors);
+        return static_cast<uint32_t>(count);
+    }
+
+    uint32_t TreeSceneGraph::GetLayer(ActorID id) const
+    {
+        auto it = _nodes.find(id);
+        return it != _nodes.end() ? it->second.Traits->Layer : 0;
     }
 
     void TreeSceneGraph::RefreshActive(SceneNodeHierarchy* node)
     {
-        const bool parentActive = !node->Parent || node->Parent->ActiveInHierarchy;
-        if (node->ActiveInHierarchy == (parentActive && node->ActiveSelf))
-            return;
         std::vector<SceneNodeHierarchy*> stack{ node };
         while (!stack.empty())
         {
             SceneNodeHierarchy* h = stack.back();
             stack.pop_back();
-            const bool active = (!h->Parent || h->Parent->ActiveInHierarchy) && h->ActiveSelf;
-            if (h->ActiveInHierarchy == active)
+            SceneNodeTraits* own = TraitsOf(h);
+            const bool active = IsActiveUnderParent(h, own);
+            if (HasAny(own->Traits, NodeTraits::InactiveInHierarchy) == !active)
                 continue;
-            h->ActiveInHierarchy = active;
+            own->Traits = WithTraits(own->Traits, NodeTraits::InactiveInHierarchy, !active);
             _registry->NotifyActiveChanged(h->Owner->Id, active);
             for (SceneNodeHierarchy* child = h->LastChild; child; child = child->PrevSibling)
                 stack.push_back(child);

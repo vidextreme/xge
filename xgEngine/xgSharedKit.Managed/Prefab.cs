@@ -34,6 +34,8 @@ namespace xg
             public string Name = "Actor";
             public int Parent = -1;
             public bool Active = true;
+            public NodeTraits Traits;
+            public uint Layer;
             public bool HasTransform;
             public TransformData Local = TransformData.Identity;
             public Part[] Parts = Array.Empty<Part>();
@@ -175,7 +177,7 @@ namespace xg
         public static void ClearCache() => _loaded.Clear();
 
         // From the runtime actor list (what ToJSON writes and the scene and prefab builds store): actors parents first,
-        // each {name, parent (index or -1), active (only when false), transform {position, rotation, scale},
+        // each {name, parent (index or -1), active (only when false), traits and layer (only when set), transform {position, rotation, scale},
         // components [{type, fields, data}]},
         // references to the listed actors as "#<index>".
         public static Prefab FromJSON(JsonArray actors, string name = "Prefab") => FromJSON(actors, name, default);
@@ -188,6 +190,7 @@ namespace xg
                 JsonObject json = new() { ["name"] = node.Name, ["parent"] = node.Parent };
                 if (!node.Active)
                     json["active"] = false;
+                ActorTree.WriteTraits(json, node.Traits, node.Layer);
                 if (node.HasTransform)
                     json["transform"] = WriteTransform(node.Local);
                 JsonArray components = new();
@@ -286,7 +289,7 @@ namespace xg
             for (int i = 0; i < order.Count; i++)
             {
                 ActorID id = order[i];
-                Node node = new() { Name = ActorTree.GetName(id), Parent = parents[i], Active = ActorTree.IsActiveSelf(id) };
+                Node node = new() { Name = ActorTree.GetName(id), Parent = parents[i], Active = ActorTree.IsActiveSelf(id), Traits = ActorTree.GetTraits(id) & ActorTree.Settable, Layer = ActorTree.GetLayer(id) };
                 if (Transform.Exists(id))
                 {
                     node.HasTransform = true;
@@ -332,6 +335,7 @@ namespace xg
                     Parent = json["parent"] is JsonValue parentValue && parentValue.TryGetValue(out int parent) && parent >= 0 && parent < nodes.Count ? parent : -1,
                     Active = !(json["active"] is JsonValue activeValue && activeValue.TryGetValue(out bool active) && !active),
                 };
+                (node.Traits, node.Layer) = ActorTree.ReadTraits(json);
                 if (json["transform"] is JsonObject transform)
                 {
                     node.HasTransform = true;

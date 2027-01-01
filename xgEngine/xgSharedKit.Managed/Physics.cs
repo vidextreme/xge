@@ -253,10 +253,11 @@ namespace xg
             set => Data1.Flags = value ? Data1.Flags | ColliderFlags.Trigger : Data1.Flags & ~ColliderFlags.Trigger;
         }
 
+        // The actor's layer (Actor.Layer).
         public uint Layer
         {
-            get => Data1.Layer;
-            set => Data1.Layer = Math.Min(value, 31u);
+            get => Actor.Layer;
+            set => Actor.Layer = Math.Min(value, ActorTree.LayerCount - 1);
         }
     }
 
@@ -327,10 +328,11 @@ namespace xg
             set => Data1.Flags = value ? Data1.Flags | ColliderFlags.Trigger : Data1.Flags & ~ColliderFlags.Trigger;
         }
 
+        // The actor's layer (Actor.Layer).
         public uint Layer
         {
-            get => Data1.Layer;
-            set => Data1.Layer = Math.Min(value, 31u);
+            get => Actor.Layer;
+            set => Actor.Layer = Math.Min(value, ActorTree.LayerCount - 1);
         }
     }
 

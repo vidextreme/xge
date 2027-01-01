@@ -22,6 +22,7 @@ namespace xg
         SceneNode_Metadata = 1 << 2,
         SceneNode_Constraints = 1 << 3,
         SceneNode_Components = 1 << 4,
+        SceneNode_Traits = 1 << 5,
 
         SceneNode_InitialUserFlag = 1 << 7
     };

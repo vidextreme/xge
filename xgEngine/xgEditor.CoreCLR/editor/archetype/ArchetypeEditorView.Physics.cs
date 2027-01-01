@@ -157,7 +157,7 @@ namespace xgEditor.CoreCLR
             if (node.Body != ArchetypeBody.None)
             {
                 int layer = node.Layer;
-                List<string> layers = Enumerable.Range(0, PhysicsProjectSettings.LayerCount).Select(PhysicsProjectSettings.Active.LayerName).ToList();
+                List<string> layers = Enumerable.Range(0, PhysicsProjectSettings.LayerCount).Select(LayerProjectSettings.Active.Name).ToList();
                 if (Gui.Combo("Layer", ref layer, layers))
                 {
                     node.Layer = layer;
@@ -690,7 +690,7 @@ namespace xgEditor.CoreCLR
                 ArchetypeBodyGroup body = physics.Bodies[b];
                 List<string> texts = new()
                 {
-                    $"{body.Motion}, {PhysicsProjectSettings.Active.LayerName(body.Layer)}",
+                    $"{body.Motion}, {LayerProjectSettings.Active.Name(body.Layer)}",
                     string.Join(", ", body.Nodes.Select(n => physics.Nodes[n].Name)),
                 };
                 foreach (ArchetypeJointLink joint in physics.Joints.Where(j => j.BodyB == b))

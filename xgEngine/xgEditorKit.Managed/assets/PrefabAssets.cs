@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2026 John David Uy
 // Licensed under the MIT License. See LICENSE for details.
 
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -31,6 +32,10 @@ namespace xg.editor
         public const string Order = "order";
         // value: the actor's own active flag (true or false).
         public const string Active = "active";
+        // field: one trait's bit (3 to 31), value: true or false.
+        public const string Trait = "trait";
+        // value: the actor's layer, 0 to 31.
+        public const string Layer = "layer";
     }
 
     // A field of a component on an actor path (Parameters and Locked lists).
@@ -85,7 +90,39 @@ namespace xg.editor
         public static PrefabOverride SetActive(string target, bool active) =>
             new() { Op = PrefabOps.Active, Target = target, Value = JsonValue.Create(active) };
 
-        // An active override's value (true when it's missing or not a bool).
+        public static PrefabOverride SetTrait(string target, int bit, bool on) =>
+            new() { Op = PrefabOps.Trait, Target = target, Field = bit.ToString(CultureInfo.InvariantCulture), Value = JsonValue.Create(on) };
+
+        public static PrefabOverride SetLayer(string target, uint layer) =>
+            new() { Op = PrefabOps.Layer, Target = target, Value = JsonValue.Create(layer) };
+
+        // The trait a trait override changes; None when its field isn't a bit that can be set.
+        public static NodeTraits TraitOf(PrefabOverride entry) =>
+            int.TryParse(entry.Field, NumberStyles.None, CultureInfo.InvariantCulture, out int bit) && bit < 32 ? (NodeTraits)(1u << bit) & ActorTree.Settable : NodeTraits.None;
+
+        // A layer override's value, or null when it has none.
+        public static uint? LayerValue(PrefabOverride entry) => ActorTree.SavedLayer(entry.Value);
+
+        // Gives an actor the value of an active, trait or layer override. False when the override is malformed.
+        public static bool ApplyState(SceneActorAsset actor, PrefabOverride entry)
+        {
+            switch (entry.Op)
+            {
+                case PrefabOps.Active:
+                    actor.Active = ActiveValue(entry);
+                    return true;
+                case PrefabOps.Trait when TraitOf(entry) is not NodeTraits.None and var trait:
+                    actor.Traits = ActiveValue(entry) ? actor.Traits | trait : actor.Traits & ~trait;
+                    return true;
+                case PrefabOps.Layer when LayerValue(entry) is uint layer:
+                    actor.Layer = layer;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // An active or trait override's value (true when it's missing or not a bool).
         public static bool ActiveValue(PrefabOverride entry) =>
             !(entry.Value is JsonValue value && value.TryGetValue(out bool on) && !on);
 
@@ -114,7 +151,7 @@ namespace xg.editor
                 json["component"] = Component;
             if (Field.Length > 0)
                 json["field"] = Field;
-            if (Op == PrefabOps.Set || Op == PrefabOps.Active)
+            if (Op is PrefabOps.Set or PrefabOps.Active or PrefabOps.Trait or PrefabOps.Layer)
                 json["value"] = Value?.DeepClone();
             if (Actor is not null)
                 json["actor"] = SceneAsset.ActorJSON(Actor);

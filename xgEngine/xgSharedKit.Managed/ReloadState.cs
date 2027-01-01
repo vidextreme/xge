@@ -37,8 +37,12 @@ namespace xg
                     ["adopted"] = actor.IsAdopted,
                     ["components"] = components,
                 };
-                if (!actor.IsAdopted && !ActorTree.IsActiveSelf(actor.ID))
-                    saved["active"] = false;
+                if (!actor.IsAdopted)
+                {
+                    if (!ActorTree.IsActiveSelf(actor.ID))
+                        saved["active"] = false;
+                    ActorTree.WriteTraits(saved, ActorTree.GetTraits(actor.ID), ActorTree.GetLayer(actor.ID));
+                }
                 actors.Add(saved);
             }
             JsonArray data = new();
@@ -129,6 +133,8 @@ namespace xg
                     bool active = node["active"]?.GetValue<bool>() ?? true;
                     if (ActorTree.IsActiveSelf(actor.ID) != active)
                         ActorTree.SetActive(actor.ID, active);
+                    (NodeTraits traits, uint layer) = ActorTree.ReadTraits(node.AsObject());
+                    ActorTree.RestoreTraits(actor.ID, traits, layer);
                 }
                 List<object> live = actor.Components.ToList();
                 HashSet<object> matched = new(ReferenceEqualityComparer.Instance);

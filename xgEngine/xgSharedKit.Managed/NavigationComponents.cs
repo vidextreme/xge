@@ -136,11 +136,18 @@ namespace xg
             set => Data1.Size = new Vector3(MathF.Abs(value.x), MathF.Abs(value.y), MathF.Abs(value.z));
         }
 
-        // The collision layers it reads, one bit each.
+        // The layers it reads, one bit each.
         public uint Layers
         {
             get => ~Data1.IgnoredLayers;
             set => Data1.IgnoredLayers = ~value;
+        }
+
+        // Actors with any of these traits are left out; those with IgnoreNavigation always are.
+        public NodeTraits IgnoredTraits
+        {
+            get => Data1.IgnoredTraits;
+            set => Data1.IgnoredTraits = value;
         }
 
         // 0 = a third of the agent's radius.

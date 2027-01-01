@@ -72,7 +72,7 @@ namespace xg {
         }
 
         // Draws the instances of a list that moved, one instanced draw per mesh.
-        void RecordMoved(const RenderResources& resources, rhi::CommandList& commands, const rg::GpuScene& scene, const ViewData& view, bool skipEditorHidden,
+        void RecordMoved(const RenderResources& resources, rhi::CommandList& commands, const rg::GpuScene& scene, const ViewData& view, const rg::DrawFilter& filtered,
             shaders::DrawConstants& constants, bool& bound)
         {
             thread_local std::vector<std::pair<uint32_t, uint32_t>> _items;
@@ -83,7 +83,7 @@ namespace xg {
                 if (slot >= instances.size())
                     continue;
                 const rg::GpuInstance& instance = instances[slot];
-                if (!resources.FindMesh(instance.Mesh) || (skipEditorHidden && (instance.Flags & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0)
+                if (!resources.FindMesh(instance.Mesh) || filtered.Skips(instance.Flags)
                     || Outside(instance, view.ViewProjection))
                     continue;
                 _items.emplace_back(instance.Mesh, slot);
@@ -174,8 +174,9 @@ namespace xg {
                 std::memcpy(draw.WorldRows + 4, constants.Metrics, sizeof(constants.Metrics));
                 bool bound = false;
                 if (scene)
-                    RecordMoved(*shared, context.Commands(), shared->WorldOf(*state).Instances, *view, HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), draw, bound);
-                RecordMoved(*shared, context.Commands(), state->Instances, *view, false, draw, bound);
+                    RecordMoved(*shared, context.Commands(), shared->WorldOf(*state).Instances, *view,
+                        { HasFlag(state->Flags, RenderViewFlags::HideEditorHidden), state->Camera.IgnoredLayers }, draw, bound);
+                RecordMoved(*shared, context.Commands(), state->Instances, *view, {}, draw, bound);
             });
         }
         setup.View.Get<ExternalSlots>().Entries.emplace_back(VelocityEntry, velocity);

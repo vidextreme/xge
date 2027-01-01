@@ -153,7 +153,7 @@ namespace xgEditor.CoreCLR
             selection.ActiveObject is AssetRef asset ? new ControlProfileDriver(asset.Path) : null;
 
         public void OnInspectorGUI(InspectorToolContext context) =>
-            context.View.State<ControlProfileInspectorViewState>().View.OnCompactGUI(context.Driver as ControlProfileDriver, context.DrawLock);
+            context.View.State<ControlProfileInspectorViewState>().View.OnCompactGUI(context.Driver as ControlProfileDriver);
     }
 
     public sealed class ControlProfileInspectorViewState

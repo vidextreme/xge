@@ -23,8 +23,28 @@ namespace xg {
 
 namespace xg::rg {
 
-    // GpuInstance::Flags holds the draw's SceneDrawFlags, and this bit when its mesh has no bounds (never culled).
+    // GpuInstance::Flags holds the draw's SceneDrawFlags, its layer from bit 24 on, and this bit when its mesh has no bounds (never culled).
     inline constexpr uint32_t InstanceNoBounds = 1u << 31;
+    inline constexpr uint32_t InstanceLayerShift = 24;
+    inline constexpr uint32_t InstanceLayerMask = 31u << InstanceLayerShift;
+
+    inline uint32_t InstanceFlagsOf(const SceneDraw& draw)
+    {
+        return (static_cast<uint32_t>(draw.Flags) & ~(InstanceNoBounds | InstanceLayerMask)) | (draw.Layer & 31u) << InstanceLayerShift;
+    }
+
+    // What a view leaves out of a list: the draws hidden in the editor, and those on some layers (one bit each).
+    struct DrawFilter
+    {
+        bool Hidden = false;
+        uint32_t Layers = 0;
+
+        // flags: GpuInstance::Flags.
+        bool Skips(uint32_t flags) const
+        {
+            return (Hidden && (flags & static_cast<uint32_t>(SceneDrawFlags::EditorHidden)) != 0) || (Layers >> ((flags & InstanceLayerMask) >> InstanceLayerShift) & 1u) != 0;
+        }
+    };
 
     // One instance: world rows as in DrawConstants.WorldRows (translation in .w), last frame's world rows, world-space bounds, mesh, material,
     // flags and its bin (meaningless for an empty draw, or without bins).

@@ -29,7 +29,7 @@ namespace xgEditor.CoreCLR
         private static readonly TextBuffer _namespace = new(256);
         private static readonly TextBuffer _description = new(512);
         private static readonly FolderField _folderField = new();
-        private static readonly IconPicker _iconPicker = new("create_script_icons");
+        private static readonly IconField _iconField = new("create_script_icons");
         private static readonly ScriptSpec _spec = new();
         private static readonly HashSet<string> _checked = new(StringComparer.Ordinal);
         private static List<(string Name, int Count)> _namespaces = new();
@@ -133,8 +133,8 @@ namespace xgEditor.CoreCLR
             ModuleDialogUI.Message(warning, true);
             if (warning is null && _error is null)
                 Gui.Space(18.0f);
-            _iconPicker.OnGUI();
-            int answer = _folderField.IsOpen || _iconPicker.IsOpen ? 0 : ModuleDialogUI.Buttons("Create", _error);
+            _iconField.OnGUI();
+            int answer = _folderField.IsOpen || _iconField.IsOpen ? 0 : ModuleDialogUI.Buttons("Create", _error);
             if (HookAnswer is bool hooked)
             {
                 HookAnswer = null;
@@ -293,7 +293,7 @@ namespace xgEditor.CoreCLR
                     Rect field = Rect.FromXYWH(0.0f, 1.0f, width, RowHeight - 2.0f);
                     Result hit = Gui.HitArea("##folder_pick", field);
                     Gui.Tooltip("Click to choose a folder or create one");
-                    DrawField(canvas.Draw, field, _folder, null, hit.Hovered() || _folderField.IsOpen, 24.0f);
+                    DrawField(canvas.Draw, field, _folder, hit.Hovered() || _folderField.IsOpen, 24.0f);
                     canvas.Draw.Icon(Icon.Folder, new Vector2(field.min.x + 12.0f, RowHeight * 0.5f), 13.0f, Style.Color(StyleColor.IconObject));
                     clicked = hit.Clicked();
                 }
@@ -660,36 +660,22 @@ namespace xgEditor.CoreCLR
                 _spec.UseIcon = !_spec.UseIcon;
             if (!component || !_spec.UseIcon)
                 return;
-            ComponentIcon resolved = EditorIcons.Resolve(_spec.Icon, Icon.Script, Style.Color(StyleColor.IconComponent));
-            string name = _spec.Icon is { } icon ? AssetNames.DisplayName(icon.Name) : nameof(Icon.Script);
             float width2 = MathF.Max(Gui.AvailableSize.x - 4.0f, 120.0f);
             using (Gui.Id("script_icon"))
             using (var canvas = Gui.Canvas("##icon_row", new Vector2(width2, RowHeight)))
             {
                 Rect field = Rect.FromXYWH(Indent, 1.0f, width2 - Indent, RowHeight - 2.0f);
-                Result pick = Gui.HitArea("##pick", field);
-                Gui.Tooltip("Choose the icon (the same choices as Change Icon)");
-                DrawField(canvas.Draw, field, name, _spec.Icon is null ? "default" : null, pick.Hovered() || _iconPicker.IsOpen, 22.0f);
-                resolved.Draw(canvas.Draw, new Vector2(field.min.x + 12.0f, RowHeight * 0.5f), 14.0f);
-                if (pick.Clicked())
-                    _iconPicker.Open(_spec.Icon, Icon.Script, chosen => _spec.Icon = chosen);
+                _iconField.Field(canvas.Draw, field, "script_icon", _spec.Icon, Icon.Script, chosen => _spec.Icon = chosen,
+                    "Choose the icon (the same choices as Change Icon)", Style.Color(StyleColor.IconComponent));
             }
         }
 
-        // A dropdown field: inset well, text (after textX), an optional dim chip and a down arrow.
-        private static void DrawField(Painter draw, Rect field, string text, string? chip, bool hot, float textX = 7.0f)
+        // A dropdown field: inset well, text (after textX) and a down arrow.
+        private static void DrawField(Painter draw, Rect field, string text, bool hot, float textX = 7.0f)
         {
             float cy = field.min.y + field.Height * 0.5f;
             EditorStyle.FieldFrame(draw, field, hot);
             float right = field.max.x - 22.0f;
-            if (chip is not null)
-            {
-                Vector2 size = Gui.MeasureText(chip);
-                Rect pill = Rect.FromXYWH(right - size.x - 12.0f, cy - 8.0f, size.x + 12.0f, 16.0f);
-                draw.RectFilled(pill, Style.Color(StyleColor.SegmentBg), 8.0f);
-                draw.Text(new Vector2(pill.min.x + 6.0f, MathF.Round(cy - size.y * 0.5f)), Style.Color(StyleColor.TextDim), chip);
-                right = pill.min.x - 4.0f;
-            }
             draw.PushClip(Rect.FromXYWH(field.min.x + 2.0f, field.min.y, MathF.Max(right - field.min.x - 2.0f, 0.0f), field.Height));
             draw.Text(new Vector2(field.min.x + textX, MathF.Round(cy - Gui.MeasureText(text).y * 0.5f)), Style.Color(StyleColor.Text), text);
             draw.PopClip();
@@ -726,7 +712,7 @@ namespace xgEditor.CoreCLR
                     Rect field = Rect.FromXYWH(fieldX, 1.0f, fieldRight - fieldX, RowHeight - 2.0f);
                     Result open = Gui.HitArea("##field", field);
                     string text = index >= 0 && index < items.Count ? items[index] : string.Empty;
-                    DrawField(draw, field, text, null, open.Hovered());
+                    DrawField(draw, field, text, open.Hovered());
                     clicked = open.Clicked();
                     if (removable)
                     {
