@@ -91,6 +91,7 @@ namespace TraitCheck
             Actor bare = Actor.Create("Trait Bare");
             True("one mask asks for several", parent.MatchesTraits(NodeTraits.HasTransform, NodeTraits.InactiveInHierarchy) && !bare.MatchesTraits(NodeTraits.HasTransform)
                 && Throws(() => bare.SetTrait(NodeTraits.HasTransform, true)));
+            True("Prefab can't be set", Throws(() => bare.SetTrait(NodeTraits.Prefab, true)) && !bare.HasTrait(NodeTraits.Prefab));
             bare.Destroy();
             parent.SetTrait(Flammable | Last, true);
             parent.Layer = 9;

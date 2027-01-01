@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "guid": "f1ec62d61dac49cebb77b6b71ff5fd39",
+  "tags": [],
+  "importer": {
+    "import": {},
+    "process": {
+      "texture": {
+        "format": "standard",
+        "type": "color",
+        "alpha": "auto",
+        "quality": "normal",
+        "mipFilter": "box",
+        "scale": "none",
+        "flipGreen": false
+      }
+    }
+  },
+  "items": [
+    {
+      "kind": "texture",
+      "path": "",
+      "guid": "735a21073f0048d5a46407e6ad705a31"
+    }
+  ]
+}

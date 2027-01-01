@@ -219,6 +219,9 @@
       "name": "Play Mat",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -243,6 +246,9 @@
       "id": "329a3cf3a52a400db5e02181822dfc84",
       "name": "Floor",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -330,6 +336,9 @@
       "id": "e22c5a49a2b4411dbf6e4b4acf5267c9",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8.25,
@@ -390,6 +399,9 @@
       "id": "9055b7f156c244b89f532e3561d28d6a",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8.25,
@@ -450,6 +462,9 @@
       "id": "bf4ff515c81a45feb44adf9a7c0d5a99",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8.25,
@@ -510,6 +525,9 @@
       "id": "fa8be464203e40a9a94cab535063367d",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8.25,
@@ -570,6 +588,9 @@
       "id": "41f962566b5e475eba9defa844518e0e",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8.25,
@@ -630,6 +651,9 @@
       "id": "605108ab0d6246088630f33616952c67",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8.25,
@@ -690,6 +714,9 @@
       "id": "d5165db4320a4d9c8e2f6cd3ce7f56fc",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4.95,
@@ -750,6 +777,9 @@
       "id": "312760c3ced24fd999d58a0acac0d71e",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4.95,
@@ -810,6 +840,9 @@
       "id": "9b2967be33014edd8aea69ec3f572e68",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4.95,
@@ -870,6 +903,9 @@
       "id": "7b941f52a22140378fa7fa54e9d52a14",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4.95,
@@ -930,6 +966,9 @@
       "id": "86059abad2ad4ac98a50ed4c15bdbda4",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4.95,
@@ -990,6 +1029,9 @@
       "id": "6a1b76aa5a8f4fb2b8ddc4dea7f22d6b",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4.95,
@@ -1050,6 +1092,9 @@
       "id": "1eb86fc14c464c07abc04edf97c80205",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.65,
@@ -1110,6 +1155,9 @@
       "id": "b53e0399709c4d2f8f78de559848d30e",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.65,
@@ -1170,6 +1218,9 @@
       "id": "66914251847b4b3e9e41ec881cb3e7e7",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.65,
@@ -1230,6 +1281,9 @@
       "id": "439c7b7f130b48f680a906d7617e00ab",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.65,
@@ -1290,6 +1344,9 @@
       "id": "1ed8d8f615094861876f75f91cf420cd",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.65,
@@ -1350,6 +1407,9 @@
       "id": "ac96b16d426e453085bdf82959bc0195",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.65,
@@ -1410,6 +1470,9 @@
       "id": "43f032fa3cf84e5ab4ad42599380fdff",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.65,
@@ -1470,6 +1533,9 @@
       "id": "1fa7af62ed4246d2adb345e1ceea1968",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.65,
@@ -1530,6 +1596,9 @@
       "id": "ff18573e5f7f482bb5aef1236a95003e",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.65,
@@ -1590,6 +1659,9 @@
       "id": "28b5021cdfa6427c99924f1371e3db52",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.65,
@@ -1650,6 +1722,9 @@
       "id": "3d6fdabe9ab44c7987180ca816411077",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.65,
@@ -1710,6 +1785,9 @@
       "id": "9f1ee2d45e3f4e5ca03f519e9960ab66",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.65,
@@ -1770,6 +1848,9 @@
       "id": "6ffe92da38ae41a4908774a0660172be",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4.95,
@@ -1830,6 +1911,9 @@
       "id": "ead713d35723495ba6fb80191c496c6e",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4.95,
@@ -1890,6 +1974,9 @@
       "id": "3d81eaf566d742c381abb548cd4a41ab",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4.95,
@@ -1950,6 +2037,9 @@
       "id": "ae00131105314e57886796836d60b861",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4.95,
@@ -2010,6 +2100,9 @@
       "id": "9da98dc4bc0b44acb6a6c2ca05dcf8b9",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4.95,
@@ -2070,6 +2163,9 @@
       "id": "64b81f27162a4e69b898bf6cb03d63cc",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4.95,
@@ -2130,6 +2226,9 @@
       "id": "1d777c2e7632480fba0eb937d289c727",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8.25,
@@ -2190,6 +2289,9 @@
       "id": "f109b76b90994a3585ea5a328e966617",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8.25,
@@ -2250,6 +2352,9 @@
       "id": "8632cab15e91438d9014b9d9319dd127",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8.25,
@@ -2310,6 +2415,9 @@
       "id": "68558458f6be48608eb84120ff853d42",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8.25,
@@ -2370,6 +2478,9 @@
       "id": "04e352615b334ad0af54cdff896a234c",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8.25,
@@ -2430,6 +2541,9 @@
       "id": "f817086bfd444b64997a91756e92d3bb",
       "name": "Tile",
       "parent": "b9b76c55f8e84fb7b0e2c35878d05485",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8.25,
@@ -2491,6 +2605,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -8.7,
@@ -2552,6 +2669,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -8.7,
@@ -2613,6 +2733,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           8.7,
@@ -2674,6 +2797,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           8.7,
@@ -2735,6 +2861,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           0,
@@ -2858,6 +2987,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -9.7,
@@ -2981,6 +3113,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           9.7,
@@ -3104,6 +3239,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -6.7,
@@ -3227,6 +3365,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           6.7,
@@ -3350,6 +3491,9 @@
       "name": "Music",
       "parent": null,
       "group": "50ba5d6f119c4435891c3f4f9f791c3c",
+      "editor": {
+        "icon": "Note"
+      },
       "transform": {
         "position": [
           0,
@@ -3438,6 +3582,9 @@
       "name": "Ball",
       "parent": null,
       "group": "50ba5d6f119c4435891c3f4f9f791c3c",
+      "editor": {
+        "icon": "Assets/Icons/Player Ball.png"
+      },
       "transform": {
         "position": [
           0,
@@ -3705,6 +3852,9 @@
       "id": "8d9ee241d01e4cef8d5813a582ab85d8",
       "name": "Core",
       "parent": "bce6eb094ebf48d1acfb9121b0a78431",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           0,
@@ -3765,6 +3915,9 @@
       "id": "557f6907b6954632b2c12c13f1ec8ca5",
       "name": "Dot 1",
       "parent": "8d9ee241d01e4cef8d5813a582ab85d8",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           0.44,
@@ -3825,6 +3978,9 @@
       "id": "9912df18811f427c975cdbef06f849a2",
       "name": "Dot 2",
       "parent": "8d9ee241d01e4cef8d5813a582ab85d8",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           -0.44,
@@ -3885,6 +4041,9 @@
       "id": "7f689c72a2fb478ebe0343e41f80f272",
       "name": "Dot 3",
       "parent": "8d9ee241d01e4cef8d5813a582ab85d8",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           0,
@@ -3945,6 +4104,9 @@
       "id": "63028d3f32304825a13ec94ca81d61b6",
       "name": "Dot 4",
       "parent": "8d9ee241d01e4cef8d5813a582ab85d8",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           0,
@@ -4005,6 +4167,9 @@
       "id": "c6e00807b94e4a4f879f3b0a13ba1a50",
       "name": "Dot 5",
       "parent": "8d9ee241d01e4cef8d5813a582ab85d8",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           0,
@@ -4065,6 +4230,9 @@
       "id": "6c23c60758f44eb6846acf687e32a1c2",
       "name": "Dot 6",
       "parent": "8d9ee241d01e4cef8d5813a582ab85d8",
+      "editor": {
+        "icon": "Sphere"
+      },
       "transform": {
         "position": [
           0,
@@ -4126,6 +4294,9 @@
       "name": "Main Camera",
       "parent": null,
       "group": "50ba5d6f119c4435891c3f4f9f791c3c",
+      "editor": {
+        "icon": "Camera"
+      },
       "transform": {
         "position": [
           0,
@@ -4290,6 +4461,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           0.8991,
@@ -4319,6 +4493,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           2.2092,
@@ -4348,6 +4525,9 @@
       "name": "Sky Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           2.2252,
@@ -4377,6 +4557,9 @@
       "name": "Mint Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           0.9378,
@@ -4406,6 +4589,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           -0.8991,
@@ -4435,6 +4621,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           -2.2092,
@@ -4464,6 +4653,9 @@
       "name": "Coral Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -2.2252,
@@ -4493,6 +4685,9 @@
       "name": "Tangerine Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           -0.9378,
@@ -4522,6 +4717,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           0.7988,
@@ -4551,6 +4749,9 @@
       "name": "Sunny Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           2.9568,
@@ -4580,6 +4781,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           4.3226,
@@ -4609,6 +4813,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           4.5301,
@@ -4638,6 +4845,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           3.5238,
@@ -4667,6 +4877,9 @@
       "name": "Grape Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           1.5733,
@@ -4696,6 +4909,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           -0.7988,
@@ -4725,6 +4941,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           -2.9568,
@@ -4754,6 +4973,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           -4.3226,
@@ -4783,6 +5005,9 @@
       "name": "Mint Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -4.5301,
@@ -4812,6 +5037,9 @@
       "name": "Tangerine Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           -3.5238,
@@ -4841,6 +5069,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           -1.5733,
@@ -4870,6 +5101,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           0.6275,
@@ -4899,6 +5133,9 @@
       "name": "Sunny Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           3.6775,
@@ -4928,6 +5165,9 @@
       "name": "Mint Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           5.999,
@@ -4957,6 +5197,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           7.1324,
@@ -4986,6 +5229,9 @@
       "name": "Tangerine Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           6.8531,
@@ -5015,6 +5261,9 @@
       "name": "Grape Beach Ball",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           5.2165,
@@ -5044,6 +5293,9 @@
       "name": "Mint Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           -3.6775,
@@ -5073,6 +5325,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           -5.999,
@@ -5102,6 +5357,9 @@
       "name": "Tangerine Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           -7.1324,
@@ -5131,6 +5389,9 @@
       "name": "Grape Beach Ball",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           -6.8531,
@@ -5160,6 +5421,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           -5.2165,
@@ -5189,6 +5453,9 @@
       "name": "Sunny Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -2.5467,
@@ -5218,6 +5485,9 @@
       "name": "Coral Pencil",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Pencil.png"
+      },
       "transform": {
         "position": [
           -1.1,
@@ -5247,6 +5517,9 @@
       "name": "Sunny Pencil",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Pencil.png"
+      },
       "transform": {
         "position": [
           -0.4,
@@ -5276,6 +5549,9 @@
       "name": "Sky Pencil",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Pencil.png"
+      },
       "transform": {
         "position": [
           0.3,
@@ -5305,6 +5581,9 @@
       "name": "Mint Pencil",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Pencil.png"
+      },
       "transform": {
         "position": [
           1,
@@ -5334,6 +5613,9 @@
       "name": "Tangerine Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -8.22,
@@ -5473,6 +5755,9 @@
       "id": "22a2c1563db344338f20a5fc6899edbb",
       "name": "Part 1",
       "parent": "17eec8a90fce4edf9ea4ee075def5be5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -5533,6 +5818,9 @@
       "id": "a590296e96e34431827ae17c6728238d",
       "name": "Part 2",
       "parent": "17eec8a90fce4edf9ea4ee075def5be5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -5593,6 +5881,9 @@
       "id": "08eedb6138804a6aa0023da6ab8280b9",
       "name": "Part 3",
       "parent": "17eec8a90fce4edf9ea4ee075def5be5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -5653,6 +5944,9 @@
       "id": "dfb5694f395945259cf5ab06af3a1260",
       "name": "Part 4",
       "parent": "17eec8a90fce4edf9ea4ee075def5be5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -5713,6 +6007,9 @@
       "id": "e113d8d9a1334da9b116c90ed481cb7f",
       "name": "Part 5",
       "parent": "17eec8a90fce4edf9ea4ee075def5be5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -5774,6 +6071,9 @@
       "name": "Coral Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -7.6,
@@ -5913,6 +6213,9 @@
       "id": "29573b9a7a104c1093a500d0ce53ef93",
       "name": "Part 1",
       "parent": "4303bc583f5a473a8bf62f08a927cc93",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -5973,6 +6276,9 @@
       "id": "80bcb38ab9bf4f4bafc8261f94c964eb",
       "name": "Part 2",
       "parent": "4303bc583f5a473a8bf62f08a927cc93",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6033,6 +6339,9 @@
       "id": "10fc21be28d7456db6841a8fed639a08",
       "name": "Part 3",
       "parent": "4303bc583f5a473a8bf62f08a927cc93",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6093,6 +6402,9 @@
       "id": "472508bd55734c39a2a136569d52b373",
       "name": "Part 4",
       "parent": "4303bc583f5a473a8bf62f08a927cc93",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6153,6 +6465,9 @@
       "id": "b3dc41e2c0084888b51b8f2ae6aaa6b7",
       "name": "Part 5",
       "parent": "4303bc583f5a473a8bf62f08a927cc93",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6214,6 +6529,9 @@
       "name": "Sky Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -6.98,
@@ -6353,6 +6671,9 @@
       "id": "371fe7eee6124a67a9fec2badb643b79",
       "name": "Part 1",
       "parent": "897018b5d2084b9d8b92949fab5ac849",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6413,6 +6734,9 @@
       "id": "d8802391338b49cba881cdbcd6f96506",
       "name": "Part 2",
       "parent": "897018b5d2084b9d8b92949fab5ac849",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6473,6 +6797,9 @@
       "id": "a77116f6bd4e44039f4ff10df97b59a6",
       "name": "Part 3",
       "parent": "897018b5d2084b9d8b92949fab5ac849",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6533,6 +6860,9 @@
       "id": "d68c91f3fdc24cdf9d0429d03de6e058",
       "name": "Part 4",
       "parent": "897018b5d2084b9d8b92949fab5ac849",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6593,6 +6923,9 @@
       "id": "a6d939d0cb8540ba82737d3ab8411005",
       "name": "Part 5",
       "parent": "897018b5d2084b9d8b92949fab5ac849",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6654,6 +6987,9 @@
       "name": "Sunny Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -7.91,
@@ -6793,6 +7129,9 @@
       "id": "bfa745b807894e4b9528a09eca8000b3",
       "name": "Part 1",
       "parent": "a9595a96135e42418581dec3a82a7634",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6853,6 +7192,9 @@
       "id": "bf3a6b8396154f4da585c5ba6e4246f0",
       "name": "Part 2",
       "parent": "a9595a96135e42418581dec3a82a7634",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6913,6 +7255,9 @@
       "id": "2f6bf2f2b4a143069f57e000381fe83a",
       "name": "Part 3",
       "parent": "a9595a96135e42418581dec3a82a7634",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -6973,6 +7318,9 @@
       "id": "a2271646cb2941259efbbb836822164e",
       "name": "Part 4",
       "parent": "a9595a96135e42418581dec3a82a7634",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7033,6 +7381,9 @@
       "id": "d2e1050b16f24de881ce118fa5f1eb80",
       "name": "Part 5",
       "parent": "a9595a96135e42418581dec3a82a7634",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7094,6 +7445,9 @@
       "name": "Mint Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -7.29,
@@ -7233,6 +7587,9 @@
       "id": "23b03d49b1cd4681bd9a860d6f45f04c",
       "name": "Part 1",
       "parent": "5ceb150b86c74a25b90351c0ab84794f",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7293,6 +7650,9 @@
       "id": "27b005b00e22455ba926171a7a8981be",
       "name": "Part 2",
       "parent": "5ceb150b86c74a25b90351c0ab84794f",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7353,6 +7713,9 @@
       "id": "90aac65414244cec93ec07d1a85b26b5",
       "name": "Part 3",
       "parent": "5ceb150b86c74a25b90351c0ab84794f",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7413,6 +7776,9 @@
       "id": "5acbf04c4584422b85489618ea3b075e",
       "name": "Part 4",
       "parent": "5ceb150b86c74a25b90351c0ab84794f",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7473,6 +7839,9 @@
       "id": "1dd175d60ca14286bff02136b960c3b8",
       "name": "Part 5",
       "parent": "5ceb150b86c74a25b90351c0ab84794f",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7534,6 +7903,9 @@
       "name": "Tangerine Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -7.6,
@@ -7673,6 +8045,9 @@
       "id": "9e21de44240f434abd97d232f22fef6c",
       "name": "Part 1",
       "parent": "5d6ed726b12e4f2f85a84e3b793f86de",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7733,6 +8108,9 @@
       "id": "92a87f363d6c452284fcb0c126ff796a",
       "name": "Part 2",
       "parent": "5d6ed726b12e4f2f85a84e3b793f86de",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7793,6 +8171,9 @@
       "id": "661473305edb4742b5722220c3c99d5c",
       "name": "Part 3",
       "parent": "5d6ed726b12e4f2f85a84e3b793f86de",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7853,6 +8234,9 @@
       "id": "e31040ddff16493289590ea0a47d1d12",
       "name": "Part 4",
       "parent": "5d6ed726b12e4f2f85a84e3b793f86de",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7913,6 +8297,9 @@
       "id": "430fa06c0b2e4ce9a67c89b979d2b749",
       "name": "Part 5",
       "parent": "5d6ed726b12e4f2f85a84e3b793f86de",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -7974,6 +8361,9 @@
       "name": "Tangerine Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           6.98,
@@ -8113,6 +8503,9 @@
       "id": "117198121328413b9f51d193887046f0",
       "name": "Part 1",
       "parent": "0b12c0c4dfc4469e82f8154a822a8721",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8173,6 +8566,9 @@
       "id": "0bf913d3732c44b8af16461752b9ae64",
       "name": "Part 2",
       "parent": "0b12c0c4dfc4469e82f8154a822a8721",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8233,6 +8629,9 @@
       "id": "6177de538570485dbd47a0f69a68e02c",
       "name": "Part 3",
       "parent": "0b12c0c4dfc4469e82f8154a822a8721",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8293,6 +8692,9 @@
       "id": "bb0171b578fb4674aa56ff4f88602bf8",
       "name": "Part 4",
       "parent": "0b12c0c4dfc4469e82f8154a822a8721",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8353,6 +8755,9 @@
       "id": "688251e9c976456abb16f385cdb04db7",
       "name": "Part 5",
       "parent": "0b12c0c4dfc4469e82f8154a822a8721",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8414,6 +8819,9 @@
       "name": "Coral Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           7.6,
@@ -8553,6 +8961,9 @@
       "id": "862bd4b83a5a45f4aa39b69b39590b79",
       "name": "Part 1",
       "parent": "c445096129734911999591a3c78dbc08",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8613,6 +9024,9 @@
       "id": "4419f6fa58f0414fbb0923c47130a011",
       "name": "Part 2",
       "parent": "c445096129734911999591a3c78dbc08",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8673,6 +9087,9 @@
       "id": "a48cfc3615dc4d63b10380e1ce067220",
       "name": "Part 3",
       "parent": "c445096129734911999591a3c78dbc08",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8733,6 +9150,9 @@
       "id": "092bbf97193646f4a37f6341771f68fd",
       "name": "Part 4",
       "parent": "c445096129734911999591a3c78dbc08",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8793,6 +9213,9 @@
       "id": "dc46b30f348d4732bfbd1e5f98ee8cdd",
       "name": "Part 5",
       "parent": "c445096129734911999591a3c78dbc08",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -8854,6 +9277,9 @@
       "name": "Sky Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           8.22,
@@ -8993,6 +9419,9 @@
       "id": "f645e1aedc47445fb842752d25144e3b",
       "name": "Part 1",
       "parent": "f5915e24d7f3426b89bd4bf4263f7456",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9053,6 +9482,9 @@
       "id": "c9eae0e5f2154f4a9cc1cc65b69f8e17",
       "name": "Part 2",
       "parent": "f5915e24d7f3426b89bd4bf4263f7456",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9113,6 +9545,9 @@
       "id": "c0fd21c193bb47759e3bfceaea0f7bd3",
       "name": "Part 3",
       "parent": "f5915e24d7f3426b89bd4bf4263f7456",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9173,6 +9608,9 @@
       "id": "b88142fbba094f7abd76e33852413f01",
       "name": "Part 4",
       "parent": "f5915e24d7f3426b89bd4bf4263f7456",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9233,6 +9671,9 @@
       "id": "e1b75b401a6d44e9b1f4e5ee84fbb9a0",
       "name": "Part 5",
       "parent": "f5915e24d7f3426b89bd4bf4263f7456",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9294,6 +9735,9 @@
       "name": "Sunny Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           7.29,
@@ -9433,6 +9877,9 @@
       "id": "19be403618d846568f268e358a11e6e7",
       "name": "Part 1",
       "parent": "b5e83faaecfb4d45a0131e2c34c81d9d",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9493,6 +9940,9 @@
       "id": "905605b073de4fb3ac409faffb233ba7",
       "name": "Part 2",
       "parent": "b5e83faaecfb4d45a0131e2c34c81d9d",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9553,6 +10003,9 @@
       "id": "85c1a6d690454832ab9a76837a02887c",
       "name": "Part 3",
       "parent": "b5e83faaecfb4d45a0131e2c34c81d9d",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9613,6 +10066,9 @@
       "id": "2053f022e5644c7a8fca5748658b9ac2",
       "name": "Part 4",
       "parent": "b5e83faaecfb4d45a0131e2c34c81d9d",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9673,6 +10129,9 @@
       "id": "774fa6d951a640aa993dcc85a71f898b",
       "name": "Part 5",
       "parent": "b5e83faaecfb4d45a0131e2c34c81d9d",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9734,6 +10193,9 @@
       "name": "Mint Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           7.91,
@@ -9873,6 +10335,9 @@
       "id": "974c198c275c4eefafd1873f53459e2d",
       "name": "Part 1",
       "parent": "edc382053dd149b2948bf8676b59ba15",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9933,6 +10398,9 @@
       "id": "c7dce6653eec48e4af4f703a84c32fdb",
       "name": "Part 2",
       "parent": "edc382053dd149b2948bf8676b59ba15",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -9993,6 +10461,9 @@
       "id": "aab08e4f50894c278915893ee6b936b8",
       "name": "Part 3",
       "parent": "edc382053dd149b2948bf8676b59ba15",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10053,6 +10524,9 @@
       "id": "1d88998ed2b24ec9b5f82cd017b036ca",
       "name": "Part 4",
       "parent": "edc382053dd149b2948bf8676b59ba15",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10113,6 +10587,9 @@
       "id": "1f80e0af4a9d4ce0b26dfce36de989b8",
       "name": "Part 5",
       "parent": "edc382053dd149b2948bf8676b59ba15",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10174,6 +10651,9 @@
       "name": "Tangerine Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           7.6,
@@ -10313,6 +10793,9 @@
       "id": "94a9faba8b574c84ac50cc370870d6ee",
       "name": "Part 1",
       "parent": "1ba316c1138b4b8f9b1f3e1934f9e828",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10373,6 +10856,9 @@
       "id": "d7985f139a6e44dfba18c721af53882b",
       "name": "Part 2",
       "parent": "1ba316c1138b4b8f9b1f3e1934f9e828",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10433,6 +10919,9 @@
       "id": "1375766a351e47dfae6474b51e340a21",
       "name": "Part 3",
       "parent": "1ba316c1138b4b8f9b1f3e1934f9e828",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10493,6 +10982,9 @@
       "id": "afbbe05e26ec40be93cd4efcbf42325e",
       "name": "Part 4",
       "parent": "1ba316c1138b4b8f9b1f3e1934f9e828",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10553,6 +11045,9 @@
       "id": "5bfa5407baf24a4083e5c9250c6bd1b7",
       "name": "Part 5",
       "parent": "1ba316c1138b4b8f9b1f3e1934f9e828",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -10614,6 +11109,9 @@
       "name": "Lamp Post",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Assets/Icons/Lamp Post.png"
+      },
       "transform": {
         "position": [
           -4.6,
@@ -10738,6 +11236,9 @@
       "name": "Lamp Post",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Assets/Icons/Lamp Post.png"
+      },
       "transform": {
         "position": [
           4.6,
@@ -10862,6 +11363,9 @@
       "name": "Track Ramp Up",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Ramp Up.png"
+      },
       "transform": {
         "position": [
           0,
@@ -10886,6 +11390,9 @@
       "id": "2ab5ff00f9c34da69777249695ddbec9",
       "name": "Floor",
       "parent": "b217d9fc18284eb99cad3aa409f63d2c",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -11008,6 +11515,9 @@
       "id": "df0662fcdf464cee9e3e2dbb13f554d4",
       "name": "Left Wall",
       "parent": "b217d9fc18284eb99cad3aa409f63d2c",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.3,
@@ -11130,6 +11640,9 @@
       "id": "5e17becb0c8648f2836f00f91b14715b",
       "name": "Right Wall",
       "parent": "b217d9fc18284eb99cad3aa409f63d2c",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.3,
@@ -11252,6 +11765,9 @@
       "id": "211e06f07e794a5da4872d87e188f0a5",
       "name": "End",
       "parent": "b217d9fc18284eb99cad3aa409f63d2c",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           0,
@@ -11277,6 +11793,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           0,
@@ -11306,6 +11825,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           0,
@@ -11335,6 +11857,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           0,
@@ -11364,6 +11889,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           0,
@@ -11393,6 +11921,9 @@
       "name": "Track Turn Right",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Track Turn.png"
+      },
       "transform": {
         "position": [
           0,
@@ -11417,6 +11948,9 @@
       "id": "c0e905f4d9f7446a85b752a8778d932b",
       "name": "Floor 1",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0.048153,
@@ -11539,6 +12073,9 @@
       "id": "83a1cd5e45ae41d8b1bea1e392419f1a",
       "name": "Left Wall 1",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.235957,
@@ -11661,6 +12198,9 @@
       "id": "e0ab80a92c65495a871e99798a3be7dc",
       "name": "Floor 2",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0.430597,
@@ -11783,6 +12323,9 @@
       "id": "77304ca90654472d94dae40b4ba4e75b",
       "name": "Left Wall 2",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -2.727306,
@@ -11905,6 +12448,9 @@
       "id": "51ccf0a0cfe943e38be0932632153a4b",
       "name": "Floor 3",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           1.180787,
@@ -12027,6 +12573,9 @@
       "id": "6bfcda17121f4aa58d569ed63b4d9428",
       "name": "Left Wall 3",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -1.729553,
@@ -12149,6 +12698,9 @@
       "id": "35f316cc5f3841ceba41597342d068c7",
       "name": "Floor 4",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           2.269896,
@@ -12271,6 +12823,9 @@
       "id": "b7d8e90d67c14e4bb4729786a08c7ac9",
       "name": "Left Wall 4",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -0.281039,
@@ -12393,6 +12948,9 @@
       "id": "aa38b17d7b1249daaec1ee90e230dd66",
       "name": "Floor 5",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           3.656067,
@@ -12515,6 +13073,9 @@
       "id": "fa429c0b74a74cabbb3768aa16e34625",
       "name": "Left Wall 5",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           1.562569,
@@ -12637,6 +13198,9 @@
       "id": "64ac2e23d4e74985813b0f94a71ec91e",
       "name": "Floor 6",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           5.286032,
@@ -12759,6 +13323,9 @@
       "id": "a1fb78a0d2dc46aa884e981d7caa7ae3",
       "name": "Left Wall 6",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.730424,
@@ -12881,6 +13448,9 @@
       "id": "6611f567ce6747b793c0418505a5a51f",
       "name": "Floor 7",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           7.097153,
@@ -13003,6 +13573,9 @@
       "id": "73b26b1b4ebc4dd696f415858cddbaf3",
       "name": "Left Wall 7",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           6.139214,
@@ -13125,6 +13698,9 @@
       "id": "ac5ca7c7c6e843c995fda1f89c815ffe",
       "name": "Floor 8",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           9.019829,
@@ -13247,6 +13823,9 @@
       "id": "45ef7a5e619a43d8979e4fe0f132a890",
       "name": "Left Wall 8",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           8.696372,
@@ -13369,6 +13948,9 @@
       "id": "225440b03a5445a1b7085d8d7d310f23",
       "name": "End",
       "parent": "8dbe17c30b8a402a9f04f9f016045cc1",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           10,
@@ -13394,6 +13976,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           -2,
@@ -13423,6 +14008,9 @@
       "name": "Mint Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           1.8,
@@ -13452,6 +14040,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           -1.2,
@@ -13481,6 +14072,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           2,
@@ -13510,6 +14104,9 @@
       "name": "Tangerine Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           0.4248,
@@ -13539,6 +14136,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           1.8309,
@@ -13568,6 +14168,9 @@
       "name": "Mint Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           6.707,
@@ -13597,6 +14200,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           0,
@@ -13658,6 +14264,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           3.2,
@@ -13719,6 +14328,9 @@
       "name": "Track Straight",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Track.png"
+      },
       "transform": {
         "position": [
           10,
@@ -13743,6 +14355,9 @@
       "id": "54c9362069474c6a9205cdec797ee560",
       "name": "Floor",
       "parent": "07dd2ad41d2d413784e90a7119147d24",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -13865,6 +14480,9 @@
       "id": "5ab76d7871ae48c4abbffea4b7da071b",
       "name": "Left Wall",
       "parent": "07dd2ad41d2d413784e90a7119147d24",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.3,
@@ -13987,6 +14605,9 @@
       "id": "cca7ac86a3d6483d8b0f7df07af42793",
       "name": "Right Wall",
       "parent": "07dd2ad41d2d413784e90a7119147d24",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.3,
@@ -14109,6 +14730,9 @@
       "id": "6838fbe9f9374409ac0e5b5e3c22c41c",
       "name": "End",
       "parent": "07dd2ad41d2d413784e90a7119147d24",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           0,
@@ -14134,6 +14758,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           12.6667,
@@ -14163,6 +14790,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           15.3333,
@@ -14192,6 +14822,9 @@
       "name": "Gate A",
       "parent": null,
       "group": "49f8eb495e3c43cabf927e5e0a787e22",
+      "editor": {
+        "icon": "Assets/Icons/Gate.png"
+      },
       "transform": {
         "position": [
           15.4,
@@ -14323,6 +14956,9 @@
       "id": "d3497fa998ec49cc9909524cc1dbc3f6",
       "name": "Door",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Assets/Icons/Door.png"
+      },
       "transform": {
         "position": [
           0,
@@ -14478,6 +15114,9 @@
       "id": "ec55831f195849439bed7e35eaa8eabb",
       "name": "Stripe",
       "parent": "d3497fa998ec49cc9909524cc1dbc3f6",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.3,
@@ -14538,6 +15177,9 @@
       "id": "eaf0a82c07984a6cae5b24397c5b2345",
       "name": "Stripe",
       "parent": "d3497fa998ec49cc9909524cc1dbc3f6",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -14598,6 +15240,9 @@
       "id": "9a1e36aa4cc742dbbb9a8259b195c3ef",
       "name": "Stripe",
       "parent": "d3497fa998ec49cc9909524cc1dbc3f6",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.3,
@@ -14658,6 +15303,9 @@
       "id": "4a3e5722dc974ed0abe19bf52eeea03f",
       "name": "Post",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -3.65,
@@ -14780,6 +15428,9 @@
       "id": "86cab306e73b40948138f13bf8b10cfd",
       "name": "Post",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           3.65,
@@ -14902,6 +15553,9 @@
       "id": "33166fa559ab4d268bf674423e552bbe",
       "name": "Lintel",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Assets/Icons/Lintel.png"
+      },
       "transform": {
         "position": [
           0,
@@ -15024,6 +15678,9 @@
       "id": "e11e48885d5d466d83a23eda89e144b6",
       "name": "Size",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Scale"
+      },
       "transform": {
         "position": [
           0,
@@ -15084,6 +15741,9 @@
       "id": "cc6faeb091a146808ca9004f6bc7a8c8",
       "name": "Socket",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -1,
@@ -15144,6 +15804,10 @@
       "id": "5c9709b5331940be9c7ac935250b4c0f",
       "name": "Red",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "PointLight",
+        "iconColor": "#E35D5B"
+      },
       "transform": {
         "position": [
           -1,
@@ -15311,6 +15975,9 @@
       "id": "084a3f32b7f04519b6e91902a3d1e989",
       "name": "Socket",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -15372,6 +16039,10 @@
       "name": "Amber",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
       "active": false,
+      "editor": {
+        "icon": "PointLight",
+        "iconColor": "#E9B949"
+      },
       "transform": {
         "position": [
           0,
@@ -15539,6 +16210,9 @@
       "id": "94054fcbe515446c8c021e044e739961",
       "name": "Socket",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           1,
@@ -15600,6 +16274,10 @@
       "name": "Green",
       "parent": "d7a34c4c3a764ce09dcf1807c8b4beee",
       "active": false,
+      "editor": {
+        "icon": "PointLight",
+        "iconColor": "#7BD88F"
+      },
       "transform": {
         "position": [
           1,
@@ -15768,6 +16446,9 @@
       "name": "Bumper Yard",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           29.5,
@@ -15792,6 +16473,9 @@
       "id": "0500d68026da4e82bcc839fb91049aee",
       "name": "Floor",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -15879,6 +16563,9 @@
       "id": "2093bbf94e5441d099a230ec5d4014b2",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -9.583333,
@@ -15939,6 +16626,9 @@
       "id": "ed29325a89b04022bb92669479cbcc10",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -9.583333,
@@ -15999,6 +16689,9 @@
       "id": "a7528bf789854eba9c916dfc384a8f71",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -9.583333,
@@ -16059,6 +16752,9 @@
       "id": "262e137925ac495981827ca40aec1a8b",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -9.583333,
@@ -16119,6 +16815,9 @@
       "id": "62e37250896f4977ae68b7c3cb345a17",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -9.583333,
@@ -16179,6 +16878,9 @@
       "id": "04b86478bf7c42e5890361aa59489514",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -5.75,
@@ -16239,6 +16941,9 @@
       "id": "6f8990bfd41542a29f4995ef6c4b898a",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -5.75,
@@ -16299,6 +17004,9 @@
       "id": "1931563d9d64449381020eac0118d527",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -5.75,
@@ -16359,6 +17067,9 @@
       "id": "3d32bb67e84342ca8a53ae3a7ffe4f09",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -5.75,
@@ -16419,6 +17130,9 @@
       "id": "cf6caecb20214473a2427ecc1dcd1076",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -5.75,
@@ -16479,6 +17193,9 @@
       "id": "4c68528599b344e5a069d740d9635440",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.916667,
@@ -16539,6 +17256,9 @@
       "id": "7343432b518646a4b59880f454c8862a",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.916667,
@@ -16599,6 +17319,9 @@
       "id": "20f87f15e4594506b82d06e1f2500314",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.916667,
@@ -16659,6 +17382,9 @@
       "id": "11d7ef51fb944654bc82550c6b57e88b",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.916667,
@@ -16719,6 +17445,9 @@
       "id": "8b86e8a7096f43dc8b8ec9a0f5a68f82",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -1.916667,
@@ -16779,6 +17508,9 @@
       "id": "19f0ad74f89142b384e0f02b1f308eb3",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.916667,
@@ -16839,6 +17571,9 @@
       "id": "9fcd46d2cc184c32a914e7d997128f87",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.916667,
@@ -16899,6 +17634,9 @@
       "id": "d7e5fc5f94d842d6af810b9a7720649b",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.916667,
@@ -16959,6 +17697,9 @@
       "id": "c3d11030a82b41eba5b73b6b21d95303",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.916667,
@@ -17019,6 +17760,9 @@
       "id": "eaca59bb433f4dd09b09630cf8de9bb7",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           1.916667,
@@ -17079,6 +17823,9 @@
       "id": "29e1ff2001ec4d798157137ef494b9b2",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           5.75,
@@ -17139,6 +17886,9 @@
       "id": "f9c3caeb44344c739108ecac2002fb7f",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           5.75,
@@ -17199,6 +17949,9 @@
       "id": "4727cd052896494abcc76a5a219ae361",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           5.75,
@@ -17259,6 +18012,9 @@
       "id": "5cfba38a028e48f79f050ed2d03cf125",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           5.75,
@@ -17319,6 +18075,9 @@
       "id": "b4d6334f5811499c866e200f6b5c0c7d",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           5.75,
@@ -17379,6 +18138,9 @@
       "id": "37019dbccd6746f3a942e78f6e7ec8d0",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           9.583333,
@@ -17439,6 +18201,9 @@
       "id": "ab20c34f1ca24530a83f90f1d488da1c",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           9.583333,
@@ -17499,6 +18264,9 @@
       "id": "f9d991b394f14a448ae19b5e28685eb8",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           9.583333,
@@ -17559,6 +18327,9 @@
       "id": "a40731b40aa34294bb38667e6ff55394",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           9.583333,
@@ -17619,6 +18390,9 @@
       "id": "2973bc3a8b62470ca43a6e49a60e86bd",
       "name": "Tile",
       "parent": "c5c93c69e5014c7daa82cb4ce497ce97",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           9.583333,
@@ -17680,6 +18454,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           19.2,
@@ -17741,6 +18518,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           19.2,
@@ -17802,6 +18582,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           39.8,
@@ -17863,6 +18646,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           39.8,
@@ -17924,6 +18710,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           29.5,
@@ -17985,6 +18774,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           18.2,
@@ -18108,6 +18900,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           18.2,
@@ -18231,6 +19026,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           29.5,
@@ -18354,6 +19152,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           40.8,
@@ -18477,6 +19278,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           24.55,
@@ -18600,6 +19404,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           39.45,
@@ -18723,6 +19530,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           29,
@@ -18846,6 +19656,9 @@
       "name": "Checkpoint 1",
       "parent": null,
       "group": "0e0159b7789f49fe996cc03d7933b04a",
+      "editor": {
+        "icon": "Assets/Icons/Checkpoint.png"
+      },
       "transform": {
         "position": [
           20.2,
@@ -18970,6 +19783,9 @@
       "name": "Sliding Wall 1",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Sliding Wall.png"
+      },
       "transform": {
         "position": [
           23.4,
@@ -19152,6 +19968,9 @@
       "name": "Sliding Wall 2",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Sliding Wall.png"
+      },
       "transform": {
         "position": [
           26.4,
@@ -19334,6 +20153,9 @@
       "name": "Spinning Bar",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Spinning Bar.png"
+      },
       "transform": {
         "position": [
           31.6,
@@ -19516,6 +20338,9 @@
       "name": "Grape Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           31.6,
@@ -19545,6 +20370,9 @@
       "name": "Sliding Wall 3",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Sliding Wall.png"
+      },
       "transform": {
         "position": [
           31.6,
@@ -19727,6 +20555,9 @@
       "name": "Coral Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           22,
@@ -19756,6 +20587,9 @@
       "name": "Coral Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           25.2,
@@ -19785,6 +20619,9 @@
       "name": "Coral Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           37.6,
@@ -19814,6 +20651,9 @@
       "name": "Coral Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           31.2,
@@ -19843,6 +20683,9 @@
       "name": "Coral Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           38.6,
@@ -19872,6 +20715,9 @@
       "name": "Coral Bumper",
       "parent": null,
       "group": "251ec8e837194caaa79b26ad7c97d222",
+      "editor": {
+        "icon": "Assets/Icons/Bumper.png"
+      },
       "transform": {
         "position": [
           36.6,
@@ -19901,6 +20747,9 @@
       "name": "Coral Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           24.9,
@@ -19930,6 +20779,9 @@
       "name": "Mint Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           24.9,
@@ -19959,6 +20811,9 @@
       "name": "Coral Beach Ball",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           21.6,
@@ -19988,6 +20843,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           27.2,
@@ -20017,6 +20875,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           27.4,
@@ -20046,6 +20907,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           31,
@@ -20075,6 +20939,9 @@
       "name": "Tangerine Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -20104,6 +20971,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           39,
@@ -20133,6 +21003,9 @@
       "name": "Tangerine Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           39,
@@ -20162,6 +21035,9 @@
       "name": "Coral Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           34.8,
@@ -20191,6 +21067,9 @@
       "name": "Coral Beach Ball",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           36.6,
@@ -20220,6 +21099,9 @@
       "name": "Sky Brick",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Brick.png"
+      },
       "transform": {
         "position": [
           28.6,
@@ -20249,6 +21131,9 @@
       "name": "Sky Brick",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Brick.png"
+      },
       "transform": {
         "position": [
           33.6,
@@ -20278,6 +21163,9 @@
       "name": "Lamp Post",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Assets/Icons/Lamp Post.png"
+      },
       "transform": {
         "position": [
           20,
@@ -20402,6 +21290,9 @@
       "name": "Lamp Post",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Assets/Icons/Lamp Post.png"
+      },
       "transform": {
         "position": [
           40,
@@ -20526,6 +21417,9 @@
       "name": "Lamp Post",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Assets/Icons/Lamp Post.png"
+      },
       "transform": {
         "position": [
           40,
@@ -20650,6 +21544,9 @@
       "name": "Lamp Post",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Assets/Icons/Lamp Post.png"
+      },
       "transform": {
         "position": [
           29,
@@ -20774,6 +21671,9 @@
       "name": "Track Ramp Down",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Ramp Down.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -20798,6 +21698,9 @@
       "id": "d0872597d3804487b77d3dd7507269c6",
       "name": "Floor",
       "parent": "6ed34981b74643eda23551b10d334649",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -20920,6 +21823,9 @@
       "id": "c04fbd695bb647089821220ebeabcfc2",
       "name": "Left Wall",
       "parent": "6ed34981b74643eda23551b10d334649",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.3,
@@ -21042,6 +21948,9 @@
       "id": "4c5d7f9c36174c90b5697641ce716b46",
       "name": "Right Wall",
       "parent": "6ed34981b74643eda23551b10d334649",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.3,
@@ -21164,6 +22073,9 @@
       "id": "667d09e1c9ab40688a0ec5069720752b",
       "name": "End",
       "parent": "6ed34981b74643eda23551b10d334649",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           0,
@@ -21189,6 +22101,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -21218,6 +22133,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -21247,6 +22165,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -21308,6 +22229,9 @@
       "name": "Dark Hall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Dark Hall.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -21332,6 +22256,9 @@
       "id": "8dde61d89b3346f68c4e4cf65ec0400d",
       "name": "Floor",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -21419,6 +22346,9 @@
       "id": "dc045663a35e42a88acdbd79273e142c",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8,
@@ -21479,6 +22409,9 @@
       "id": "1f40380b0ad347dcaafe4ed5216af7b2",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8,
@@ -21539,6 +22472,9 @@
       "id": "08796ea6a5cb4151a6ee1feb1a65759d",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8,
@@ -21599,6 +22535,9 @@
       "id": "ea355acf48aa4948adfecb33310a72b6",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8,
@@ -21659,6 +22598,9 @@
       "id": "e4de85a93d0048ac9b4f29a6d932163d",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8,
@@ -21719,6 +22661,9 @@
       "id": "a951b353ea4a46f78161a521a4a20da4",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -8,
@@ -21779,6 +22724,9 @@
       "id": "072065ee5a1b429c8181fc57d1499ef5",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4,
@@ -21839,6 +22787,9 @@
       "id": "b68ec7aaf01f4d91afd0cb1ff0ed60df",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4,
@@ -21899,6 +22850,9 @@
       "id": "5da788c694ec479b9c2425f1bf0f3f59",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4,
@@ -21959,6 +22913,9 @@
       "id": "a951e43a77934b709a305719d3476312",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4,
@@ -22019,6 +22976,9 @@
       "id": "3152cf770afd4666ba2d48aa58ac1013",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4,
@@ -22079,6 +23039,9 @@
       "id": "d3f9536934df445ea233f40f599749cd",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -4,
@@ -22139,6 +23102,9 @@
       "id": "6b8e9eb2d29d443b836bd48536023c3a",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -22199,6 +23165,9 @@
       "id": "58ff2b4014794e0e8cc2a12556736873",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -22259,6 +23228,9 @@
       "id": "f1f76b08b8a348e0b1f036b5b5a6fe40",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -22319,6 +23291,9 @@
       "id": "c9951dfa46ee46f0acb25ebae1c34393",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -22379,6 +23354,9 @@
       "id": "0ff0d2e2d6d3445d85496202c0cdfeee",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -22439,6 +23417,9 @@
       "id": "126ec3ae62184c1d92e9299809eef184",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -22499,6 +23480,9 @@
       "id": "0dbe7798a0bf4535897ee01da6bb9df3",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4,
@@ -22559,6 +23543,9 @@
       "id": "ab57806f8aec4af68cfb02d75ad6c3c6",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4,
@@ -22619,6 +23606,9 @@
       "id": "c72eb37ed06d4364937a7fd7d467509f",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4,
@@ -22679,6 +23669,9 @@
       "id": "0559a61a563f41d882b4e7bb389ef098",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4,
@@ -22739,6 +23732,9 @@
       "id": "cfea238611fd46ca9da904ae3d2a12c0",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4,
@@ -22799,6 +23795,9 @@
       "id": "561e7ec6aec94de3834acf8a2b272b2e",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           4,
@@ -22859,6 +23858,9 @@
       "id": "645ebfaafc564c3f90920d33601c1caa",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8,
@@ -22919,6 +23921,9 @@
       "id": "de0f2d96feae4d298bd161896259b758",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8,
@@ -22979,6 +23984,9 @@
       "id": "e5c0330f34ce41bdac25aa75170c5ed1",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8,
@@ -23039,6 +24047,9 @@
       "id": "9ce29235237b490092bec316498e9486",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8,
@@ -23099,6 +24110,9 @@
       "id": "1e646a649014409c931fb5ec95b590a0",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8,
@@ -23159,6 +24173,9 @@
       "id": "e45cf3dd557e4868ac7289c473e468b9",
       "name": "Tile",
       "parent": "f4fbe49687b04c32bbfb48592a0dce92",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           8,
@@ -23220,6 +24237,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           25.7,
@@ -23281,6 +24301,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           25.7,
@@ -23342,6 +24365,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           43.3,
@@ -23403,6 +24429,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           43.3,
@@ -23464,6 +24493,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           24.7,
@@ -23587,6 +24619,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           44.3,
@@ -23710,6 +24745,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           27.75,
@@ -23833,6 +24871,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           41.25,
@@ -23956,6 +24997,9 @@
       "name": "Lintel",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Lintel.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -24079,6 +25123,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           27.75,
@@ -24202,6 +25249,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           41.25,
@@ -24325,6 +25375,9 @@
       "name": "Lintel",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Lintel.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -24448,6 +25501,9 @@
       "name": "Roof",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Roof.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -24571,6 +25627,9 @@
       "name": "Checkpoint 2",
       "parent": null,
       "group": "0e0159b7789f49fe996cc03d7933b04a",
+      "editor": {
+        "icon": "Assets/Icons/Checkpoint.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -24802,6 +25861,9 @@
       "id": "2a0b86ae20e941a7b076e576bff8baff",
       "name": "Bulb",
       "parent": "f20f0424dbae4b1eb18438a9d0600e1f",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -24863,6 +25925,9 @@
       "name": "Tangerine Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           28.2,
@@ -24892,6 +25957,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           29.9,
@@ -25028,6 +26096,9 @@
       "id": "3c3cc48380b54453aa84270bd7dd111f",
       "name": "Bulb",
       "parent": "5ef9244848c44e64b24bbb3daef6a2fd",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -25089,6 +26160,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           39.2,
@@ -25118,6 +26192,9 @@
       "name": "Sky Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           40.9,
@@ -25254,6 +26331,9 @@
       "id": "91450dc815a5443c98e2bba80ddc60a4",
       "name": "Bulb",
       "parent": "d10056c52fed4ff6a5d4e5f702752b03",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -25315,6 +26395,9 @@
       "name": "Mint Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           28.2,
@@ -25344,6 +26427,9 @@
       "name": "Coral Beach Ball",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           29.9,
@@ -25480,6 +26566,9 @@
       "id": "0e3db94634394e4cb6baf3aa59570275",
       "name": "Bulb",
       "parent": "cadf69a8285a49ccbf6535f4ae949678",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -25541,6 +26630,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           39.2,
@@ -25570,6 +26662,9 @@
       "name": "Tangerine Robot",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           40.9,
@@ -25706,6 +26801,9 @@
       "id": "023f5e64c4914231a0c54840100f413e",
       "name": "Bulb",
       "parent": "75527fe5032c48ff9d6afd5a427d6a21",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -25767,6 +26865,9 @@
       "name": "Tangerine Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           29.2,
@@ -25796,6 +26897,9 @@
       "name": "Coral Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           30.9,
@@ -25932,6 +27036,9 @@
       "id": "af0e9e44de29481093435e08e5ec6d66",
       "name": "Bulb",
       "parent": "9513bf1e0c99457aa92e16ab80f2c83e",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -25993,6 +27100,9 @@
       "name": "Coral Beach Ball",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           33.7,
@@ -26022,6 +27132,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           35.4,
@@ -26051,6 +27164,9 @@
       "name": "Column",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           31.9,
@@ -26174,6 +27290,9 @@
       "name": "Column",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           37.1,
@@ -26297,6 +27416,9 @@
       "name": "Column",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           31.9,
@@ -26420,6 +27542,9 @@
       "name": "Column",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           37.1,
@@ -26543,6 +27668,9 @@
       "name": "Tangerine Mushroom",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           42.5,
@@ -26572,6 +27700,9 @@
       "name": "Tangerine Block",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           26.5,
@@ -26601,6 +27732,9 @@
       "name": "Die",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           42.5,
@@ -26630,6 +27764,9 @@
       "name": "Track Straight",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Track.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -26654,6 +27791,9 @@
       "id": "154a5315023e46fb9d7c79c4607fa2fb",
       "name": "Floor",
       "parent": "038f66f31e2d432cb1bc42dddbae1503",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -26776,6 +27916,9 @@
       "id": "a65d57ece9cf42478e97932484fe69a1",
       "name": "Left Wall",
       "parent": "038f66f31e2d432cb1bc42dddbae1503",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.3,
@@ -26898,6 +28041,9 @@
       "id": "85ef4e88e8bd469b8144aea74524a769",
       "name": "Right Wall",
       "parent": "038f66f31e2d432cb1bc42dddbae1503",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.3,
@@ -27020,6 +28166,9 @@
       "id": "e577a76eb7c84ac48f049afe78fdf11d",
       "name": "End",
       "parent": "038f66f31e2d432cb1bc42dddbae1503",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           0,
@@ -27045,6 +28194,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -27074,6 +28226,9 @@
       "name": "Checkpoint 3",
       "parent": null,
       "group": "0e0159b7789f49fe996cc03d7933b04a",
+      "editor": {
+        "icon": "Assets/Icons/Checkpoint.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -27198,6 +28353,9 @@
       "name": "Track Turn Right",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Track Turn.png"
+      },
       "transform": {
         "position": [
           34.5,
@@ -27222,6 +28380,9 @@
       "id": "c5184ea2b01540e8b81db5744cba65c2",
       "name": "Floor 1",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0.043337,
@@ -27344,6 +28505,9 @@
       "id": "27302d6b11434f88ac94b0ba2706846e",
       "name": "Left Wall 1",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.240772,
@@ -27466,6 +28630,9 @@
       "id": "06b1b805ac54431ebc8c6f58e7a310a7",
       "name": "Floor 2",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0.387537,
@@ -27588,6 +28755,9 @@
       "id": "39e4d80ece854539abf8b314e2ba55df",
       "name": "Left Wall 2",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -2.770366,
@@ -27710,6 +28880,9 @@
       "id": "49f7f68fe1db45358a8203c59807d428",
       "name": "Floor 3",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           1.062709,
@@ -27832,6 +29005,9 @@
       "id": "958c05d2ae694ed9a106bda1678512de",
       "name": "Left Wall 3",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -1.847632,
@@ -27954,6 +29130,9 @@
       "id": "91a9a6987d47476e88716c1a0c6e3527",
       "name": "Floor 4",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           2.042906,
@@ -28076,6 +29255,9 @@
       "id": "2bdc9704e67945d089d0ba2af202e0c5",
       "name": "Left Wall 4",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -0.508029,
@@ -28198,6 +29380,9 @@
       "id": "e8bfb92f56e74dba8d47d28851cb96f2",
       "name": "Floor 5",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           3.29046,
@@ -28320,6 +29505,9 @@
       "id": "c8e221536d5342f0a294e9ce068b973e",
       "name": "Left Wall 5",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           1.196963,
@@ -28442,6 +29630,9 @@
       "id": "c56700bdeae44e13b586aecb67eb6cb3",
       "name": "Floor 6",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           4.75743,
@@ -28564,6 +29755,9 @@
       "id": "4a82754d4ee8413d94e6ef43ba7dc3f8",
       "name": "Left Wall 6",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.20182,
@@ -28686,6 +29880,9 @@
       "id": "02da77aebf414156987278c2b46c04bb",
       "name": "Floor 7",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           6.387438,
@@ -28808,6 +30005,9 @@
       "id": "8e1f6701d2bb4656b7869ca134e8f518",
       "name": "Left Wall 7",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           5.429498,
@@ -28930,6 +30130,9 @@
       "id": "a94d0ad2ffa64897b6ebe0d4f1a6a7b1",
       "name": "Floor 8",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           8.117846,
@@ -29052,6 +30255,9 @@
       "id": "71b09855fd47460fb6d4d88b105880e1",
       "name": "Left Wall 8",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           7.794389,
@@ -29174,6 +30380,9 @@
       "id": "2f37081a98b644c183b4cf31e946b795",
       "name": "End",
       "parent": "11fabc4aa1f44fc996b4972444009000",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           9,
@@ -29199,6 +30408,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           31.5,
@@ -29260,6 +30472,9 @@
       "name": "Track Ramp Up",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Ramp Up.png"
+      },
       "transform": {
         "position": [
           25.5,
@@ -29284,6 +30499,9 @@
       "id": "99028e9df3f64f58b9cc846f4d07bc3c",
       "name": "Floor",
       "parent": "ebd17315d0e548518e7ffef724cdad6b",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -29406,6 +30624,9 @@
       "id": "21b66d5789b14749bdb452a372bd34d4",
       "name": "End",
       "parent": "ebd17315d0e548518e7ffef724cdad6b",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           0,
@@ -29431,6 +30652,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           22.0335,
@@ -29460,6 +30684,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           18.567,
@@ -29489,6 +30716,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           15.1004,
@@ -29518,6 +30748,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           11.6339,
@@ -29547,6 +30780,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           16.167383,
@@ -29608,6 +30844,9 @@
       "name": "Duck",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           21.5,
@@ -29637,6 +30876,9 @@
       "name": "Tangerine Car",
       "parent": null,
       "group": "f5868f8df4f44dd4986f6f747579ab37",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           15.5,
@@ -29666,6 +30908,9 @@
       "name": "Track Straight",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Track.png"
+      },
       "transform": {
         "position": [
           8.167383,
@@ -29690,6 +30935,9 @@
       "id": "c3b454343f8541c686b29f0537faeeea",
       "name": "Floor",
       "parent": "1be66d38bfba4b35826f4d738e72345d",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -29812,6 +31060,9 @@
       "id": "8d14639eaa0b45c2a5d5d4eda22a150d",
       "name": "Left Wall",
       "parent": "1be66d38bfba4b35826f4d738e72345d",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -3.3,
@@ -29934,6 +31185,9 @@
       "id": "1d773cb13eec41859bed392352a343f7",
       "name": "Right Wall",
       "parent": "1be66d38bfba4b35826f4d738e72345d",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.3,
@@ -30056,6 +31310,9 @@
       "id": "157bce9f8702419e83386b1cb4751f5e",
       "name": "End",
       "parent": "1be66d38bfba4b35826f4d738e72345d",
+      "editor": {
+        "icon": "Pin"
+      },
       "transform": {
         "position": [
           0,
@@ -30081,6 +31338,9 @@
       "name": "Arrow",
       "parent": null,
       "group": "79060282fe324132b7c4b7b0b7d722e7",
+      "editor": {
+        "icon": "Assets/Icons/Arrow Sign.png"
+      },
       "transform": {
         "position": [
           5.9674,
@@ -30110,6 +31370,9 @@
       "name": "Gate B",
       "parent": null,
       "group": "49f8eb495e3c43cabf927e5e0a787e22",
+      "editor": {
+        "icon": "Assets/Icons/Gate.png"
+      },
       "transform": {
         "position": [
           6.367384,
@@ -30241,6 +31504,9 @@
       "id": "b2feda8a74124e819651622b5cd846d2",
       "name": "Door",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Assets/Icons/Door.png"
+      },
       "transform": {
         "position": [
           0,
@@ -30396,6 +31662,9 @@
       "id": "bb6066a1215949258e90992319faf733",
       "name": "Stripe",
       "parent": "b2feda8a74124e819651622b5cd846d2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.3,
@@ -30456,6 +31725,9 @@
       "id": "2b5794149ba84d3994b5744a8c0a7526",
       "name": "Stripe",
       "parent": "b2feda8a74124e819651622b5cd846d2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -30516,6 +31788,9 @@
       "id": "d6f2ee5965b0470e9c002e66fda2f2f2",
       "name": "Stripe",
       "parent": "b2feda8a74124e819651622b5cd846d2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.3,
@@ -30576,6 +31851,9 @@
       "id": "a431383280554360a0dde0cbe4a5089d",
       "name": "Post",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -3.65,
@@ -30698,6 +31976,9 @@
       "id": "af7e8b67ea794c679ac511882843cac1",
       "name": "Post",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           3.65,
@@ -30820,6 +32101,9 @@
       "id": "c16ae5cfdfb241eea1b9eedb0dd3dc1f",
       "name": "Lintel",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Assets/Icons/Lintel.png"
+      },
       "transform": {
         "position": [
           0,
@@ -30942,6 +32226,9 @@
       "id": "cb0446627b624196a3997b47a41a31b5",
       "name": "Size",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Scale"
+      },
       "transform": {
         "position": [
           0,
@@ -31002,6 +32289,9 @@
       "id": "73361769848f428f9257e9892ba1761d",
       "name": "Socket",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -1,
@@ -31062,6 +32352,10 @@
       "id": "f73442c7fb2047de894870d4c61ce1e9",
       "name": "Red",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "PointLight",
+        "iconColor": "#E35D5B"
+      },
       "transform": {
         "position": [
           -1,
@@ -31229,6 +32523,9 @@
       "id": "711eab78df194bff9436a3e6e1e2640a",
       "name": "Socket",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -31290,6 +32587,10 @@
       "name": "Amber",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
       "active": false,
+      "editor": {
+        "icon": "PointLight",
+        "iconColor": "#E9B949"
+      },
       "transform": {
         "position": [
           0,
@@ -31457,6 +32758,9 @@
       "id": "9f75d2db9865467298b674ccef1cd525",
       "name": "Socket",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           1,
@@ -31518,6 +32822,10 @@
       "name": "Green",
       "parent": "54bf7afe5bd14e0ea7816a057f7fbf2e",
       "active": false,
+      "editor": {
+        "icon": "PointLight",
+        "iconColor": "#7BD88F"
+      },
       "transform": {
         "position": [
           1,
@@ -31686,6 +32994,9 @@
       "name": "Goal Platform",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           -4.232616,
@@ -31710,6 +33021,9 @@
       "id": "c5d1e36d9e864fd0befed1331fcd6129",
       "name": "Floor",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Floor.png"
+      },
       "transform": {
         "position": [
           0,
@@ -31797,6 +33111,9 @@
       "id": "6d5091b5d7734e53accb216bc302511f",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -6.4,
@@ -31857,6 +33174,9 @@
       "id": "112a6fa3d16a452b8c24bf45ae220457",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -6.4,
@@ -31917,6 +33237,9 @@
       "id": "3b36c5b2785b4abfb32c2cc57e3caba0",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -6.4,
@@ -31977,6 +33300,9 @@
       "id": "b75fe1b9fee44985b8760e4907740649",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -6.4,
@@ -32037,6 +33363,9 @@
       "id": "2157c7165b57415b9f0db0bc1e45d353",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -3.2,
@@ -32097,6 +33426,9 @@
       "id": "0def792f966545948e5076ca9427f506",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -3.2,
@@ -32157,6 +33489,9 @@
       "id": "c64c3060ec94443fb5c5c3c70780f760",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -3.2,
@@ -32217,6 +33552,9 @@
       "id": "cef5c96cc1d6463892019d2ab2a85e69",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           -3.2,
@@ -32277,6 +33615,9 @@
       "id": "23909845976941ad8009091f3d688553",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -32337,6 +33678,9 @@
       "id": "2ee686044a2f4875a4ab877b91b8b0c2",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -32397,6 +33741,9 @@
       "id": "e6299106e2d54f44a6b8f2daee9dca26",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -32457,6 +33804,9 @@
       "id": "99c1c44fc14c4234815d249450ce880b",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           0,
@@ -32517,6 +33867,9 @@
       "id": "61b228e7f37d4edea95e6bfbe09bae3a",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           3.2,
@@ -32577,6 +33930,9 @@
       "id": "f1c8b32d753a4eba99e92aa0b774ca9e",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           3.2,
@@ -32637,6 +33993,9 @@
       "id": "b5994174da3e4bbcb7ab74d46bdbac12",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           3.2,
@@ -32697,6 +34056,9 @@
       "id": "1822a614e0ff4ff0969887cf4a639068",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           3.2,
@@ -32757,6 +34119,9 @@
       "id": "87b4b2bb9b0e4ae081fde3e36c91d675",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           6.4,
@@ -32817,6 +34182,9 @@
       "id": "47c6317fc292408dbfc7d789390be75d",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           6.4,
@@ -32877,6 +34245,9 @@
       "id": "e69ff4f06656403884130e6e55958994",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           6.4,
@@ -32937,6 +34308,9 @@
       "id": "d5e675c67632448e95a2242fed2ea438",
       "name": "Tile",
       "parent": "238978fd3a444e298a3dc4a17c1fa022",
+      "editor": {
+        "icon": "Assets/Icons/Tile.png"
+      },
       "transform": {
         "position": [
           6.4,
@@ -32998,6 +34372,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -11.032617,
@@ -33059,6 +34436,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -11.032617,
@@ -33120,6 +34500,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           2.567384,
@@ -33181,6 +34564,9 @@
       "name": "Pillar",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           2.567384,
@@ -33242,6 +34628,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -4.232616,
@@ -33365,6 +34754,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -4.232616,
@@ -33488,6 +34880,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           -12.032617,
@@ -33611,6 +35006,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.567384,
@@ -33734,6 +35132,9 @@
       "name": "Wall",
       "parent": null,
       "group": "9d36b915b8714be2a4e59e30232c2af6",
+      "editor": {
+        "icon": "Assets/Icons/Wall.png"
+      },
       "transform": {
         "position": [
           3.567384,
@@ -33857,6 +35258,9 @@
       "name": "Goal",
       "parent": null,
       "group": "b76190ca9c644fccb86b3e01191c216b",
+      "editor": {
+        "icon": "Assets/Icons/Goal Flag.png"
+      },
       "transform": {
         "position": [
           -6.232616,
@@ -33963,6 +35367,9 @@
       "id": "65e57d94b73c4445aacc0ec383360bea",
       "name": "Step",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Podium.png"
+      },
       "transform": {
         "position": [
           0,
@@ -34023,6 +35430,9 @@
       "id": "8b707a1ca0f045f5960a06ef4ffb5d35",
       "name": "Step",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Podium.png"
+      },
       "transform": {
         "position": [
           0,
@@ -34083,6 +35493,9 @@
       "id": "c72d3717d184469dbad53f98ad1ccea5",
       "name": "Step",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Podium.png"
+      },
       "transform": {
         "position": [
           0,
@@ -34251,6 +35664,9 @@
       "id": "a523b7c5e7d84e8da8d0e188bc0a2792",
       "name": "Lamp",
       "parent": "45e8a2ec0d2b44c6917f5729836dd0d9",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -34311,6 +35727,9 @@
       "id": "3a9394a4814e4a26b71810e52ff49683",
       "name": "Lamp",
       "parent": "45e8a2ec0d2b44c6917f5729836dd0d9",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           2.404163,
@@ -34371,6 +35790,9 @@
       "id": "0c7fe9b653754f12a37b0738d6a65b1c",
       "name": "Lamp",
       "parent": "45e8a2ec0d2b44c6917f5729836dd0d9",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           2.404163,
@@ -34431,6 +35853,9 @@
       "id": "f54aae7e150f4efba156677b431efe78",
       "name": "Lamp",
       "parent": "45e8a2ec0d2b44c6917f5729836dd0d9",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -34491,6 +35916,9 @@
       "id": "6bea7261ec6549869e292385df8cf094",
       "name": "Lamp",
       "parent": "45e8a2ec0d2b44c6917f5729836dd0d9",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           -2.404163,
@@ -34551,6 +35979,9 @@
       "id": "11869b2f41994abe9ce48dfab6b25f6b",
       "name": "Lamp",
       "parent": "45e8a2ec0d2b44c6917f5729836dd0d9",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           -2.404163,
@@ -34611,6 +36042,9 @@
       "id": "5b72d04ea1174f86a481b79be002424c",
       "name": "Post",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           0,
@@ -34671,6 +36105,9 @@
       "id": "a43be8dc3bac42f2932c837f7d2c90d7",
       "name": "Lamp",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -34731,6 +36168,9 @@
       "id": "7a3967370b43443eb04bdf5661344a45",
       "name": "Post",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           2.404163,
@@ -34791,6 +36231,9 @@
       "id": "718db18510df4ae6b971d1c8afd7b37f",
       "name": "Lamp",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           2.404163,
@@ -34851,6 +36294,9 @@
       "id": "406edf2dfe344f3792f56f0ba427b784",
       "name": "Post",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           2.404163,
@@ -34911,6 +36357,9 @@
       "id": "8b15d95187054c93ab5071463b3b85d2",
       "name": "Lamp",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           2.404163,
@@ -34971,6 +36420,9 @@
       "id": "408748f969af4cdbbf55ef54aaba46d5",
       "name": "Post",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           0,
@@ -35031,6 +36483,9 @@
       "id": "486312b21ed948c1b3318e162981a2f9",
       "name": "Lamp",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           0,
@@ -35091,6 +36546,9 @@
       "id": "a5f5a3dfc9f14b01b55d6b32104d40ad",
       "name": "Post",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -2.404163,
@@ -35151,6 +36609,9 @@
       "id": "64abbd98d96e4cc9acb45e2719d3c717",
       "name": "Lamp",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           -2.404163,
@@ -35211,6 +36672,9 @@
       "id": "3c428607599549c18a76226d878bc427",
       "name": "Post",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Assets/Icons/Pillar.png"
+      },
       "transform": {
         "position": [
           -2.404163,
@@ -35271,6 +36735,9 @@
       "id": "1df15a7330fc42649ec9ba80c9eb1476",
       "name": "Lamp",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "PointLight"
+      },
       "transform": {
         "position": [
           -2.404163,
@@ -35331,6 +36798,9 @@
       "id": "db8b720347e1424896e98434358d3790",
       "name": "Ring",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35391,6 +36861,9 @@
       "id": "e40a0815e05e4f74be6a88b81c898d55",
       "name": "Ring",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35451,6 +36924,9 @@
       "id": "1eea3c62dea4438aa5989ca918d4d628",
       "name": "Ring",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35511,6 +36987,9 @@
       "id": "5d525e37989749dd9ebdfae2deee42a9",
       "name": "Ring",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35571,6 +37050,9 @@
       "id": "c09ed359866e49d9822a3310194d8d35",
       "name": "Ring",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35631,6 +37113,9 @@
       "id": "9d94d6a011994e7f950f8cb37c346156",
       "name": "Ring",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35691,6 +37176,9 @@
       "id": "cc3079724c604715b1074ebe0df4513f",
       "name": "Star",
       "parent": "624c3b3b3bfd428c8c6f64a6166bb385",
+      "editor": {
+        "icon": "Star"
+      },
       "transform": {
         "position": [
           -4.2,
@@ -35834,6 +37322,9 @@
       "name": "Carpet",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Rug.png"
+      },
       "transform": {
         "position": [
           14,
@@ -35895,6 +37386,9 @@
       "name": "Rug",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Rug.png"
+      },
       "transform": {
         "position": [
           14,
@@ -35956,6 +37450,9 @@
       "name": "Rug",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Rug.png"
+      },
       "transform": {
         "position": [
           14,
@@ -36017,6 +37514,9 @@
       "name": "Rug",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Rug.png"
+      },
       "transform": {
         "position": [
           14,
@@ -36078,6 +37578,9 @@
       "name": "Rug",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Rug.png"
+      },
       "transform": {
         "position": [
           14,
@@ -36139,6 +37642,9 @@
       "name": "Rug",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Rug.png"
+      },
       "transform": {
         "position": [
           14,
@@ -36200,6 +37706,9 @@
       "name": "Duck",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Duck.png"
+      },
       "transform": {
         "position": [
           -34,
@@ -36224,6 +37733,9 @@
       "id": "c0c7bae56bc14fae83d3333ce23cdda5",
       "name": "Part 1",
       "parent": "6a796f4dc91d446e9f71032afa2c06b2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -36284,6 +37796,9 @@
       "id": "0e2307c2af99434e834296aac1d73642",
       "name": "Part 2",
       "parent": "6a796f4dc91d446e9f71032afa2c06b2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -36344,6 +37859,9 @@
       "id": "691eeff78af8465fba659e2a6df6f921",
       "name": "Part 3",
       "parent": "6a796f4dc91d446e9f71032afa2c06b2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -36404,6 +37922,9 @@
       "id": "96278adb384540a38134d7ea0ed24516",
       "name": "Part 4",
       "parent": "6a796f4dc91d446e9f71032afa2c06b2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.13,
@@ -36464,6 +37985,9 @@
       "id": "9d8b64c3cdf8434b877f0ba3fe4b6ee2",
       "name": "Part 5",
       "parent": "6a796f4dc91d446e9f71032afa2c06b2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.13,
@@ -36524,6 +38048,9 @@
       "id": "97a5162861ab46bfab9ac9935ebd8dfc",
       "name": "Part 6",
       "parent": "6a796f4dc91d446e9f71032afa2c06b2",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -36585,6 +38112,9 @@
       "name": "Coral Robot",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Robot.png"
+      },
       "transform": {
         "position": [
           58,
@@ -36609,6 +38139,9 @@
       "id": "b1e5057f8a5e4cd9a57781a4bf8e766d",
       "name": "Part 1",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -36669,6 +38202,9 @@
       "id": "a3af9d68457e4f41a367c3e35715b2ee",
       "name": "Part 2",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -36729,6 +38265,9 @@
       "id": "4fe34385516f45cda635629a9e5bbacd",
       "name": "Part 3",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.09,
@@ -36789,6 +38328,9 @@
       "id": "3614f778e4b44c18af7ae29ae550f939",
       "name": "Part 4",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.09,
@@ -36849,6 +38391,9 @@
       "id": "28752d7e9ac24c7a95bc5829f4617fbb",
       "name": "Part 5",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.12,
@@ -36909,6 +38454,9 @@
       "id": "44b02fd86eea4aa0ab7aa2eefbe0e3dd",
       "name": "Part 6",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.12,
@@ -36969,6 +38517,9 @@
       "id": "b7eaf5dac985418d838459d9f1f31a69",
       "name": "Part 7",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.3,
@@ -37029,6 +38580,9 @@
       "id": "937467ee4e62465c946d503785bceeb0",
       "name": "Part 8",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.3,
@@ -37089,6 +38643,9 @@
       "id": "8e2edf1d284b4e799741415ec95b56ea",
       "name": "Part 9",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37149,6 +38706,9 @@
       "id": "5f90bb0f436642b5ae14b06ee60ccfe2",
       "name": "Part 10",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37209,6 +38769,9 @@
       "id": "d7bca8efacff4153b4764a779a4d76df",
       "name": "Part 11",
       "parent": "31d748ababb74983b255efc5c46271c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37270,6 +38833,9 @@
       "name": "Sky Block",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -26,
@@ -37294,6 +38860,9 @@
       "id": "80708a4ee2d745e2b02717c20aea84c8",
       "name": "Part 1",
       "parent": "0e8a1d9dec0b4298bf1df206276c78c8",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37354,6 +38923,9 @@
       "id": "fed96d7355674a6994ed45ef221e51dc",
       "name": "Part 2",
       "parent": "0e8a1d9dec0b4298bf1df206276c78c8",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37414,6 +38986,9 @@
       "id": "ef6993b4d5384934b35cd5f53fc2707f",
       "name": "Part 3",
       "parent": "0e8a1d9dec0b4298bf1df206276c78c8",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37474,6 +39049,9 @@
       "id": "9a023f7446a0417f8108f7b65cac39b4",
       "name": "Part 4",
       "parent": "0e8a1d9dec0b4298bf1df206276c78c8",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37534,6 +39112,9 @@
       "id": "a9bab9f164c24e3facd8c18af03455a8",
       "name": "Part 5",
       "parent": "0e8a1d9dec0b4298bf1df206276c78c8",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37595,6 +39176,9 @@
       "name": "Coral Block",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Block.png"
+      },
       "transform": {
         "position": [
           -10,
@@ -37619,6 +39203,9 @@
       "id": "3afd2facb36146c280abcb2f7ac41efe",
       "name": "Part 1",
       "parent": "d02226ee13b849d7b422ab547218d17a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37679,6 +39266,9 @@
       "id": "3801fba6f7204b718ca4998623fd34fb",
       "name": "Part 2",
       "parent": "d02226ee13b849d7b422ab547218d17a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37739,6 +39329,9 @@
       "id": "d3bfbfe5c0384ca5ab1c382a89e0e1b8",
       "name": "Part 3",
       "parent": "d02226ee13b849d7b422ab547218d17a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37799,6 +39392,9 @@
       "id": "10f962111aaf49e28dfe981dd5e85536",
       "name": "Part 4",
       "parent": "d02226ee13b849d7b422ab547218d17a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37859,6 +39455,9 @@
       "id": "215f87ceb5144cab92af2b113b122055",
       "name": "Part 5",
       "parent": "d02226ee13b849d7b422ab547218d17a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -37920,6 +39519,9 @@
       "name": "Die",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Die.png"
+      },
       "transform": {
         "position": [
           72,
@@ -37944,6 +39546,9 @@
       "id": "ffca6cd9c0ad4e7daa48d2b88c411d22",
       "name": "Part 1",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -38004,6 +39609,9 @@
       "id": "148ef453010746c08d28a28192b61a4d",
       "name": "Part 2",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.24,
@@ -38064,6 +39672,9 @@
       "id": "ce840827c2f2411e9b55030f7c346875",
       "name": "Part 3",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.24,
@@ -38124,6 +39735,9 @@
       "id": "a6d896fafc6943649d0768160f94d0d5",
       "name": "Part 4",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -38184,6 +39798,9 @@
       "id": "ff145fc238ee46da8ad0d4323455b478",
       "name": "Part 5",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.24,
@@ -38244,6 +39861,9 @@
       "id": "57f6bf5212b946878775f6f0bfcf82b6",
       "name": "Part 6",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.24,
@@ -38304,6 +39924,9 @@
       "id": "0d4c3328e9c04879b8f52c3dd319e87d",
       "name": "Part 7",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -38364,6 +39987,9 @@
       "id": "ce43f124567747408cf2133428099202",
       "name": "Part 8",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.5,
@@ -38424,6 +40050,9 @@
       "id": "f35a24ba587b49afbf494c35b234a587",
       "name": "Part 9",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.5,
@@ -38484,6 +40113,9 @@
       "id": "d110a4e5a7bb4d60994c40b5157763ef",
       "name": "Part 10",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.5,
@@ -38544,6 +40176,9 @@
       "id": "e187ba5b89c64c09bd9af65fbe71d002",
       "name": "Part 11",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.5,
@@ -38604,6 +40239,9 @@
       "id": "6be5478e22284649a847ddd1d78135b4",
       "name": "Part 12",
       "parent": "94282b58ab954b79b4df9759a3abb186",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.5,
@@ -38665,6 +40303,9 @@
       "name": "Coral Mushroom",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Mushroom.png"
+      },
       "transform": {
         "position": [
           6,
@@ -38689,6 +40330,9 @@
       "id": "a9c3e4f550b141a2a56fd56abde45612",
       "name": "Part 1",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -38749,6 +40393,9 @@
       "id": "87725d03e2594d168f58da38eab4321c",
       "name": "Part 2",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -38809,6 +40456,9 @@
       "id": "97c1277d31b14542b092ec1867d57b5d",
       "name": "Part 3",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -38869,6 +40519,9 @@
       "id": "0345e3a5a7414e43bbf0bc539a6e32eb",
       "name": "Part 4",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.25,
@@ -38929,6 +40582,9 @@
       "id": "f3594dd7c17c4c4fa442ccbb51421000",
       "name": "Part 5",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.22,
@@ -38989,6 +40645,9 @@
       "id": "f08f13798e0f42f6a181fd1c416b0ace",
       "name": "Part 6",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.02,
@@ -39049,6 +40708,9 @@
       "id": "dbd8c9775d6146be942dcd78e58ab77e",
       "name": "Part 7",
       "parent": "972c46dce756481da0c50d93bf66fdb5",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39110,6 +40772,9 @@
       "name": "Tangerine Car",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Car.png"
+      },
       "transform": {
         "position": [
           58,
@@ -39134,6 +40799,9 @@
       "id": "3ae87aaf13c449cea70a18cf486d3069",
       "name": "Part 1",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39194,6 +40862,9 @@
       "id": "65329faf9f624f308ca8c2f7169932df",
       "name": "Part 2",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39254,6 +40925,9 @@
       "id": "068d38bfa5224648b939ad92db24bdef",
       "name": "Part 3",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39314,6 +40988,9 @@
       "id": "63bf3f2a5f3f44758ddb5cde324d13ea",
       "name": "Part 4",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.24,
@@ -39374,6 +41051,9 @@
       "id": "1d5c876944774a4aa5e766754278f16c",
       "name": "Part 5",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.24,
@@ -39434,6 +41114,9 @@
       "id": "6651d3f22d864807a939e499d523016d",
       "name": "Part 6",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.24,
@@ -39494,6 +41177,9 @@
       "id": "6ba465446e9846c9bdc895d7e3d791da",
       "name": "Part 7",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.24,
@@ -39554,6 +41240,9 @@
       "id": "991b2ad92e1646219e00feda3d33f3d8",
       "name": "Part 8",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.16,
@@ -39614,6 +41303,9 @@
       "id": "8d585543a76f4ccb91ca84b99fa2d244",
       "name": "Part 9",
       "parent": "1da666dd7c0e4679988492fdcd3c2820",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.16,
@@ -39675,6 +41367,9 @@
       "name": "Coral Beach Ball",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Beach Ball.png"
+      },
       "transform": {
         "position": [
           -40,
@@ -39699,6 +41394,9 @@
       "id": "fc6f0cc59fd040528c16e5b855ea04ca",
       "name": "Part 1",
       "parent": "44724b60264047f6ac6c578a12ecc263",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39759,6 +41457,9 @@
       "id": "39db04297f20446ab6459d555a50650e",
       "name": "Part 2",
       "parent": "44724b60264047f6ac6c578a12ecc263",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39819,6 +41520,9 @@
       "id": "2f02e583dea145abb8f399317b8a7069",
       "name": "Part 3",
       "parent": "44724b60264047f6ac6c578a12ecc263",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39879,6 +41583,9 @@
       "id": "fd019b17aef246be9fc1db80d92c718f",
       "name": "Part 4",
       "parent": "44724b60264047f6ac6c578a12ecc263",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -39940,6 +41647,9 @@
       "name": "Sunny Pencil",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Pencil.png"
+      },
       "transform": {
         "position": [
           20,
@@ -39964,6 +41674,9 @@
       "id": "1b17f852598f424fa58796e616545087",
       "name": "Part 1",
       "parent": "8d7c753370414edf87950f0a442984c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -40024,6 +41737,9 @@
       "id": "30773001f1ef4b9f9fc4903b0244a080",
       "name": "Part 2",
       "parent": "8d7c753370414edf87950f0a442984c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -40084,6 +41800,9 @@
       "id": "16162bf304c8426d8659eb52cd0bf7ae",
       "name": "Part 3",
       "parent": "8d7c753370414edf87950f0a442984c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -40144,6 +41863,9 @@
       "id": "ac9ba15482e54698914b53f0d7c40d38",
       "name": "Part 4",
       "parent": "8d7c753370414edf87950f0a442984c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -40204,6 +41926,9 @@
       "id": "b67a043e0e5c47aaa179e32d4a41ca64",
       "name": "Part 5",
       "parent": "8d7c753370414edf87950f0a442984c3",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -40265,6 +41990,9 @@
       "name": "Sky Brick",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Brick.png"
+      },
       "transform": {
         "position": [
           36,
@@ -40289,6 +42017,9 @@
       "id": "988aa8153ccf44aca483199fb768db95",
       "name": "Part 1",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0,
@@ -40349,6 +42080,9 @@
       "id": "2db7ed879d524956bbb3a1b3a84e4b44",
       "name": "Part 2",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.36,
@@ -40409,6 +42143,9 @@
       "id": "26681e7737384e29b4e4b947f3564b0f",
       "name": "Part 3",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.36,
@@ -40469,6 +42206,9 @@
       "id": "4fe015691db74ede9057e9b13af6f133",
       "name": "Part 4",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.12,
@@ -40529,6 +42269,9 @@
       "id": "7f829619a3c74c1b9af3be807fbab84e",
       "name": "Part 5",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           -0.12,
@@ -40589,6 +42332,9 @@
       "id": "0324ece062b44598bcdc4eb54f5586ef",
       "name": "Part 6",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.12,
@@ -40649,6 +42395,9 @@
       "id": "503acc245cd84b9b8c37ade39983224f",
       "name": "Part 7",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.12,
@@ -40709,6 +42458,9 @@
       "id": "b51558fa56ae4effb8990f36e677c963",
       "name": "Part 8",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.36,
@@ -40769,6 +42521,9 @@
       "id": "cc90bbe9795342768837dcd01b0da4ed",
       "name": "Part 9",
       "parent": "41574ac74725485c94d2da583712751a",
+      "editor": {
+        "icon": "Submesh"
+      },
       "transform": {
         "position": [
           0.36,
@@ -40830,6 +42585,9 @@
       "name": "Fall Zone",
       "parent": null,
       "group": "2eca1d056a884bc39d99736f605c5e78",
+      "editor": {
+        "icon": "Assets/Icons/Fall Zone.png"
+      },
       "transform": {
         "position": [
           14,
@@ -40923,6 +42681,9 @@
       "name": "Environment",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Lighting"
+      },
       "transform": {
         "position": [
           0,
@@ -40963,6 +42724,9 @@
       "name": "Dark Hall Mood",
       "parent": null,
       "group": "3e063ddd5aed435e9c00e22ae13e9592",
+      "editor": {
+        "icon": "Effects"
+      },
       "transform": {
         "position": [
           34.5,

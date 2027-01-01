@@ -102,8 +102,11 @@ namespace xgEditor.CoreCLR
         private static void Drop(PrefabInstance instance)
         {
             _instances.Remove(instance.Root.Value);
+            Mark(instance.Root, false);
             Version++;
         }
+
+        private static void Mark(ActorID root, bool on) => ActorTree.SetTraits(root, NodeTraits.Prefab, on ? NodeTraits.Prefab : NodeTraits.None);
 
         public static void Forget(EditorScene scene)
         {
@@ -167,6 +170,7 @@ namespace xgEditor.CoreCLR
             PrefabInstance instance = new(scene, root, guid) { Members = members.DeepClone().AsObject() };
             instance.Overrides.AddRange(overrides.Select(o => o.Clone()));
             _instances[root.Value] = instance;
+            Mark(root, true);
             Resolve(instance);
             instance.Actors[instance.Current.Root] = root;
             instance.Paths[root.Value] = instance.Current.Root;
@@ -740,6 +744,7 @@ namespace xgEditor.CoreCLR
             foreach (PrefabInstance inner in _instances.Values.Where(i => paths.ContainsKey(i.Root.Value)).ToList())
                 Drop(inner);
             _instances[root.Value] = instance;
+            Mark(root, true);
             Resolve(instance);
             foreach ((ulong actor, string path) in paths)
                 if (actor != root.Value)

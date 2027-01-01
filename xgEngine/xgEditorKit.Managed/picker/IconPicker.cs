@@ -48,6 +48,8 @@ namespace xg.editor
             Icon.Play, Icon.Pause, Icon.Step, Icon.PlayWindow,
         };
         private static IReadOnlyList<Icon>? _builtInIcons;
+        // Not StyleColor.Icon, which the kit draws in each icon's own default tint (Tint Icons).
+        private static readonly Color32 _untinted = new(200, 200, 200, 255);
         private static readonly string?[] _tints = { null, "#7CC4FF", "#7BD88F", "#E9B949", "#E35D5B", "#B48EF0" };
 
         private readonly string _id;
@@ -295,7 +297,7 @@ namespace xg.editor
                     ComponentIcons.Resolve(choice.Name, null, Icon.Image).Draw(draw, cell.Center, 20.0f);
                 else
                 {
-                    Color32 color = selected ? Style.Color(StyleColor.TextOnAccent) : ComponentIcons.ParseColor(_current?.Color) ?? Style.Color(StyleColor.Icon);
+                    Color32 color = selected ? Style.Color(StyleColor.TextOnAccent) : ComponentIcons.ParseColor(_current?.Color) ?? _untinted;
                     draw.Icon(choice.Icon, cell.Center, 16.0f, color);
                 }
                 if (hit.Hovered())

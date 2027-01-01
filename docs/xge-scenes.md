@@ -165,7 +165,7 @@ actor.Layer = 2;
 camera.Layers = ~(1u << 2);                              // all but layer 2
 ```
 
-`MatchesTraits` asks several things at once. `HasTransform`, `Inactive` and `InactiveInHierarchy` are kept by the engine: they can be asked for, not set.
+`MatchesTraits` asks several things at once. `HasTransform`, `Inactive` and `InactiveInHierarchy` are kept by the engine: they can be asked for, not set. So is `Prefab`, which the editor keeps on the root of each prefab instance. The Inspector and the Hierarchy show it, `@trait:prefab` and the filter find it, and it goes when the instance is unpacked. It isn't saved, and a built game doesn't have it.
 
 Editor scripts can use the same controls from `xg.editor`: `IconField` (an icon and its tint), `LayerMaskField`, `TraitMaskField`, and `NodeLabelLook` for a trait's or layer's icon and colour.
 

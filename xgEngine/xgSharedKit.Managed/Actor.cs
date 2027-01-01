@@ -125,12 +125,12 @@ namespace xg
         // True when the actor has every trait of with and none of without.
         public bool MatchesTraits(NodeTraits with, NodeTraits without = NodeTraits.None) => (Traits & (with | without)) == with;
 
-        // Turns traits on or off. The ones the engine keeps (Active's, HasTransform) can't be set.
+        // Turns traits on or off. The ones the engine keeps (Active's, HasTransform) and Prefab can't be set.
         public void SetTrait(NodeTraits traits, bool on)
         {
             ThrowIfDestroyed();
             if ((traits & ~ActorTree.Settable) != 0)
-                throw new ArgumentException("The engine keeps this trait: use SetActive, AddTransform or RemoveComponent.", nameof(traits));
+                throw new ArgumentException((traits & NodeTraits.Prefab) != 0 ? "The editor keeps the Prefab trait." : "The engine keeps this trait: use SetActive, AddTransform or RemoveComponent.", nameof(traits));
             if (!ActorTree.SetTraits(ID, traits, on ? traits : NodeTraits.None))
                 throw new InvalidOperationException($"Cannot change the traits of actor {(ulong)ID}.");
         }

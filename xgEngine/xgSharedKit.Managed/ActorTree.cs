@@ -124,8 +124,8 @@ namespace xg
 
         public const uint LayerCount = 32;
 
-        // The traits a caller can set: all but those the engine keeps.
-        public const NodeTraits Settable = ~(NodeTraits.Inactive | NodeTraits.InactiveInHierarchy | NodeTraits.HasTransform);
+        // The traits a caller can set, and the ones that are saved: all but those the engine or the editor (Prefab) keeps.
+        public const NodeTraits Settable = ~(NodeTraits.Inactive | NodeTraits.InactiveInHierarchy | NodeTraits.HasTransform | NodeTraits.Prefab);
 
         // An actor's own traits; children don't inherit them. Active is two of the bits, changed with SetActive.
         public static NodeTraits GetTraits(ActorID id)

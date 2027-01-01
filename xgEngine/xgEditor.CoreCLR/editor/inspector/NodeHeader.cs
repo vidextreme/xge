@@ -14,6 +14,8 @@ namespace xgEditor.CoreCLR
     internal sealed class NodeHeader
     {
         private const int Navmesh = 4;
+        // Shown, never changed here: the editor keeps it.
+        internal const int Prefab = 5;
         private const float CapsuleHeight = 18.0f;
         private const float CapsuleGap = 4.0f;
         private const float CapsulePad = 8.0f;
@@ -170,9 +172,21 @@ namespace xgEditor.CoreCLR
         // Include in Navmesh is saved inverted.
         internal static bool Has(ActorID actor, int trait) => (ActorTree.GetTraits(actor) & Bit(trait)) != 0 != (trait == Navmesh);
 
-        internal static string NameOf(int trait) => trait == Navmesh ? "Include in Navmesh" : TraitProjectSettings.Active.Name(trait);
+        internal static string NameOf(int trait) => trait switch
+        {
+            Navmesh => "Include in Navmesh",
+            Prefab => "Prefab",
+            _ => TraitProjectSettings.Active.Name(trait),
+        };
 
-        internal static NodeLabelLook LookOf(int trait) => trait == Navmesh ? NodeLabelLook.Navmesh : NodeLabelLook.OfTrait(trait);
+        internal static NodeLabelLook LookOf(int trait) => trait switch
+        {
+            Navmesh => NodeLabelLook.Navmesh,
+            Prefab => new NodeLabelLook(new ComponentIcon(Icon.Prefab, null, PrefabStyle.Prefab), PrefabStyle.Prefab, true),
+            _ => NodeLabelLook.OfTrait(trait),
+        };
+
+        internal static string DescribePrefab(ActorID actor) => PrefabInstances.OfRoot(actor) is { } instance ? $"Prefab: an instance of {instance.Name}" : "Prefab";
 
         // The actors under actor that can be edited.
         internal static List<ActorID> Descendants(ActorID actor)
@@ -195,6 +209,8 @@ namespace xgEditor.CoreCLR
         {
             bool baked = Has(actor, Navmesh);
             List<Capsule> capsules = [new(Navmesh, NodeLabelLook.Navmesh, baked ? "Navmesh" : "Not in Navmesh", baked, baked && !readOnly)];
+            if (Has(actor, Prefab))
+                capsules.Add(new Capsule(Prefab, LookOf(Prefab), NameOf(Prefab), true, false));
             for (int i = TraitProjectSettings.Active.First; i < NodeLabelSettings.Count; i++)
                 if (Has(actor, i))
                     capsules.Add(new Capsule(i, NodeLabelLook.OfTrait(i), NameOf(i), true, !readOnly));
@@ -311,7 +327,7 @@ namespace xgEditor.CoreCLR
                     Gui.Tooltip(capsule.Trait == Navmesh ? "Leave the actor out of navmesh bakes" : $"Remove {capsule.Text}");
                 }
                 bool hovered = hit.Hovered() || closeHit.Hovered();
-                DrawCapsule(draw, rect, capsule, hovered && !readOnly);
+                DrawCapsule(draw, rect, capsule, hovered && !readOnly && capsule.Trait != Prefab);
                 if (capsule.HasClose)
                 {
                     Color32 tone = NodeLabelLook.Lighten(capsule.Look.Color);
@@ -320,7 +336,7 @@ namespace xgEditor.CoreCLR
                     draw.Line(center + new Vector2(-2.5f, -2.5f), center + new Vector2(2.5f, 2.5f), tone, 1.2f);
                     draw.Line(center + new Vector2(-2.5f, 2.5f), center + new Vector2(2.5f, -2.5f), tone, 1.2f);
                 }
-                if (readOnly)
+                if (readOnly || capsule.Trait == Prefab)
                     continue;
                 if (closeHit.Clicked())
                     Change(actor, capsule.Trait, false, false);
@@ -396,6 +412,8 @@ namespace xgEditor.CoreCLR
         private static string Describe(ActorID actor, in Capsule capsule, bool readOnly)
         {
             int trait = capsule.Trait;
+            if (trait == Prefab)
+                return DescribePrefab(actor);
             string name = NameOf(trait);
             if (readOnly)
                 return capsule.IsOn ? name : "Left out of navmesh bakes";
@@ -561,7 +579,7 @@ namespace xgEditor.CoreCLR
             if (Hook?.Split('.') is not [string verb, string number] || !int.TryParse(number, out int value))
                 return;
             Hook = null;
-            if (!CanEdit(actor))
+            if (!CanEdit(actor) || value == Prefab && verb != "set")
                 return;
             switch (verb)
             {

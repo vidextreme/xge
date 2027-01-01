@@ -79,15 +79,15 @@ namespace xgEditor.CoreCLR
         // ------------------------------------------------------------
         // Matching
         // ------------------------------------------------------------
-        // The traits the Hierarchy shows of an actor: the project's, and Ignore Navigation.
+        // The traits the Hierarchy shows of an actor: the project's, Ignore Navigation and Prefab.
         private static uint ShownTraits(ActorID actor) =>
-            (uint)ActorTree.GetTraits(actor) & (~0u << TraitProjectSettings.Active.First | 1u << NavmeshTrait);
+            (uint)ActorTree.GetTraits(actor) & (~0u << TraitProjectSettings.Active.First | 1u << NavmeshTrait | 1u << NodeHeader.Prefab);
 
-        private static string TraitName(int trait) => trait == NavmeshTrait ? NoNavmesh : TraitProjectSettings.Active.Name(trait);
+        private static string TraitName(int trait) => trait == NavmeshTrait ? NoNavmesh : NodeHeader.NameOf(trait);
 
         private static NodeLabelLook TraitLook(int trait) => trait == NavmeshTrait
             ? new NodeLabelLook(new ComponentIcon(Icon.SceneGrid, null, _offNavmesh), _offNavmesh, false)
-            : NodeLabelLook.OfTrait(trait);
+            : NodeHeader.LookOf(trait);
 
         private bool PassesFilter(ActorID actor)
         {
@@ -338,7 +338,8 @@ namespace xgEditor.CoreCLR
                     draw.RectFilled(Rect.FromXYWH(MathF.Round(x + at + 3.0f), 4.0f, 1.0f, 12.0f), Fade(_labelLine, (byte)(alpha * _labelLine.a / 255)));
                 at += LabelSeparator;
             }
-            if (traits == 0)
+            bool none = (traits & ~(1u << NodeHeader.Prefab)) == 0;
+            void AddPlace()
             {
                 Rect empty = Rect.FromXYWH(x + at, 1.0f, LabelStep, RowHeight - 2.0f);
                 Result hit = editable ? LabelHit("##no_traits", empty, clip) : Result.None;
@@ -348,6 +349,10 @@ namespace xgEditor.CoreCLR
                     Gui.Tooltip("No traits. Click to add one");
                 if (hit.Clicked())
                     OpenRowMenu(TraitMenuId, actor);
+            }
+            if (traits == 0)
+            {
+                AddPlace();
                 return extent;
             }
             for (int i = 0; i < NodeLabelSettings.Count; i++)
@@ -359,15 +364,18 @@ namespace xgEditor.CoreCLR
                 Result hit;
                 using (Gui.Id(i))
                     hit = LabelHit("##trait", cell, clip);
-                if (hit.Hovered())
+                bool kept = i == NodeHeader.Prefab;
+                if (hit.Hovered() && !kept)
                     draw.RectFilled(cell, _labelHover, 3.0f);
                 DrawLabelIcon(draw, look, cell.Center, look.Icon is null ? 11.0f : 13.0f, Fade(NodeLabelLook.Lighten(look.Color), alpha), i == NavmeshTrait);
                 if (hit.Hovered() || actor == _labelTipActor && (traits & (1u << i) - 1) == 0)
                     NodeHeader.DrawTip(draw, Rect.FromXYWH(left, 0.0f, _listWidth, RowHeight), cell, new NodeHeader.Capsule(i, look, TraitName(i), i != NavmeshTrait, false));
-                if (hit.Clicked() && editable)
+                if (hit.Clicked() && editable && !kept)
                     OpenRowMenu(TraitMenuId, actor);
                 at += LabelStep;
             }
+            if (none)
+                AddPlace();
             return at + 4.0f;
         }
 
@@ -439,7 +447,7 @@ namespace xgEditor.CoreCLR
             LayerProjectSettings settings = LayerProjectSettings.Active;
             List<int> layers = Enumerable.Range(0, NodeLabelSettings.Count).Where(i => settings.IsListed(i) || layerCounts[i] > 0 || (_filterLayers & 1u << i) != 0).ToList();
             List<int> traits = Enumerable.Range(TraitProjectSettings.Active.First, NodeLabelSettings.Count - TraitProjectSettings.Active.First)
-                .Where(i => TraitProjectSettings.Active.Labels[i].IsNamed || traitCounts[i] > 0 || (_filterTraits & 1u << i) != 0).Prepend(NavmeshTrait).ToList();
+                .Where(i => TraitProjectSettings.Active.Labels[i].IsNamed || traitCounts[i] > 0 || (_filterTraits & 1u << i) != 0).Prepend(NodeHeader.Prefab).Prepend(NavmeshTrait).ToList();
             NodeHeader.Heading("Layers");
             NodeHeader.DrawRows("##filter_layers", layers.Count, (draw, row, rect) =>
                 FilterRow(draw, rect, true, layers[row], NodeLabelLook.OfLayer(layers[row]), settings.Name(layers[row]), layerCounts[layers[row]]));
@@ -690,6 +698,8 @@ namespace xgEditor.CoreCLR
                     List<ActorID> targets = panel.LabelTargets();
                     if (targets.Count == 0)
                         Debug.Log($"[Debug] Hierarchy {name} can't be changed");
+                    else if (verb == "trait" && bit == NodeHeader.Prefab)
+                        Debug.Log("[Debug] Hierarchy the Prefab trait can't be changed");
                     else if (verb == "layer")
                         PickLayer(targets, bit);
                     else
